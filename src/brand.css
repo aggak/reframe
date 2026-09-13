@@ -1,0 +1,148 @@
+/* Theme tokens shared by every surface. */
+:root[data-stream-crop-page],
+#__stream_crop_root,
+[data-stream-crop-page-toast] {
+  --sc-bg: #121918;
+  --sc-panel: #1b2523;
+  --sc-raised: #293632;
+  --sc-raised-hover: #354740;
+  --sc-border: #647870;
+  --sc-border-subtle: #42554f;
+  --sc-text: #fff9f5;
+  --sc-muted: #bdccc5;
+  /* Coral identifies actions; mint identifies the crop. */
+  --sc-primary: #ff6b57;
+  --sc-primary-rgb: 255 107 87;
+  --sc-primary-text: #121918;
+  --sc-primary-hover: #ff8574;
+  --sc-primary-border: #ff9e8f;
+  --sc-primary-soft: #ffb6a9;
+  --sc-frame: #58d6c7;
+  --sc-frame-rgb: 88 214 199;
+  --sc-danger: #ff9b9b;
+  --sc-danger-border: rgba(255, 155, 155, 0.35);
+  --sc-danger-border-hover: rgba(255, 155, 155, 0.58);
+  --sc-danger-surface: rgba(160, 48, 52, 0.18);
+  --sc-danger-surface-hover: rgba(160, 48, 52, 0.3);
+  --sc-success: #8bddaf;
+  --sc-warning: #f8d99a;
+  --sc-focus: #c1fff4;
+  --sc-info: #8fc3ff;
+  --sc-video-bg: #000000;
+  --sc-hover-surface: var(--sc-raised-hover);
+  --sc-inset-surface: rgb(0 0 0 / 22%);
+  --sc-frame-border: color-mix(in oklab, var(--sc-frame) 45%, transparent);
+  --sc-frame-surface: color-mix(in oklab, var(--sc-frame) 14%, transparent);
+  --sc-feedback-bg: var(--sc-panel);
+  --sc-success-border: color-mix(in oklab, var(--sc-success) 55%, var(--sc-panel));
+  --sc-error-border: color-mix(in oklab, var(--sc-danger) 70%, var(--sc-panel));
+  --sc-error-bg: color-mix(in oklab, var(--sc-danger) 12%, var(--sc-panel));
+  --sc-scrim: color-mix(in oklab, var(--sc-bg) 88%, transparent);
+  --sc-video-outline: rgb(255 255 255 / 20%);
+  --sc-shadow-control: 0 1px 3px rgb(0 0 0 / 35%);
+  --sc-shadow-inset: 0 1px 1px rgb(0 0 0 / 24%) inset;
+  --sc-shadow-floating: 0 4px 12px rgb(0 0 0 / 35%);
+  --sc-shadow-panel: 0 0 0 1px rgb(255 255 255 / 10%), 0 20px 48px rgb(0 0 0 / 56%);
+  --sc-shadow-selection: 0 0 0 1px rgb(0 0 0 / 78%) inset,
+    0 0 0 1.5px rgb(0 0 0 / 68%), 0 0 0 9999px rgb(0 0 0 / 46%);
+
+  --sc-font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --sc-font-base: max(15px, 0.9375rem);
+  --sc-font-caption: calc(var(--sc-font-base) * 12 / 15);
+  --sc-font-small: calc(var(--sc-font-base) * 13 / 15);
+  --sc-font-control: calc(var(--sc-font-base) * 14 / 15);
+  --sc-font-title: calc(var(--sc-font-base) * 16 / 15);
+  --sc-weight-regular: 400;
+  --sc-weight-medium: 500;
+  --sc-weight-label: 600;
+  --sc-weight-title: 700;
+  --sc-line-tight: 1.3;
+  --sc-line-body: 1.4;
+  --sc-line-help: 1.45;
+  --sc-line-note: 1.5;
+
+  --sc-space-1: calc(var(--sc-font-base) * 4 / 15);
+  --sc-space-2: calc(var(--sc-font-base) * 6 / 15);
+  --sc-space-3: calc(var(--sc-font-base) * 8 / 15);
+  --sc-space-4: calc(var(--sc-font-base) * 10 / 15);
+  --sc-space-5: calc(var(--sc-font-base) * 12 / 15);
+  --sc-space-6: calc(var(--sc-font-base) * 16 / 15);
+  --sc-space-7: calc(var(--sc-font-base) * 20 / 15);
+  --sc-space-8: calc(var(--sc-font-base) * 24 / 15);
+  --sc-control-compact: calc(var(--sc-font-base) * 32 / 15);
+  --sc-control-size: calc(var(--sc-font-base) * 36 / 15);
+  --sc-control-touch: max(48px, calc(var(--sc-font-base) * 48 / 15));
+  --sc-icon-size: calc(var(--sc-font-base) * 16 / 15);
+  --sc-icon-large: calc(var(--sc-font-base) * 32 / 15);
+  --sc-icon-stroke: 2;
+  --sc-radius-small: var(--sc-space-1);
+  --sc-radius-control: var(--sc-space-3);
+  --sc-radius-panel: var(--sc-space-5);
+  --sc-focus-width: 3px;
+  --sc-focus-offset: 2px;
+  --sc-opacity-disabled: 0.42;
+  --sc-opacity-muted: 0.58;
+
+  --sc-motion-fast: 120ms;
+  --sc-motion-icon: 120ms;
+  --sc-motion-guide: 160ms;
+  --sc-press-scale: 0.96;
+  --sc-panel-travel: 4px;
+  --sc-corner-travel: 5px;
+  --sc-ease: cubic-bezier(0.2, 0, 0, 1);
+  color-scheme: dark;
+}
+
+:root[data-stream-crop-page] {
+  --sc-font-base: 1rem;
+}
+
+@media (prefers-contrast: more) {
+  :root[data-stream-crop-page],
+  #__stream_crop_root,
+  [data-stream-crop-page-toast] {
+    --sc-border: #a0b9ad;
+    --sc-border-subtle: #7e968b;
+    --sc-muted: #d9e8e0;
+    --sc-frame: #a1f5e7;
+  }
+}
+
+@media (forced-colors: active) {
+  :root[data-stream-crop-page],
+  #__stream_crop_root,
+  [data-stream-crop-page-toast] {
+    --sc-bg: Canvas;
+    --sc-panel: Canvas;
+    --sc-raised: ButtonFace;
+    --sc-raised-hover: ButtonFace;
+    --sc-text: CanvasText;
+    --sc-muted: CanvasText;
+    --sc-border: ButtonText;
+    --sc-border-subtle: ButtonText;
+    --sc-primary: Highlight;
+    --sc-primary-text: HighlightText;
+    --sc-primary-hover: Highlight;
+    --sc-primary-border: Highlight;
+    --sc-primary-soft: Highlight;
+    --sc-frame: Highlight;
+    --sc-info: LinkText;
+    --sc-focus: Highlight;
+    --sc-danger: CanvasText;
+    --sc-danger-border: ButtonText;
+    --sc-danger-border-hover: ButtonText;
+    --sc-danger-surface: ButtonFace;
+    --sc-danger-surface-hover: ButtonFace;
+    --sc-success: CanvasText;
+    --sc-warning: CanvasText;
+    --sc-error-border: CanvasText;
+    --sc-error-bg: Canvas;
+    --sc-success-border: CanvasText;
+    --sc-frame-border: Highlight;
+    --sc-frame-surface: Canvas;
+    --sc-hover-surface: ButtonFace;
+    --sc-inset-surface: Canvas;
+    --sc-scrim: Canvas;
+    --sc-opacity-disabled: 1;
+  }
+}

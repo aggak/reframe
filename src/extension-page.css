@@ -1,0 +1,207 @@
+:root {
+  font-family: var(--sc-font-ui);
+  font-size: max(15px, 93.75%);
+  font-size-adjust: from-font;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--sc-panel);
+}
+
+body {
+  color: var(--sc-text);
+  font-family: inherit;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sc-space-3);
+  margin-block-end: var(--sc-space-5);
+  padding-block-end: var(--sc-space-4);
+  border-block-end: 1px solid var(--sc-border-subtle);
+}
+
+.brand img {
+  display: block;
+  flex: 0 0 auto;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+.brand,
+h1 {
+  color: var(--sc-text);
+  font-size: var(--sc-font-title);
+  font-weight: var(--sc-weight-title);
+  line-height: var(--sc-line-tight);
+  letter-spacing: -0.01em;
+}
+
+h2,
+h3 {
+  font-size: 1rem;
+  font-weight: var(--sc-weight-label);
+  line-height: var(--sc-line-body);
+}
+
+p {
+  color: var(--sc-muted);
+  font-size: var(--sc-font-small);
+  line-height: var(--sc-line-help);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sc-space-2);
+  min-height: var(--sc-control-size);
+  padding: var(--sc-space-2) var(--sc-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--sc-radius-control);
+  color: var(--sc-text);
+  background: transparent;
+  font: inherit;
+  font-size: var(--sc-font-control);
+  font-weight: var(--sc-weight-label);
+  line-height: var(--sc-line-body);
+  letter-spacing: -0.005em;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  scale: 1;
+  transition-property: opacity, scale;
+  transition-duration: var(--sc-motion-fast);
+  transition-timing-function: var(--sc-ease);
+}
+
+.button.primary {
+  border-color: var(--sc-primary-border);
+  color: var(--sc-primary-text);
+  background: var(--sc-primary);
+}
+
+.button.secondary {
+  border-color: var(--sc-border);
+  background: var(--sc-raised);
+}
+
+.button.danger {
+  border-color: var(--sc-danger-border);
+  color: var(--sc-danger);
+  background: var(--sc-danger-surface);
+}
+
+.button:focus-visible,
+.checkbox-row input:focus-visible,
+.status:focus-visible {
+  outline: var(--sc-focus-width) solid var(--sc-focus);
+  outline-offset: var(--sc-focus-offset);
+}
+
+.button:active:not(:disabled) {
+  scale: var(--sc-press-scale);
+}
+
+.button:focus-visible,
+.button:focus-visible:active:not(:disabled) {
+  scale: 1;
+  transition: none;
+}
+
+.button:disabled {
+  opacity: var(--sc-opacity-disabled);
+  cursor: not-allowed;
+}
+
+.button[data-stream-crop-icon-only] {
+  min-width: var(--sc-control-size);
+  width: var(--sc-control-size);
+  padding-inline: 0;
+}
+
+.button svg {
+  display: block;
+  width: var(--sc-icon-size);
+  height: var(--sc-icon-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--sc-icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+@media (hover: hover) {
+  .button.primary:hover:not(:disabled) {
+    border-color: var(--sc-primary-soft);
+    background: var(--sc-primary-hover);
+  }
+
+  .button.secondary:hover:not(:disabled) {
+    border-color: var(--sc-border);
+    background: var(--sc-hover-surface);
+  }
+
+  .button.danger:hover:not(:disabled) {
+    border-color: var(--sc-danger-border-hover);
+    background: var(--sc-danger-surface-hover);
+  }
+}
+
+@media (forced-colors: active) {
+  .button:is(.primary, .secondary, .danger) {
+    border-color: ButtonText;
+    color: ButtonText;
+    background: ButtonFace;
+  }
+
+  .button:disabled {
+    color: GrayText;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .button:active:not(:disabled) {
+    scale: 1;
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_extensionStoreName__",
+  "short_name": "__MSG_extensionName__",
+  "version": "2.1.69",
+  "description": "__MSG_extensionDescription__",
+  "default_locale": "en",
+  "permissions": ["scripting", "storage"],
+  "host_permissions": ["https://www.twitch.tv/*"],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "options_ui": {
+    "page": "src/options/options.html",
+    "open_in_tab": false
+  },
+  "action": {
+    "default_title": "__MSG_openExtension__",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "assets/icons/icon-16.png",
+      "32": "assets/icons/icon-32.png",
+      "48": "assets/icons/icon-48.png",
+      "128": "assets/icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "assets/icons/icon-16.png",
+    "32": "assets/icons/icon-32.png",
+    "48": "assets/icons/icon-48.png",
+    "128": "assets/icons/icon-128.png"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+F"
+      }
+    },
+    "activate-profile-1": {
+      "suggested_key": {
+        "default": "Alt+Shift+1"
+      },
+      "description": "__MSG_activateProfile1__"
+    },
+    "activate-profile-2": {
+      "suggested_key": {
+        "default": "Alt+Shift+2"
+      },
+      "description": "__MSG_activateProfile2__"
+    },
+    "activate-profile-3": {
+      "suggested_key": {
+        "default": "Alt+Shift+3"
+      },
+      "description": "__MSG_activateProfile3__"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.twitch.tv/*"],
+      "css": ["src/brand.css", "src/content/content.css"],
+      "js": ["src/core.js", "src/settings.js", "src/content/ad-break.js", "src/content/channel-points.js", "src/content/profile-storage.js", "src/content/control-menu.js", "src/content/ui.js", "src/content/video.js", "src/content/playback-controls.js", "src/content/view-navigation.js", "src/content/content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

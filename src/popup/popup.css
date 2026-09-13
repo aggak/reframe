@@ -1,0 +1,71 @@
+html,
+body {
+  min-width: 320px;
+}
+
+.popup {
+  width: 340px;
+  padding: var(--sc-space-5);
+}
+
+.status {
+  display: grid;
+  grid-template-columns: 2.667rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--sc-space-5);
+  border-radius: var(--sc-radius-control);
+}
+
+.status-mark {
+  display: grid;
+  place-items: center;
+  width: 2.667rem;
+  height: 2.667rem;
+  color: var(--sc-muted);
+}
+
+.status-mark svg {
+  display: block;
+  width: var(--sc-icon-large);
+  height: var(--sc-icon-large);
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: var(--sc-icon-stroke);
+}
+
+.status-copy {
+  min-width: 0;
+}
+
+.status-copy p {
+  margin-block-start: var(--sc-space-1);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sc-space-3);
+  margin-block-start: var(--sc-space-5);
+}
+
+/* Equal columns keep both actions balanced in either language. */
+#popup-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block-start: var(--sc-space-6);
+}
+
+@media (pointer: coarse) {
+  .popup {
+    --sc-control-size: var(--sc-control-touch);
+  }
+}
+
+@media (forced-colors: active) {
+  .status-mark {
+    color: CanvasText;
+  }
+}

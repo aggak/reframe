@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img" aria-labelledby="title">
+  <title id="title">Reframe</title>
+  <rect data-color="frame" x="0.5" y="0.5" width="15" height="15" rx="3.5" fill="#58d6c7" />
+  <polyline data-color="panel" data-cutout="true" points="8.8,7.2 12.2,3.8" fill="none" stroke="#1b2523" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+  <polyline data-color="panel" data-cutout="true" points="9.25,3.5 12.5,3.5 12.5,6.75" fill="none" stroke="#1b2523" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+  <polyline data-color="panel" data-cutout="true" points="7.2,8.8 3.8,12.2" fill="none" stroke="#1b2523" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+  <polyline data-color="panel" data-cutout="true" points="6.75,12.5 3.5,12.5 3.5,9.25" fill="none" stroke="#1b2523" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

@@ -1,0 +1,25 @@
+{
+  "extensionName": {
+    "message": "Reframe",
+    "description": "Product name used in menus and compact browser surfaces."
+  },
+  "extensionDescription": {
+    "message": "Amplie uma região da transmissão da Twitch com recortes salvos e até duas miniaturas."
+  },
+  "openExtension": {
+    "message": "Abrir Reframe"
+  },
+  "activateProfile1": {
+    "message": "Usar o perfil associado ao atalho 1"
+  },
+  "activateProfile2": {
+    "message": "Usar o perfil associado ao atalho 2"
+  },
+  "activateProfile3": {
+    "message": "Usar o perfil associado ao atalho 3"
+  },
+  "extensionStoreName": {
+    "message": "Reframe for Twitch",
+    "description": "Full name for the store, installation dialog and extension management."
+  }
+}
