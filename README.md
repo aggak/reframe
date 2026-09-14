@@ -2,7 +2,9 @@
 
 A Chrome extension that enlarges a selected region of a Twitch stream.
 
-![Reframe](assets/screenshot.png)
+[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/elebkcbkpdkmpoicmnfhlapdgpjbebmm)
+
+![Original stream alongside the enlarged region and two thumbnails in Reframe](assets/screenshot-v3.png)
 
 ## Features
 
@@ -11,19 +13,6 @@ A Chrome extension that enlarges a selected region of a Twitch stream.
 - Add up to two thumbnails, each with its own crop, corner and size.
 - See the full stream during commercial breaks, with the crop restored afterward.
 - Collect Channel Points bonuses automatically, an option that is off by default.
-
-## Installation
-
-Open `chrome://extensions`, enable Developer mode, select **Load unpacked** and choose this folder.
-
-## Keyboard shortcuts
-
-| Shortcut | Action |
-| --- | --- |
-| `Alt+Shift+F` | Open the menu |
-| `Alt+Shift+1` to `Alt+Shift+3` | Activate a saved profile |
-
-Shortcuts can be changed at `chrome://extensions/shortcuts`.
 
 ## Privacy
 
