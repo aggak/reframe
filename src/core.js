@@ -507,7 +507,8 @@
     const usedIds = new Set();
     const usedShortcutSlots = new Set();
     const profiles = [];
-    for (const storedProfile of stored.profiles.slice(0, MAX_PROFILES_PER_CHANNEL)) {
+    for (const storedProfile of stored.profiles) {
+      if (profiles.length >= MAX_PROFILES_PER_CHANNEL) break;
       const profile = normalizeProfile(storedProfile);
       if (!profile) continue;
       let id = typeof storedProfile.id === "string" && storedProfile.id

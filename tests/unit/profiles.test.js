@@ -116,12 +116,12 @@ test("normalizeProfileStore upgrades version 2 and keeps valid data", () => {
   assert.deepEqual(store.profiles.map(({ id, shortcutSlot }) => [id, shortcutSlot]), [["a", 2], ["b", 1]]);
 });
 
-test("normalizeProfileStore drops invalid profiles and keeps at most three", () => {
+test("normalizeProfileStore drops invalid profiles and keeps at most three valid ones", () => {
   const store = core.normalizeProfileStore({
     version: 3,
     profiles: [storedProfile("a"), { id: "broken" }, storedProfile("b"), storedProfile("c"), storedProfile("d")]
   });
-  assert.deepEqual(plain(store.profiles.map(({ id }) => id)), ["a", "b"]);
+  assert.deepEqual(plain(store.profiles.map(({ id }) => id)), ["a", "b", "c"]);
   assert.equal(core.normalizeProfileStore({ version: 3, profiles: [{ id: "broken" }] }), null);
   assert.equal(core.normalizeProfileStore({ version: 3, profiles: "x" }), null);
 });
