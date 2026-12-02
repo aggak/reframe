@@ -143,12 +143,10 @@
     settingsView.append(settingsTitle, autoClaim.label, retrySettings, data);
     addView("settings", "Settings", settingsView);
 
-    // The home switcher appears only when there is more than one profile.
     function syncProfileSwitcher() {
       if (!profileRow) return;
       const switchable = !creating && (state?.profiles?.length ?? 0) > 1;
       profileRow.hidden = !switchable || Boolean(view);
-      // The active name is shown either by the switcher or by the Profiles link, never both.
       const active = state?.profiles?.find(({ id }) => id === state.activeProfileId);
       activeSummary.textContent = switchable ? "" : (active?.name ?? "");
     }
@@ -159,6 +157,7 @@
       if (previous === "settings" && next !== previous) settings?.cancelConfirmation({ restoreFocus: false });
       settings?.resetConfirmationView();
       view = next;
+      if (profileRow && view === "profiles" && previous !== "profiles" && shortcuts !== null) void loadShortcuts();
       panel.dataset.streamCropMenuPage = view || "home";
       title.textContent = t(views.get(view)?.label ?? "Reframe");
       title.dataset.streamCropStatusKind = view || "controls";
@@ -297,15 +296,17 @@
         if (!destroyed) setMessage(t("Could not open Chrome shortcut settings."), true);
       }
     });
-    if (profileRow) {
-      (async () => {
-        try {
-          const response = await chrome.runtime.sendMessage({ type: "get-profile-shortcuts" });
-          shortcuts = response?.shortcuts ?? [];
-        } catch { shortcuts = []; }
-        update();
-      })();
+    async function loadShortcuts() {
+      try {
+        const response = await chrome.runtime.sendMessage({ type: "get-profile-shortcuts" });
+        shortcuts = response?.shortcuts ?? [];
+      } catch { shortcuts = []; }
+      update();
     }
+    if (profileRow) void loadShortcuts();
+    events.listen(document, "visibilitychange", () => {
+      if (!document.hidden && profileRow && view === "profiles" && shortcuts !== null) void loadShortcuts();
+    });
     settings = globalThis.StreamCropSettings.create({
       elements: { settingsTitle, autoClaim: autoClaim.input, autoClaimLabel: autoClaim.caption,
         autoClaimStatus, retrySettings, dataTitle, summary, deleteAll, retry, confirmPanel,

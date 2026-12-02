@@ -13,7 +13,6 @@ const {
 } = globalThis.StreamCropCore;
 const POINTS_ATTEMPTS_KEY = "__stream_crop_bonus_attempts";
 const POINTS_COOLDOWN_MS = 60000;
-// Only serializes in-flight requests. Cooldowns survive worker restarts in session storage.
 let pointsRequestPending = false;
 const POPUP_URL = chrome.runtime.getURL("src/popup/popup.html");
 const SHORTCUT_SETTINGS_URL = "chrome://extensions/shortcuts";
@@ -22,7 +21,6 @@ const PROFILE_SHORTCUT_COMMANDS = Object.freeze({
   "activate-profile-2": 2,
   "activate-profile-3": 3
 });
-// The popup manages profiles by asking the tab that owns the video to apply the change.
 const PROFILE_REQUEST_TYPES = new Set([
   "get-profile-state",
   "select-frame",
@@ -33,7 +31,6 @@ const PROFILE_REQUEST_TYPES = new Set([
   "set-auto-start"
 ]);
 
-// Carry what the current build reads out of the renamed namespace and drop the rest.
 chrome.runtime.onInstalled.addListener(async () => {
   try {
     const stored = await chrome.storage.local.get(null);
@@ -44,7 +41,6 @@ chrome.runtime.onInstalled.addListener(async () => {
       const renamed = key.startsWith(LEGACY_PROFILE_KEY_PREFIX)
         ? `${PROFILE_KEY_PREFIX}${key.slice(LEGACY_PROFILE_KEY_PREFIX.length)}`
         : key === LEGACY_CHANNEL_POINTS_AUTO_CLAIM_KEY ? CHANNEL_POINTS_AUTO_CLAIM_KEY : "";
-      // Data already written under the current keys wins over the copy left behind.
       if (renamed && !Object.hasOwn(stored, renamed)) carried[renamed] = stored[key];
     }
     if (Object.keys(carried).length) await chrome.storage.local.set(carried);
@@ -63,7 +59,6 @@ chrome.storage.onChanged.addListener((changes, area) => {
     try {
       await savePointsAttempts({});
     } catch {
-      // Cleanup is best effort; authorization always rechecks the global preference.
     } finally {
       pointsRequestPending = false;
     }
@@ -138,7 +133,6 @@ async function forwardProfileRequest(tabId, request) {
   }
 
   try {
-    // The content script answers only while a mode owns the video.
     return await chrome.tabs.sendMessage(tabId, request) ?? { ok: false, reason: "not-ready" };
   } catch {
     return { ok: false, reason: "not-ready" };
@@ -177,13 +171,10 @@ async function savePointsAttempts(attempts) {
 
 async function authorizePointsClaim(message, sender) {
   if (!isTrustedTwitchDocumentSender(sender)) return { ok: false };
-  // Requests from another tab can try again on its next moderate scan.
   if (pointsRequestPending) return { ok: false };
   pointsRequestPending = true;
   try {
     const tab = await chrome.tabs.get(sender.tab.id);
-    // sender.url is the document's original URL, even after Twitch pushState.
-    // Trust it only for origin; the current tab must match the requested channel.
     const channel = getPointsChannelFromUrl(tab.url);
     if (!channel || message.channel !== channel) return { ok: false };
     const preferenceKey = CHANNEL_POINTS_AUTO_CLAIM_KEY;
@@ -202,7 +193,6 @@ async function authorizePointsClaim(message, sender) {
     if (Object.hasOwn(attempts, channel)) return { ok: false };
     attempts[channel] = now;
     await chrome.storage.session.set({ [POINTS_ATTEMPTS_KEY]: attempts });
-    // A disable/delete may have arrived while the session write was pending.
     const current = await chrome.storage.local.get(preferenceKey);
     if (current[preferenceKey] !== true) {
       await savePointsAttempts({});
@@ -277,7 +267,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (isRuntimeMessage(message, "open-shortcut-settings")) {
-    if (!isTrustedTwitchContentSender(sender) && !isPopupSender(sender)) {
+    if (!isTrustedTwitchDocumentSender(sender) && !isPopupSender(sender)) {
       sendResponse({ ok: false, reason: "invalid-request" });
       return false;
     }
@@ -310,7 +300,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  // Only the extension itself can open its popup, so the video panel asks for it here.
   if (isRuntimeMessage(message, "open-extension-popup")) {
     if (!isTrustedTwitchContentSender(sender)) {
       sendResponse({ ok: false, reason: "invalid-request" });

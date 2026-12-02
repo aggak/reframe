@@ -4,15 +4,11 @@
   const ROOT_ID = "__stream_crop_root";
   const PROFILE_KEY_PREFIX = "__stream_crop_profile:";
   const VIEW_HINT_SEEN_KEY = "__stream_crop_view_hint_seen";
-  // Retained only so Delete all data also removes the legacy tutorial flag.
   const ONBOARDING_COMPLETE_KEY = "__stream_crop_onboarding_complete";
-  // Global preference is independent of channel video profiles.
   const CHANNEL_POINTS_AUTO_CLAIM_KEY = "__stream_crop_channel_points_auto_claim";
-  // Legacy channel preferences remain recognized only for owned-data cleanup.
   const CHANNEL_POINTS_KEY_PREFIX = "__stream_crop_channel_points:";
   const PROFILE_STORE_VERSION = 3;
   const DEFAULT_PROFILE_ID = "default";
-  // Cycling order of the thumbnail placement, starting at the default corner.
   const THUMBNAIL_CORNERS = Object.freeze(["bottom-right", "bottom-left", "top-left", "top-right"]);
   const DEFAULT_THUMBNAIL_CORNER = THUMBNAIL_CORNERS[0];
   const DEFAULT_SECONDARY_THUMBNAIL_CORNER = "bottom-left";
@@ -25,7 +21,6 @@
   });
   const MAX_PROFILES_PER_CHANNEL = 3;
   const MAX_PROFILE_NAME_LENGTH = 32;
-  // Identifiers were renamed once; whatever the old namespace holds is still owned data.
   const LEGACY_KEY_PREFIX = "__twitch_facecam_";
   const LEGACY_PROFILE_KEY_PREFIX = `${LEGACY_KEY_PREFIX}profile:`;
   const LEGACY_CHANNEL_POINTS_AUTO_CLAIM_KEY = `${LEGACY_KEY_PREFIX}channel_points_auto_claim`;
@@ -310,7 +305,6 @@
     }
   }
 
-  // Pair each registration with its cleanup so modes cannot leave listeners behind.
   function createEventScope() {
     const cleanups = [];
     return {
@@ -343,7 +337,6 @@
     const current = normalizeCrop(crop);
     if (!current || !["n", "ne", "e", "se", "s", "sw", "w", "nw"].includes(direction)
       || ![deltaX, deltaY].every(Number.isFinite)) return current;
-    // Each dragged edge stops at its opposite edge; crossing never flips the crop.
     let left = current.x;
     let top = current.y;
     let right = current.x + current.width;
@@ -355,7 +348,6 @@
     return { x: left, y: top, width: right - left, height: bottom - top };
   }
 
-  // Profiles saved before the corner existed read as the default without migration.
   function normalizeThumbnailCorner(corner, fallback = DEFAULT_THUMBNAIL_CORNER) {
     return THUMBNAIL_CORNERS.includes(corner) ? corner : fallback;
   }
@@ -381,7 +373,6 @@
     const maxHeight = Math.max(0, Math.min(preset.max, availableHeight));
     const preferredWidth = Math.min(availableWidth * preset.scale,
       availableHeight * (preset.scale + 0.02) * ratio);
-    // Readability floors yield to the available space without stretching the crop.
     const width = Math.min(maxWidth, maxHeight * ratio,
       Math.max(preferredWidth, preset.minWidth, preset.minHeight * ratio));
     return { width, height: width / ratio };
@@ -411,7 +402,6 @@
     layout[anchor] = place(fixed);
     if (!thumbnails[other]?.enabled) return layout;
 
-    // Try every free corner at the requested size before shrinking either image.
     let corner = normalizeThumbnailCorner(thumbnails[other].corner);
     let best = null;
     for (let i = 0; i < THUMBNAIL_CORNERS.length; i++, corner = getNextThumbnailCorner(corner)) {
@@ -422,7 +412,6 @@
       const vertical = corner.startsWith("top") !== fixed.corner.startsWith("top")
         ? (height - margin - top(corner.startsWith("top") ? corner : fixed.corner) - gap)
           / (fixed.height + candidate.height) : 0;
-      // Separation along either axis is enough, including diagonally opposite corners.
       const scale = clamp(Math.max(horizontal, vertical), 0, 1);
       if (!best || scale > best.scale) best = { candidate, scale };
       if (scale === 1) break;

@@ -27,12 +27,10 @@
       ["rect", { x: "3", y: "7", width: "11", height: "10", rx: "1" }],
       ["path", { d: "M7 3h9a1 1 0 0 1 1 1v9" }]
     ],
-    // Keys and space bar inside a wide body, so the shape reads as a keyboard when small.
     keyboard: [
       ["rect", { x: "2", y: "5", width: "16", height: "10", rx: "2" }],
       ["path", { d: "M5.5 8.5h1M9.5 8.5h1M13.5 8.5h1M6.5 11.5h7" }]
     ],
-    // Each handle sits centred in its own gap, so no track segment fuses with it.
     sliders: [
       ["path", { d: "M4 5H9.5M14.5 5H16M4 10H6M11 10H16M4 15H8M13 15H16" }],
       ["path", { d: "M12 3v4M8.5 8v4M10.5 13v4" }]
@@ -126,7 +124,6 @@
       const labelElement = document.createElement("span");
       labelElement.dataset.streamCropButtonLabel = "";
       const icons = new Map();
-      // Keep both SVG states mounted so interrupted transitions can reverse smoothly.
       for (const name of new Set([iconName, ...iconVariants])) {
         const icon = createIcon(name);
         icon.dataset.streamCropIconActive = String(name === iconName);

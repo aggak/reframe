@@ -64,7 +64,6 @@
     if (sender.id !== chrome.runtime.id) return undefined;
     if (isRuntimeMessage(message, "open-crop")) {
       autoStartSuppressedKey = null;
-      // The icon opens the single menu on the video.
       void activate({ expandMenu: true });
       return undefined;
     }
@@ -168,8 +167,7 @@
       return false;
     }
 
-    // Ignore reads completed after Twitch navigates to another channel.
-    if (profileKey !== getChannelProfileKey()) return false;
+    if (profileKey !== getChannelProfileKey() || teardown) return false;
     if (requireAutoStart && (result.store?.autoStart !== true || profileKey === autoStartSuppressedKey)) {
       return false;
     }
@@ -206,6 +204,16 @@
     return started;
   }
 
+  async function restartSavedMode(profileKey) {
+    const operation = beginStartOperation();
+    if (!operation) return false;
+    try {
+      return await startSavedMode(profileKey, { openWhenMissing: false, requireAutoStart: true });
+    } finally {
+      endStartOperation(operation);
+    }
+  }
+
   function startModeFromProfileStore(
     video,
     profileKey,
@@ -215,7 +223,7 @@
     const profile = profileStore?.profiles.find(({ id }) => id === profileStore.activeProfileId);
 
     if (profile) {
-      startCrop(video, profile.crop, profile, profileKey, profileStore);
+      startCrop(video, profile.crop, profile, profileKey, profileStore, { persistOnStart: false });
       return true;
     }
 
@@ -226,7 +234,6 @@
     return false;
   }
 
-  // The active menu reflects writes and keyboard profile switches.
   function publishProfileState(state) {
     updateMenuProfiles?.(state);
   }
@@ -247,6 +254,12 @@
     publishProfileState(null);
   }
 
+  function getOverlayHost() {
+    const fullscreenElement = document.fullscreenElement;
+    return fullscreenElement instanceof HTMLElement && !(fullscreenElement instanceof HTMLMediaElement)
+      && !(fullscreenElement instanceof HTMLIFrameElement) ? fullscreenElement : document.documentElement;
+  }
+
   function showPageToast(message, { duration, tone = "neutral" } = {}) {
     const events = core.createEventScope();
     activePageToastController?.remove();
@@ -262,7 +275,7 @@
     closeButton.dataset.streamCropPageToastClose = "";
     setButtonContent(closeButton, t("Dismiss"), "close", { iconOnly: true });
     toast.append(messageElement, closeButton);
-    document.documentElement.appendChild(toast);
+    getOverlayHost().appendChild(toast);
     let dismissTimer = null;
     let removed = false;
     let controller = null;
@@ -496,7 +509,7 @@
     quickActions.append(menuToggle);
     controls.append(quickActions, panel);
     root.append(controls);
-    (document.fullscreenElement || document.documentElement).append(root);
+    getOverlayHost().append(root);
     let positionFrame = null;
     let active = true;
     let panelOpen = false;
@@ -532,19 +545,15 @@
       if (active && positionFrame === null) positionFrame = requestAnimationFrame(positionPanel);
     }
 
-    // Twitch carries the same video into its mini player off the channel page; the controls hide
-    // so nothing is drawn over it, and reappear on the player when the channel comes back.
     function setControlsOffChannel(offChannel) {
       const next = Boolean(offChannel);
       if (next === controlsOffChannel) return;
       controlsOffChannel = next;
-      // A popover lives in the top layer, so hiding the root alone would leave the panel visible.
       if (next) setPanelOpen(false);
       root.hidden = next;
       if (!next) queuePosition();
     }
 
-    // Pointer activity can reveal the collapsed trigger without opening the panel.
     function setControlsHidden(hidden) {
       controlsHidden = hidden && !panelOpen;
       controls.dataset.streamCropIdle = String(controlsHidden);
@@ -558,6 +567,11 @@
     function onDocumentPointer(event) {
       if (!controlsHidden || !isPointInsideRoot(event.clientX, event.clientY)) return;
       setControlsHidden(false);
+    }
+
+    function onWindowScroll(event) {
+      if (event.target instanceof Node && !event.target.contains(video)) return;
+      queuePosition();
     }
 
     function onSelectFrame() {
@@ -619,9 +633,14 @@
       event.stopImmediatePropagation();
       if (!menuSections?.escape()) setPanelOpen(false, true);
     }
+    function onFullscreenChange() {
+      const host = getOverlayHost();
+      if (root.parentElement !== host) host.append(root);
+      if (panelOpen) setPanelOpen(true);
+      queuePosition();
+    }
     function onStorageChanged(changes, area) {
       if (area !== "local" || !changes[profileKey]) return;
-      // A saved frame from another tab must be loaded before starting an edit.
       if (normalizeProfileStore(changes[profileKey].newValue)) {
         clearCurrentMode();
         showPageToast(t("Reopen Reframe to load the profiles changed in another tab."));
@@ -638,7 +657,7 @@
         const viewingState = { menuOpen: panelOpen, menuView: menuSections?.view };
         clearCurrentMode();
         if (profileChanged) {
-          await startSavedMode(nextProfileKey, { openWhenMissing: false, requireAutoStart: true });
+          await restartSavedMode(nextProfileKey);
         } else {
           startEmptyControls(nextVideo, profileKey, viewingState);
         }
@@ -651,14 +670,13 @@
     events.listen(document, "pointerdown", onPointerDown, true);
     events.listen(document, "pointerdown", onDocumentPointer, true);
     events.listen(document, "pointermove", onDocumentPointer, true);
-    // Keyboard focus must never land on a hidden trigger.
     events.listen(controls, "focusin", () => setControlsHidden(false));
     events.listen(window, "resize", queuePosition);
-    events.listen(window, "scroll", queuePosition, true);
+    events.listen(window, "scroll", onWindowScroll, true);
+    events.listen(document, "fullscreenchange", onFullscreenChange);
     events.listen(window.visualViewport, "resize", queuePosition);
     events.listen(window.visualViewport, "scroll", queuePosition);
     chrome.storage.onChanged.addListener(onStorageChanged);
-    // The first frame creates the initial profile.
     const emptyProfileState = Object.freeze({
       channel,
       limit: MAX_PROFILES_PER_CHANNEL,
@@ -671,12 +689,14 @@
       if (isRuntimeMessage(message, "get-profile-state")) {
         return { ok: true, state: emptyProfileState };
       }
-      // Selection stays in the video editor.
       if (isRuntimeMessage(message, "select-frame")) {
         onSelectFrame();
         return { ok: true, selecting: true };
       }
       return { ok: false, reason: "no-profile" };
+    };
+    activateProfileShortcut = (shortcutSlot) => {
+      showPageToast(t("No profile on this channel uses shortcut {number}.", { number: shortcutSlot }));
     };
     revealCurrentMode = ({ expandMenu = true } = {}) => {
       setPanelOpen(expandMenu);
@@ -885,6 +905,8 @@
     let previewFrameCallback = null;
     let previewFrameType = null;
     let selectionSuspended = false;
+    let selectionWaiting = false;
+    let selectionOffChannel = false;
     let saving = false;
     const previewContext = previewCanvas.getContext("2d", { alpha: false });
     const resultContext = resultCanvas.getContext("2d", { alpha: false });
@@ -1026,7 +1048,6 @@
         try {
           previewContext.drawImage(video, 0, 0, previewCanvas.width, previewCanvas.height);
         } catch {
-          // Retry next frame while Twitch replaces the video source.
         }
       }
     }
@@ -1075,7 +1096,6 @@
       }
       const selectedCrop = getCurrentSelectionCrop();
       if (pointerInteraction) {
-        // Keep the accumulated source-space delta when the editor changes size or position.
         const { startPoint, lastPoint } = pointerInteraction;
         startPoint.x = lastPoint.x - (lastPoint.x - startPoint.x) / videoRect.width * nextRect.width;
         startPoint.y = lastPoint.y - (lastPoint.y - startPoint.y) / videoRect.height * nextRect.height;
@@ -1136,7 +1156,6 @@
       selectionGeometry.style.visibility = "hidden";
       selection.tabIndex = -1;
       setSelectionReady(false);
-      // Hiding the focused frame drops focus to the page, muting the editor keys mid-draw.
       if (hadFocus) selectionSurface.focus({ preventScroll: true });
       drawResultPreview();
     }
@@ -1238,7 +1257,7 @@
         if (!root.isConnected) return;
         if (getChannelProfileKey() !== selectionProfileKey) {
           clearCurrentMode();
-          await startSavedMode(getChannelProfileKey(), { openWhenMissing: false, requireAutoStart: true });
+          await restartSavedMode(getChannelProfileKey());
         } else {
           returnToCrop(store, editingThumbnail ? thumbnailSavedMessage : "Frame saved");
         }
@@ -1293,12 +1312,24 @@
       }
 
       clearCurrentMode();
-      await startSavedMode(nextProfileKey, { openWhenMissing: false, requireAutoStart: true });
+      await restartSavedMode(nextProfileKey);
     }
 
-    function setSelectionSuspended(suspended) {
+    function setSelectionWaiting(waiting) {
+      selectionWaiting = Boolean(waiting);
+      syncSelectionSuspended();
+    }
+
+    function setSelectionOffChannel(offChannel) {
+      selectionOffChannel = Boolean(offChannel);
+      syncSelectionSuspended();
+    }
+
+    function syncSelectionSuspended() {
+      const suspended = selectionWaiting || selectionOffChannel;
+      if (suspended === selectionSuspended) return;
       finishKeyboardInteraction();
-      selectionSuspended = Boolean(suspended);
+      selectionSuspended = suspended;
       if (selectionSuspended && pointerInteraction) {
         const { pointerId, before } = pointerInteraction;
         pointerInteraction = null;
@@ -1342,7 +1373,6 @@
 
     function positionSelectionHandles() {
       const size = matchMedia("(pointer: coarse)").matches ? 44 : 36;
-      // Limit overlap so small crops still have an interior that can be dragged.
       const width = Math.min(size, currentBox.width / 2);
       const height = Math.min(size, currentBox.height / 2);
       for (const handle of selectionResizeHandles) {
@@ -1469,7 +1499,6 @@
       const completedInteraction = finishPointerInteraction(event);
       if (!completedInteraction) return;
       const minimum = getMinimumSelectionDimensions();
-      // A slip too small to be a crop restores the previous one instead of clearing it.
       if (
         !currentBox
         || currentBox.width < minimum.width - 0.01
@@ -1620,12 +1649,9 @@
       video,
       profileKey: selectionProfileKey,
       onReconnect: reconnectSelection,
-      setSuspended: setSelectionSuspended,
-      // The editor is a modal over the whole page, so leaving the channel holds it instead of
-      // hiding it: the draft stays reachable behind the Close button.
-      setOffChannel: setSelectionSuspended
+      setSuspended: setSelectionWaiting,
+      setOffChannel: setSelectionOffChannel
     });
-    // The frame editor owns profile writes until selection ends.
     manageProfilesFromPanel = () => ({ ok: false, reason: "selecting" });
     revealCurrentMode = () => {
       queueToolbarPosition();
@@ -1823,7 +1849,7 @@
     feedbackToast.append(feedbackMessage, feedbackAction);
     suspendedNotice.append(suspendedMessage, closeSuspendedCrop);
     root.append(controls, canvas, thumbnailButton, secondaryThumbnailButton, suspendedNotice);
-    document.documentElement.appendChild(root);
+    getOverlayHost().appendChild(root);
 
     const playerHost = video.parentElement instanceof HTMLElement ? video.parentElement : null;
     const playerHostInlinePosition = playerHost?.style.position ?? "";
@@ -1852,6 +1878,7 @@
     let feedbackVisible = false;
     let feedbackActionHandler = null;
     let profileSaveTimer;
+    let profileSavePending = false;
     let controlsPinned = false;
     let streamVisible = false;
     let menuOpen = false;
@@ -1862,8 +1889,8 @@
     let menuSections = null;
     let adBreakWatcher = null;
     let adBreakPlaying = false;
-    // Only undo the switch this mode made itself; a manual toggle always wins.
     let restoreCropAfterAd = false;
+    let renderedProfileOptions = "";
     let profileBusyFocusOrigin = null;
     let profileBusyFocusOriginAriaDisabled = null;
     let persistenceEnabled = true;
@@ -1874,7 +1901,7 @@
     const viewNavigation = globalThis.StreamCropViewNavigation.create({
       root, video, t,
       getState: () => ({ streamVisible, menuOpen, feedbackVisible,
-        manualStream: streamVisible && !restoreCropAfterAd && !adBreakPlaying,
+        manualStream: streamVisible && !restoreCropAfterAd && !cropSuspended,
         unavailable: !active || cropSuspended || cropOffChannel || profileActionInProgress }),
       dismissMenu: () => {
         if (!menuOpen) return false;
@@ -1940,7 +1967,6 @@
         for (const action of [row.edit, row.reset, row.position, row.size]) {
           action.disabled = cropSuspended || !settings.enabled || shouldDisableProfileControl(action);
         }
-        // Keep Restore focusable after use; its handler ignores the unavailable action.
         row.reset.setAttribute("aria-disabled", String(!settings.crop || profileActionInProgress));
         const corner = layout[index]?.corner ?? core.normalizeThumbnailCorner(settings.corner);
         const size = core.normalizeThumbnailSize(settings.size);
@@ -2030,6 +2056,7 @@
       const profileKeyToWrite = savedProfileKey;
       const profileStoreToWrite = getSerializableProfileStore();
       const writeEpoch = getProfileWriteEpoch(profileKeyToWrite);
+      profileSavePending = false;
       return await enqueueProfileWrite(profileKeyToWrite, async () => {
         if (
           !persistenceEnabled
@@ -2041,6 +2068,7 @@
           await writeProfileValue(profileKeyToWrite, profileStoreToWrite);
           return true;
         } catch {
+          profileSavePending = true;
           return false;
         }
       });
@@ -2061,6 +2089,7 @@
     }
 
     function scheduleProfileSave() {
+      profileSavePending = true;
       clearTimeout(profileSaveTimer);
       profileSaveTimer = setTimeout(() => {
         void persistProfileWithFeedback();
@@ -2069,7 +2098,6 @@
 
     function showControls() {
       if (!active) return;
-      // Twitch's own ad notice owns this corner while the extension steps aside for it.
       if (restoreCropAfterAd) {
         clearTimeout(controlsHideTimer);
         controls.dataset.streamCropIdle = "true";
@@ -2162,7 +2190,7 @@
       }
       pinControls();
       if (shouldRestoreFocus) restoreFocusAfterFeedback();
-      if (duration > 0 && !actionLabel) feedbackTimer = setTimeout(hideFeedback, duration);
+      if (duration > 0) feedbackTimer = setTimeout(hideFeedback, duration);
     }
 
     function syncFeedbackPlacement() {
@@ -2231,13 +2259,18 @@
       viewNavigation.sync();
       playerLayoutDirty = true;
       applyLayout();
+      if (shouldShowStream) {
+        cancelScheduledFrame();
+      } else {
+        renderFrame();
+        scheduleFrame();
+      }
       releaseControls();
     }
 
     function syncAdBreakView() {
-      if (!active || cropSuspended) return;
+      if (!active || cropSuspended || cropOffChannel) return;
       if (adBreakPlaying) {
-        // An open menu is the user's context; wait for it to close before switching.
         if (streamVisible || restoreCropAfterAd || menuOpen) return;
         restoreCropAfterAd = true;
         setStreamVisible(true, { automatic: true });
@@ -2267,7 +2300,6 @@
         "--sc-control-panel-max-inline-size",
         `${availableWidth}px`
       );
-      // Match the trigger width only above 21em to avoid wrapping controls into extra rows.
       const panelFontSize = parseFloat(getComputedStyle(controlPanel).fontSize) || 16;
       if (triggerBox.width >= panelFontSize * 21) {
         controlPanel.style.setProperty(
@@ -2355,8 +2387,8 @@
     }
 
     function onDocumentPointerMove(event) {
-      if (!pointerCanHover || controlsPinned || !isPointInsideRoot(event.clientX, event.clientY)) return;
-      if (controlsRevealFrame !== undefined) return;
+      if (!pointerCanHover || controlsPinned || cropOffChannel || controlsRevealFrame !== undefined) return;
+      if (!isPointInsideRoot(event.clientX, event.clientY)) return;
       controlsRevealFrame = requestAnimationFrame(() => {
         controlsRevealFrame = undefined;
         if (active) showControls();
@@ -2365,7 +2397,6 @@
 
     function onDocumentPointerDown(event) {
       if (isPointInsideRoot(event.clientX, event.clientY)) showControls();
-      // The image action consumes this gesture when it dismisses the menu.
       if (viewNavigation.button.contains(event.target)) return;
       if (menuOpen && !controls.contains(event.target)) setMenuOpen(false);
     }
@@ -2382,11 +2413,16 @@
     }
 
     function renderProfileOptions() {
+      const signature = JSON.stringify(profileStore.profiles.map(({ id, name }) => [id, name]));
+      if (signature === renderedProfileOptions) {
+        markActiveProfileChoice();
+        return;
+      }
+      renderedProfileOptions = signature;
       const options = document.createDocumentFragment();
       for (const profile of profileStore.profiles) {
         const option = document.createElement("label");
         option.dataset.streamCropProfileOption = "";
-        // A name longer than the chip is clipped, so the full one stays reachable on hover.
         option.title = profile.name;
         const choice = document.createElement("input");
         choice.type = "radio";
@@ -2529,7 +2565,7 @@
       { persistActiveSelection = false } = {}
     ) {
       if (!active) return false;
-      if (profileActionInProgress || cropSuspended) {
+      if (profileActionInProgress || cropSuspended || savedProfileKey !== getChannelProfileKey()) {
         showPageToast(t("Finish the current task before switching profiles."));
         return false;
       }
@@ -2563,7 +2599,6 @@
       return true;
     }
 
-    // The active video mode serializes every profile write.
     function getProfileState() {
       return {
         channel,
@@ -2613,7 +2648,6 @@
       selectionProfileStore.profiles.push(newProfile);
       selectionProfileStore.activeProfileId = newProfile.id;
 
-      // Keep the previous store so Cancel leaves the new profile uncreated.
       clearCurrentMode();
       startSelection(findMainVideo() || video, {
         profileStore: selectionProfileStore,
@@ -2674,6 +2708,7 @@
         }
         if (saved && active) {
           showFeedback(t("Profile deleted"), "success", {
+            duration: 8000,
             actionLabel: "Undo",
             onAction: () => { void restoreDeletedProfile(deletedProfile, deletedIndex); }
           });
@@ -2686,7 +2721,10 @@
 
     async function restoreDeletedProfile(deletedProfile, deletedIndex) {
       if (!active || profileActionInProgress || getProfileById(deletedProfile.id)) return;
-      if (profileStore.profiles.length >= MAX_PROFILES_PER_CHANNEL) {
+      if (
+        profileStore.profiles.length >= MAX_PROFILES_PER_CHANNEL
+        || isProfileNameTaken(deletedProfile.name)
+      ) {
         showFeedback(t("Could not restore the profile."), "error");
         return;
       }
@@ -2743,6 +2781,7 @@
     }
 
     function handleProfileManagementMessage(message) {
+      if (savedProfileKey !== getChannelProfileKey()) return { ok: false, reason: "not-ready" };
       if (isRuntimeMessage(message, "get-profile-state")) {
         return { ok: true, state: getProfileState() };
       }
@@ -2788,10 +2827,11 @@
       await persistProfile();
       if (!active) return;
       clearCurrentMode();
-      await startSavedMode(nextProfileKey, { openWhenMissing: false, requireAutoStart: true });
+      await restartSavedMode(nextProfileKey);
     }
 
     function setCropSuspended(suspended) {
+      if (Boolean(suspended) === cropSuspended) return;
       cropSuspended = Boolean(suspended);
       viewNavigation.sync();
       syncThumbnailControls();
@@ -2800,22 +2840,20 @@
       canvas.inert = cropSuspended;
       suspendedNotice.hidden = !cropSuspended;
       if (!cropSuspended) {
-        // A reconnected video may have outlived the ad it was suspended during.
         syncAdBreakView();
+        scheduleFrame();
         return;
       }
+      cancelScheduledFrame();
       if (root.isConnected) closeSuspendedCrop.focus({ preventScroll: true });
     }
 
-    // Off the channel page Twitch moves the same video into its mini player. The overlay hides and
-    // lets the player go instead of veiling it as a dropped stream; returning restores the crop.
     function setCropOffChannel(offChannel) {
       const next = Boolean(offChannel);
       if (next === cropOffChannel) return;
       cropOffChannel = next;
       viewNavigation.sync();
       if (next) {
-        // A popover lives in the top layer, so hiding the root alone would leave the menu visible.
         setMenuOpen(false);
         hideControls();
         root.hidden = true;
@@ -2825,6 +2863,7 @@
       }
       root.hidden = false;
       playerLayoutDirty = true;
+      syncAdBreakView();
       applyLayout();
       renderFrame();
       scheduleFrame();
@@ -2864,7 +2903,8 @@
     }
 
     function attachRootToViewport() {
-      if (root.parentElement !== document.documentElement) document.documentElement.appendChild(root);
+      const host = getOverlayHost();
+      if (root.parentElement !== host) host.appendChild(root);
       restorePlayerHostStyles();
       root.style.position = "fixed";
     }
@@ -2874,9 +2914,13 @@
     }
 
     function applyLayout() {
+      if (cropOffChannel) return;
       const rootViewMode = getRootViewMode();
       const attachedToPlayer = rootViewMode === "player" && attachRootToPlayer();
       if (!attachedToPlayer) attachRootToViewport();
+      const box = rootViewMode === "player" ? video.getBoundingClientRect() : null;
+      const hostBox = box && playerHost?.getBoundingClientRect();
+      const borderRadius = box && (getComputedStyle(video).borderRadius || "0");
 
       root.style.inset = "auto";
       root.style.left = "auto";
@@ -2903,14 +2947,12 @@
       }
 
       if (rootViewMode === "player") {
-        const box = video.getBoundingClientRect();
-        const hostBox = playerHost?.getBoundingClientRect();
         Object.assign(root.style, {
           left: `${hostBox ? box.left - hostBox.left + (playerHost?.scrollLeft ?? 0) : box.left}px`,
           top: `${hostBox ? box.top - hostBox.top + (playerHost?.scrollTop ?? 0) : box.top}px`,
           width: `${box.width}px`,
           height: `${box.height}px`,
-          borderRadius: getComputedStyle(video).borderRadius || "0"
+          borderRadius
         });
         playerLayoutDirty = false;
         lastPlayerLayoutCheck = performance.now();
@@ -2987,9 +3029,9 @@
     }
 
     function renderFrame() {
-      if (!active) return;
+      if (!active || cropOffChannel) return;
       if (getRootViewMode() === "player" && playerLayoutDirty) applyLayout();
-      canvas.removeAttribute("style");
+      if (streamVisible) return;
       renderCanvasFrame(canvas, context, root.clientWidth, root.clientHeight, window.devicePixelRatio || 1);
       renderThumbnail();
     }
@@ -3000,7 +3042,6 @@
       const signature = JSON.stringify(layout);
       if (signature !== renderedThumbnailLayout) {
         renderedThumbnailLayout = signature;
-        // A paused video may never deliver another frame after its layout changes.
         lastThumbnailFrame = -Infinity;
         for (const [index, row] of thumbnailRows.entries()) {
           const box = layout[index];
@@ -3013,7 +3054,6 @@
       const now = performance.now();
       if (now - lastThumbnailFrame < 1000 / 15) return;
       lastThumbnailFrame = now;
-      // Both previews share one throttle and the existing video frame loop.
       for (const [settings, button, canvas, context] of [
         [thumbnail, thumbnailButton, thumbnailCanvas, thumbnailContext],
         [secondaryThumbnail, secondaryThumbnailButton, secondaryThumbnailCanvas, secondaryThumbnailContext]
@@ -3054,7 +3094,7 @@
 
     function scheduleFrame() {
       if (!active || frameCallback !== undefined || animationFrame !== undefined) return;
-      if (document.hidden || !renderingVisible) return;
+      if (document.hidden || !renderingVisible || streamVisible || cropSuspended || cropOffChannel) return;
       requestNextVideoFrame();
     }
 
@@ -3089,7 +3129,7 @@
     }
 
     function onKeyDown(event) {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || cropOffChannel) return;
       if (menuOpen && getComputedStyle(expandWindowDescription).visibility === "visible") {
         expandWindowLabel.dataset.streamCropHintDismissed = "true";
         event.preventDefault();
@@ -3101,7 +3141,7 @@
         event.stopImmediatePropagation();
         return;
       }
-      if (streamVisible) {
+      if (streamVisible && !restoreCropAfterAd && !cropSuspended) {
         event.preventDefault();
         event.stopImmediatePropagation();
         setStreamVisible(false);
@@ -3137,14 +3177,23 @@
       layoutAnimationFrame = requestAnimationFrame(() => {
         layoutAnimationFrame = undefined;
         renderFrame();
-        // The panel's bounds depend on the freshly resized player.
         if (menuOpen) requestControlPanelReposition({ reanchor: true });
       });
     }
 
-    function onWindowScroll() {
+    function onWindowScroll(event) {
+      if (event.target instanceof Node && !event.target.contains(video)) return;
       schedulePlayerLayoutUpdate();
       if (menuOpen) requestControlPanelReposition({ reanchor: true });
+    }
+
+    function onFullscreenChange() {
+      playerLayoutDirty = true;
+      applyLayout();
+      renderFrame();
+      if (!menuOpen) return;
+      setMenuOpen(true);
+      requestControlPanelReposition({ reanchor: true });
     }
 
     function onWatchStreamClick(event) {
@@ -3271,6 +3320,7 @@
     events.listen(window, "keydown", onKeyDown, true);
     events.listen(window, "resize", onWindowResize);
     events.listen(window, "scroll", onWindowScroll, true);
+    events.listen(document, "fullscreenchange", onFullscreenChange);
     events.listen(document, "pointerdown", onDocumentPointerDown, true);
     events.listen(document, "pointermove", onDocumentPointerMove, true);
     events.listen(document, "visibilitychange", onDocumentVisibilityChange);
@@ -3286,12 +3336,10 @@
     });
     activateProfileShortcut = applyProfileShortcut;
     manageProfilesFromPanel = handleProfileManagementMessage;
-    // Reopening from the icon always starts at the menu home.
     revealCurrentMode = ({ expandMenu = true } = {}) => {
       if (streamVisible) setStreamVisible(false);
       menuSections?.show("");
       void syncActionShortcut();
-      // Nothing is drawn over the video until the pointer returns to it.
       if (!expandMenu) {
         setMenuOpen(false);
         hideControls();
@@ -3325,7 +3373,7 @@
       clearTimeout(profileSaveTimer);
       adBreakWatcher?.destroy();
       adBreakWatcher = null;
-      if (!profileActionInProgress) void persistProfile();
+      if (!profileActionInProgress && profileSavePending) void persistProfile();
       playerResizeObserver?.disconnect();
       renderVisibilityObserver?.disconnect();
       restorePlayerHostStyles();
@@ -3345,7 +3393,6 @@
     updateMenuProfiles = menuSections.update;
     streamControls.sync();
     renderProfileOptions();
-    // Moving the root after opening its popover would close the panel.
     applyLayout();
     setMenuOpen(modeOptions.menuOpen === true);
     if (modeOptions.menuOpen && modeOptions.menuView) menuSections.show(modeOptions.menuView);
@@ -3359,7 +3406,6 @@
     showControls();
     void syncActionShortcut();
     drawFrame();
-    // Keep keyboard navigation near the video without opening or pinning controls.
     if (modeOptions.focusAfterEdit) {
       if (modeOptions.menuView) menuSections.show(modeOptions.menuView, { focus: true });
       else root.focus({ preventScroll: true });
@@ -3372,6 +3418,7 @@
         viewNavigation.sync();
       }
     });
+    syncAdBreakView();
   }
 
   createAutoStartMonitor();

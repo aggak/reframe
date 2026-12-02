@@ -5,7 +5,6 @@
     t, setButtonContent, showFeedback }) {
     const { clamp, createEventScope } = globalThis.StreamCropCore;
     const events = createEventScope();
-    // Track playback intent until Twitch settles its transient play/pause events.
     let playbackIntent = null;
     let playbackIntentTimer = null;
     let destroyed = false;
@@ -17,7 +16,6 @@
     function setPlaybackIntent(intent) {
       playbackIntent = intent;
       clearTimeout(playbackIntentTimer);
-      // Fall back to actual playback state if the request never settles.
       playbackIntentTimer = setTimeout(() => {
         playbackIntent = null;
         playbackIntentTimer = null;
@@ -87,7 +85,6 @@
         await video.play();
       } catch (error) {
         if (destroyed) return;
-        // Twitch retries playback interrupted by a pause or source change.
         if (error?.name === "AbortError") return;
         clearPlaybackIntent();
         showFeedback(t("The stream could not be played"), "error");
@@ -96,7 +93,6 @@
     }
 
     function findStreamAudioControl(selector) {
-      // Resolve current controls within this video's player; Twitch may replace or duplicate them.
       const player = video.closest('[data-a-target="video-player"], .video-player');
       return player?.querySelector(selector) ?? null;
     }
@@ -116,7 +112,6 @@
       if (!Number.isFinite(nextVolume)) return;
       const slider = findStreamAudioControl('input[data-a-target="player-volume-slider"]');
       if (slider && !slider.disabled) {
-        // Bypass React's value tracker so Twitch updates and persists its own audio state.
         const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
         setValue.call(slider, String(nextVolume));
         slider.dispatchEvent(new Event("input", { bubbles: true }));

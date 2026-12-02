@@ -4,7 +4,6 @@
   if (!core || !globalThis.chrome?.storage?.local || !chrome.runtime?.id) return;
   globalThis.__streamCropChannelPointsLoaded = true;
 
-  // Recognize explicit Twitch bonus markers only; unknown layouts must not trigger clicks.
   const BONUS_MARKERS = '.claimable-bonus__icon, [data-test-selector="claimable-bonus"]';
   const SUMMARY = '.community-points-summary, [data-test-selector="community-points-summary"]';
   const EXCLUDED = 'form, a, [role="dialog"], [data-a-target="chat-line-message"], '
@@ -58,7 +57,6 @@
 
   function isRendered(node, checkPointerEvents = false) {
     if (!node.isConnected || !node.getClientRects().length) return false;
-    // Check ancestor visibility too; hidden bonuses can retain a layout box.
     for (let element = node; element; element = element.parentElement) {
       const style = getComputedStyle(element);
       if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse'
@@ -70,7 +68,6 @@
   function refreshRoute() {
     if (route === location.pathname) return;
     revision += 1;
-    // React can retain the old channel's bonus during SPA navigation.
     for (const button of [...knownButtons, ...departingButtons]) stale.add(button);
     knownButtons = [];
     departingButtons = [];
@@ -132,7 +129,6 @@
     const now = Date.now();
     if (!available.length) {
       absentSince ??= now;
-      // Require absence and cooldown before retrying a reused button.
       if (now - absentSince >= POLL_MS && now - lastAttemptAt >= COOLDOWN_MS) {
         handled = new WeakSet();
       }
@@ -152,7 +148,6 @@
         type: 'authorize-channel-points-claim', channel: requestedChannel
       });
       if (permission?.ok !== true) return;
-      // Discard stale channel replies before touching the destination page.
       if (requestedRevision !== revision || currentChannel() !== requestedChannel
           || !enabled || suspended) return;
       const readRevision = preferenceRevision;
@@ -162,7 +157,6 @@
         if (readRevision === preferenceRevision) setEnabled(false);
         return;
       }
-      // Recheck lifecycle and preferences after each async boundary.
       if (readRevision !== preferenceRevision || requestedRevision !== revision
           || !enabled || suspended || currentChannel() !== requestedChannel
           || !isAvailable(button) || handled.has(button) || stale.has(button)) return;
@@ -171,9 +165,7 @@
       handled.add(button);
       lastAttemptAt = Date.now();
       button.click();
-      // A click is only an attempt; do not infer or record earned points.
     } catch {
-      // A failed storage read or invalidated extension context must fail closed.
       if (requestedRevision === revision) setEnabled(false);
     } finally {
       pending = false;
@@ -190,7 +182,7 @@
   }
 
   function start() {
-    if (suspended || pollTimer !== null) return;
+    if (!enabled || suspended || pollTimer !== null) return;
     pollTimer = setInterval(scan, POLL_MS);
     scheduleScan();
   }

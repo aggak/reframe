@@ -1,4 +1,3 @@
-/* Theme tokens shared by every surface. */
 :root[data-stream-crop-page],
 #__stream_crop_root,
 [data-stream-crop-page-toast] {
@@ -10,7 +9,6 @@
   --sc-border-subtle: #42554f;
   --sc-text: #fff9f5;
   --sc-muted: #bdccc5;
-  /* Coral identifies actions; mint identifies the crop. */
   --sc-primary: #ff6b57;
   --sc-primary-rgb: 255 107 87;
   --sc-primary-text: #121918;

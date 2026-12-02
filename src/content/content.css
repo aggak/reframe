@@ -106,7 +106,6 @@ dialog#__stream_crop_root::backdrop {
   scale: var(--sc-press-scale);
 }
 
-/* Persistent layers make state changes reversible, even during rapid clicks. */
 #__stream_crop_root [data-stream-crop-icon-slot] {
   position: relative;
   display: block;
@@ -161,7 +160,6 @@ dialog#__stream_crop_root::backdrop {
   background: transparent !important;
 }
 
-/* Mint identifies crop actions; ordinary navigation stays neutral. */
 #__stream_crop_root button[data-stream-crop-layout-toggle] {
   color: var(--sc-frame) !important;
 }
@@ -226,12 +224,10 @@ dialog#__stream_crop_root::backdrop {
   accent-color: var(--sc-primary) !important;
 }
 
-/* Volume is a neutral value control, separate from primary actions. */
 #__stream_crop_root input[type="range"] {
   accent-color: var(--sc-muted) !important;
 }
 
-/* Crop and full-size preview share the same stage. */
 dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   position: fixed !important;
   inset: 0 !important;
@@ -485,7 +481,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   border: 2px solid var(--sc-frame) !important;
   border-radius: 1px !important;
   background: transparent !important;
-  /* Dark hairlines keep the boundary visible against bright footage. */
   box-shadow: var(--sc-shadow-selection) !important;
   touch-action: none;
 }
@@ -495,7 +490,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   visibility: hidden !important;
 }
 
-/* Transparent hit areas stay inside the video; markers sit on the crop boundary. */
 #__stream_crop_root [data-stream-crop-selection-resize-handle] {
   position: fixed !important;
   display: block !important;
@@ -539,7 +533,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   cursor: grabbing !important;
 }
 
-/* Edge bars indicate independent axes; corners adjust both dimensions. */
 #__stream_crop_root :is([data-stream-crop-selection-resize-handle="n"], [data-stream-crop-selection-resize-handle="s"])::after {
   width: 24px;
   max-width: 100%;
@@ -608,7 +601,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   }
 }
 
-/* Enlarged crop and compact control console. */
 #__stream_crop_root :is([data-stream-crop-thumbnail], [data-stream-crop-secondary-thumbnail]) {
   position: absolute;
   top: auto;
@@ -627,7 +619,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   touch-action: manipulation;
 }
 
-/* Physical corners: the labels name screen corners, not reading direction. */
 #__stream_crop_root :is([data-stream-crop-thumbnail], [data-stream-crop-secondary-thumbnail])[data-stream-crop-thumbnail-corner="bottom-left"] {
   right: auto;
   left: 12px;
@@ -640,7 +631,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   left: 12px;
 }
 
-/* Start below the controls console so the shared corner never hides the thumbnail. */
 #__stream_crop_root :is([data-stream-crop-thumbnail], [data-stream-crop-secondary-thumbnail])[data-stream-crop-thumbnail-corner="top-right"] {
   top: calc(var(--sc-space-5) + var(--sc-control-size) + var(--sc-space-3) + 2px);
   bottom: auto;
@@ -733,7 +723,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   display: block;
 }
 
-/* Avoid visual flicker during fast profile writes; the control confirms the change. */
 #__stream_crop_root [data-stream-crop-control-panel][aria-busy="true"]
   :is(button, select, input)[aria-disabled="true"] {
   cursor: progress !important;
@@ -820,7 +809,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   user-select: none;
 }
 
-/* The native image action sits below thumbnails and player controls. */
 #__stream_crop_root button[data-stream-crop-watch-stream],
 #__stream_crop_root button[data-stream-crop-watch-stream]:is(:hover, :active) {
   --sc-view-accent: var(--sc-info);
@@ -1021,13 +1009,11 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   color: var(--sc-text) !important;
 }
 
-/* Keep the video-anchored controls still while opening or switching views. */
 #__stream_crop_root
   [data-stream-crop-menu-toggle]:active:not(:disabled, [aria-disabled="true"]) {
   scale: 1;
 }
 
-/* Fade as a unit without squeezing labels or moving the panel's anchor. */
 #__stream_crop_root [data-stream-crop-controls][data-stream-crop-idle="true"],
 #__stream_crop_root [data-stream-crop-controls][data-stream-crop-idle="true"]
   [data-stream-crop-quick-actions] {
@@ -1045,7 +1031,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   opacity: 0;
 }
 
-/* Use the measured anchor width; retain the compact fallback before layout. */
 #__stream_crop_root [data-stream-crop-control-panel] {
   position: fixed;
   inset: auto;
@@ -1204,7 +1189,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   font-weight: var(--sc-weight-label);
 }
 
-/* A fixed action column lets the field above reserve the same width. */
 #__stream_crop_root [data-stream-crop-menu-part="name-row"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--sc-control-size);
@@ -1212,7 +1196,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   gap: var(--sc-space-3);
 }
 
-/* The action keeps its natural size, flush with the reserved column's edge. */
 #__stream_crop_root [data-stream-crop-menu-part="name-row"]
   > [data-stream-crop-menu-action="save-profile"] {
   justify-self: end;
@@ -1309,7 +1292,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   margin: 0;
 }
 
-/* A pending save keeps its appearance while remaining unavailable to activation. */
 #__stream_crop_root [data-stream-crop-menu-part="auto-claim-status"][data-state="saving"]
   ~ [data-stream-crop-menu-part="auto-claim"][aria-disabled="true"]:enabled {
   opacity: 1 !important;
@@ -1359,7 +1341,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   white-space: normal;
 }
 
-/* Keep geometry fixed while native popover visibility transitions. */
 #__stream_crop_root [data-stream-crop-control-panel][popover] {
   opacity: 1;
   translate: 0 0;
@@ -1412,7 +1393,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   border-block-end: 1px solid transparent;
 }
 
-/* Pause, mute and volume belong to the Twitch video. */
 #__stream_crop_root [data-stream-crop-section="stream"] {
   padding-block-end: var(--sc-space-2) !important;
   border-bottom-color: var(--sc-border-subtle) !important;
@@ -1430,7 +1410,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   white-space: normal !important;
 }
 
-/* A channel holds at most three profiles, so every profile fits as a chip. */
 #__stream_crop_root [data-stream-crop-profile-switcher] {
   display: grid !important;
   grid-auto-columns: minmax(0, 1fr);
@@ -1457,7 +1436,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   cursor: pointer;
 }
 
-/* The input covers its chip so the whole area is the hit target and keeps native arrow keys. */
 #__stream_crop_root [data-stream-crop-profile-option] > input {
   position: absolute;
   inset: 0;
@@ -1506,7 +1484,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   grid-column: 1 / -1;
 }
 
-/* Reserve space for the muted volume label; let the slider absorb width changes. */
 #__stream_crop_root [data-stream-crop-stream-controls] > label {
   display: grid;
   grid-template-columns: minmax(2.4em, 1fr) auto;
@@ -1637,7 +1614,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   margin-block: var(--sc-space-5) 0 !important;
 }
 
-/* Block editing during reconnection without hiding the stream. */
 #__stream_crop_root [data-stream-crop-suspended] {
   position: absolute;
   inset: 0;
@@ -1666,7 +1642,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   opacity: 0.48;
 }
 
-/* Page-level feedback stays visible outside the crop controls. */
 [data-stream-crop-page-toast] {
   position: fixed !important;
   left: 50% !important;
@@ -1752,7 +1727,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   display: none !important;
 }
 
-/* Respond to player size changes, including theatre mode and chat resizing. */
 @container sc-root (max-width: 400px) {
   #__stream_crop_root [data-stream-crop-control-panel] {
     width: min(
@@ -1777,7 +1751,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
     padding-inline: 0 !important;
   }
 
-  /* Keep a usable slider and the complete reading in narrow players. */
   #__stream_crop_root [data-stream-crop-stream-controls] > label {
     grid-column: 1 / -1;
   }
@@ -1799,12 +1772,10 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
     font-size: max(16px, 1rem) !important;
   }
 
-  /* Labels provide the touch target without stretching native checkbox glyphs. */
   #__stream_crop_root label:has(input[type="checkbox"]) {
     min-height: var(--sc-control-touch);
   }
 
-  /* The taller touch console needs matching clearance in the shared corner. */
   #__stream_crop_root :is([data-stream-crop-thumbnail], [data-stream-crop-secondary-thumbnail])[data-stream-crop-thumbnail-corner="top-right"] {
     top: calc(var(--sc-space-5) + var(--sc-control-touch) + var(--sc-space-3) + 2px);
   }
@@ -1914,7 +1885,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   }
 }
 
-/* Native hidden state must win over every component-level display rule. */
 #__stream_crop_root[hidden],
 #__stream_crop_root [hidden] {
   display: none !important;
