@@ -1,0 +1,57 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Fake Twitch</title></head>
+<body style="margin:0;background:#111;color:#eee;font:14px sans-serif">
+<div id="layout" style="display:flex;gap:8px">
+  <div id="player" data-a-target="video-player" style="position:relative;width:960px;height:540px;background:#000">
+    <video id="v" autoplay muted playsinline style="width:100%;height:100%"></video>
+  </div>
+  <div id="chat" style="width:300px;height:540px;overflow:auto"><div style="height:4000px">chat</div></div>
+</div>
+<div style="height:1500px"></div>
+<script>
+function makeStream() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 640;
+  canvas.height = 360;
+  const g = canvas.getContext("2d");
+  let n = 0;
+  (function tick() {
+    n++;
+    g.fillStyle = "hsl(" + (n * 7 % 360) + ",80%,50%)";
+    g.fillRect(0, 0, 640, 360);
+    g.fillStyle = "#fff";
+    g.fillRect((n * 9) % 600, 100 + (n % 50), 40, 40);
+    requestAnimationFrame(tick);
+  })();
+  return canvas.captureStream(30);
+}
+document.getElementById("v").srcObject = makeStream();
+window.__escapes = 0;
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") window.__escapes++; });
+window.__goto = (path, newVideo) => {
+  history.pushState({}, "", path);
+  if (newVideo) {
+    const old = document.getElementById("v");
+    const video = document.createElement("video");
+    video.id = "v";
+    video.autoplay = true;
+    video.muted = true;
+    video.style.cssText = old.style.cssText;
+    video.srcObject = makeStream();
+    old.replaceWith(video);
+  } else {
+    document.body.appendChild(document.createElement("i"));
+  }
+};
+window.__showAd = () => {
+  const marker = document.createElement("div");
+  marker.id = "__ad";
+  marker.dataset.aTarget = "video-ad-countdown";
+  marker.textContent = "Ad";
+  document.getElementById("player").appendChild(marker);
+};
+window.__hideAd = () => document.getElementById("__ad")?.remove();
+</script>
+</body>
+</html>
