@@ -366,6 +366,11 @@
     return THUMBNAIL_SIZES[(index + 1) % THUMBNAIL_SIZES.length];
   }
 
+  function createDefaultThumbnail() {
+    return { enabled: false, crop: null,
+      corner: DEFAULT_THUMBNAIL_CORNER, size: DEFAULT_THUMBNAIL_SIZE };
+  }
+
   function getThumbnailDimensions(size, aspect, availableWidth, availableHeight) {
     const preset = THUMBNAIL_DIMENSIONS[normalizeThumbnailSize(size)];
     const ratio = Number.isFinite(aspect) && aspect > 0 ? aspect : 16 / 9;
@@ -618,6 +623,7 @@
     getNextThumbnailCorner,
     normalizeThumbnailSize,
     getNextThumbnailSize,
+    createDefaultThumbnail,
     getThumbnailDimensions,
     getThumbnailLayout,
     normalizeProfile,

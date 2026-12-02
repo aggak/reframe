@@ -1,0 +1,29 @@
+# Tests
+
+The tests need no install step in this repository: no `package.json`, no dependencies.
+
+## Unit tests
+
+Pure functions from `src/core.js` and the settings controller from `src/settings.js`, loaded with
+`node:vm` and run by Node's built-in test runner.
+
+```sh
+node --test tests/unit/*.test.js
+```
+
+The files are listed explicitly so the command does not depend on how each Node version searches a
+folder.
+
+## End-to-end tests
+
+The extension loaded in headless Chromium against a fake Twitch page (video, chat and in-page
+navigation), with each test in a fresh browser profile. It needs a Python with Playwright and its full
+Chromium (the headless shell cannot load extensions). With uv:
+
+```sh
+"$(uv python find --system --no-managed-python)" tests/e2e/run.py
+```
+
+Pass words to run only the tests whose names contain them, for example
+`tests/e2e/run.py shortcut popup`, or `--extension <folder>` to test another copy of the extension.
+The exit code is non-zero when a test fails.

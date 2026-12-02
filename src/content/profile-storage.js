@@ -51,6 +51,14 @@
       : stringifyCanonicalStorageValue(value);
   }
 
+  function getExternalProfileChange(changes, areaName, profileKey) {
+    if (areaName !== "local" || !profileKey) return null;
+    const profileChange = changes[profileKey];
+    if (!profileChange) return null;
+    const fingerprint = getProfileChangeFingerprint(profileChange.newValue);
+    return consumeOwnProfileWrite(profileKey, fingerprint) ? null : profileChange;
+  }
+
   async function writeProfileValue(profileKey, value) {
     const fingerprint = getProfileChangeFingerprint(value);
     const token = recordOwnProfileWrite(profileKey, fingerprint);
@@ -168,8 +176,7 @@
   }
 
   globalThis.StreamCropProfileStorage = Object.freeze({
-    getProfileChangeFingerprint,
-    consumeOwnProfileWrite,
+    getExternalProfileChange,
     getProfileWriteEpoch,
     enqueueProfileWrite,
     writeProfileValue,

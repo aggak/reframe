@@ -1,6 +1,8 @@
 (() => {
   "use strict";
 
+  if (globalThis.StreamCropViewNavigation) return;
+
   const core = globalThis.StreamCropCore;
 
   function appendViewCorners(container) {
@@ -12,12 +14,11 @@
     }
   }
 
-  function createStreamReturn({ root, video, t, getState, returnToCrop }) {
+  function createStreamReturn({ root, video, t, createButton, getState, returnToCrop }) {
     const events = core.createEventScope();
     const guide = document.createElement("div");
     guide.dataset.streamCropReturnGuide = "";
     guide.hidden = true;
-    const { createButton } = globalThis.StreamCropUI.create({ t });
     const button = createButton("Return to crop", "crop", { kind: "tertiary" });
     button.dataset.streamCropReturnButton = "";
     button.setAttribute("aria-keyshortcuts", "Escape");
@@ -133,7 +134,9 @@
     } };
   }
 
-  function create({ root, video, t, getState, dismissMenu, revealStream, returnToCrop }) {
+  function create({
+    root, video, t, createButton, getState, dismissMenu, revealStream, returnToCrop
+  }) {
     const events = core.createEventScope();
     let lastAction = null;
     function activateView(event, action) {
@@ -149,7 +152,7 @@
     }
     events.listen(document, "click", stopActionContinuation, true);
     events.listen(document, "dblclick", stopActionContinuation, true);
-    const streamReturn = createStreamReturn({ root, video, t, getState,
+    const streamReturn = createStreamReturn({ root, video, t, createButton, getState,
       returnToCrop: event => activateView(event, returnToCrop) });
     const button = document.createElement("button");
     button.type = "button";

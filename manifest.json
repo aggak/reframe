@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extensionStoreName__",
   "short_name": "__MSG_extensionName__",
-  "version": "2.1.72",
+  "version": "2.1.74",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "permissions": ["scripting", "storage"],
@@ -59,7 +59,32 @@
     {
       "matches": ["https://www.twitch.tv/*"],
       "css": ["src/brand.css", "src/content/content.css"],
-      "js": ["src/core.js", "src/settings.js", "src/content/ad-break.js", "src/content/channel-points.js", "src/content/profile-storage.js", "src/content/control-menu.js", "src/content/ui.js", "src/content/video.js", "src/content/playback-controls.js", "src/content/view-navigation.js", "src/content/content.js"],
+      "js": [
+        "src/core.js",
+        "src/settings.js",
+        "src/content/ad-break.js",
+        "src/content/channel-points.js",
+        "src/content/profile-storage.js",
+        "src/content/control-menu.js",
+        "src/content/ui.js",
+        "src/content/video.js",
+        "src/content/playback-controls.js",
+        "src/content/view-navigation.js",
+        "src/content/page-toast.js",
+        "src/content/session.js",
+        "src/content/empty-controls.js",
+        "src/content/frame-editor-elements.js",
+        "src/content/frame-editor-preview.js",
+        "src/content/frame-editor.js",
+        "src/content/crop-elements.js",
+        "src/content/crop-controls.js",
+        "src/content/crop-thumbnails.js",
+        "src/content/crop-render.js",
+        "src/content/crop-profiles.js",
+        "src/content/crop.js",
+        "src/content/auto-start.js",
+        "src/content/content.js"
+      ],
       "run_at": "document_idle"
     }
   ]

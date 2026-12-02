@@ -156,6 +156,46 @@
     if (iconOnly) button.title = label;
   }
 
+  function getOverlayHost() {
+    const fullscreenElement = document.fullscreenElement;
+    return fullscreenElement instanceof HTMLElement && !(fullscreenElement instanceof HTMLMediaElement)
+      && !(fullscreenElement instanceof HTMLIFrameElement) ? fullscreenElement : document.documentElement;
+  }
+
+  function isPointInside(element, x, y) {
+    const box = element.getBoundingClientRect();
+    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  }
+
+  async function getActionShortcut(fallback = "") {
+    try {
+      const response = await chrome.runtime.sendMessage({ type: "get-action-shortcut" });
+      return response
+        && typeof response.shortcut === "string"
+        && response.shortcut.length <= 64
+        ? response.shortcut
+        : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function normalizeAriaKeyShortcut(shortcut) {
+    const aliases = {
+      Ctrl: "Control",
+      MacCtrl: "Control",
+      Command: "Meta",
+      Option: "Alt",
+      Search: "Meta"
+    };
+    return String(shortcut)
+      .split("+")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) => aliases[part] ?? part)
+      .join("+");
+  }
+
   function create({ t }) {
     const { ROOT_ID } = globalThis.StreamCropCore;
 
@@ -241,5 +281,7 @@
     return { createIcon, setButtonContent, createButton, createThumbnailRows };
   }
 
-  globalThis.StreamCropUI = Object.freeze({ create });
+  globalThis.StreamCropUI = Object.freeze({
+    create, getOverlayHost, getActionShortcut, normalizeAriaKeyShortcut, isPointInside
+  });
 })();
