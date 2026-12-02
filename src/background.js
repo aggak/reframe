@@ -8,7 +8,6 @@ const {
   LEGACY_CHANNEL_POINTS_AUTO_CLAIM_KEY,
   getChannelProfileKey,
   getPointsChannelFromUrl,
-  getOwnedStorageKeys,
   isRuntimeMessage
 } = globalThis.StreamCropCore;
 const POINTS_ATTEMPTS_KEY = "__stream_crop_bonus_attempts";
@@ -21,15 +20,6 @@ const PROFILE_SHORTCUT_COMMANDS = Object.freeze({
   "activate-profile-2": 2,
   "activate-profile-3": 3
 });
-const PROFILE_REQUEST_TYPES = new Set([
-  "get-profile-state",
-  "select-frame",
-  "select-profile",
-  "create-profile",
-  "rename-profile",
-  "delete-profile",
-  "set-auto-start"
-]);
 
 chrome.runtime.onInstalled.addListener(async () => {
   try {
@@ -117,38 +107,6 @@ function openCropInTab(tabId) {
 
 function isPopupSender(sender) {
   return sender.id === chrome.runtime.id && sender.url === POPUP_URL;
-}
-
-async function forwardProfileRequest(tabId, request) {
-  try {
-    const tab = await chrome.tabs.get(tabId);
-    const url = new URL(tab.url ?? "");
-    if (url.protocol !== "https:"
-        || url.hostname !== "www.twitch.tv"
-        || !getChannelProfileKey(url.pathname)) {
-      return { ok: false, reason: "unsupported-page" };
-    }
-  } catch {
-    return { ok: false, reason: "unsupported-page" };
-  }
-
-  try {
-    return await chrome.tabs.sendMessage(tabId, request) ?? { ok: false, reason: "not-ready" };
-  } catch {
-    return { ok: false, reason: "not-ready" };
-  }
-}
-
-function isTrustedTwitchContentSender(sender) {
-  if (sender.id !== chrome.runtime.id || !Number.isInteger(sender.tab?.id)) return false;
-  try {
-    const url = new URL(sender.url ?? "");
-    return url.protocol === "https:"
-      && url.hostname === "www.twitch.tv"
-      && Boolean(getChannelProfileKey(url.pathname));
-  } catch {
-    return false;
-  }
 }
 
 function isTrustedTwitchDocumentSender(sender) {
@@ -245,74 +203,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (isRuntimeMessage(message, "popup-profile-request")) {
-    const validPopupRequest = isPopupSender(sender)
-      && Number.isInteger(message.tabId)
-      && message.tabId >= 0
-      && PROFILE_REQUEST_TYPES.has(message.request?.type);
-    if (!validPopupRequest) {
-      sendResponse({ ok: false, reason: "invalid-request" });
-      return false;
-    }
-
-    (async () => {
-      try {
-        sendResponse(await forwardProfileRequest(message.tabId, message.request));
-      } catch (error) {
-        console.error("Extension: could not forward the profile request.", error);
-        sendResponse({ ok: false, reason: "unavailable" });
-      }
-    })();
-    return true;
-  }
-
   if (isRuntimeMessage(message, "open-shortcut-settings")) {
-    if (!isTrustedTwitchDocumentSender(sender) && !isPopupSender(sender)) {
+    if (!isTrustedTwitchDocumentSender(sender)) {
       sendResponse({ ok: false, reason: "invalid-request" });
       return false;
     }
     (async () => {
       try {
         await chrome.tabs.create({ url: SHORTCUT_SETTINGS_URL });
-        sendResponse({ ok: true });
-      } catch {
-        sendResponse({ ok: false, reason: "unavailable" });
-      }
-    })();
-    return true;
-  }
-
-  if (isRuntimeMessage(message, "delete-local-data")) {
-    if (!isTrustedTwitchContentSender(sender)) {
-      sendResponse({ ok: false, reason: "invalid-request" });
-      return false;
-    }
-    (async () => {
-      try {
-        const stored = await chrome.storage.local.get(null);
-        const keysToRemove = getOwnedStorageKeys(stored);
-        if (keysToRemove.length) await chrome.storage.local.remove(keysToRemove);
-        sendResponse({ ok: true, removed: keysToRemove.length });
-      } catch {
-        sendResponse({ ok: false, reason: "unavailable" });
-      }
-    })();
-    return true;
-  }
-
-  if (isRuntimeMessage(message, "open-extension-popup")) {
-    if (!isTrustedTwitchContentSender(sender)) {
-      sendResponse({ ok: false, reason: "invalid-request" });
-      return false;
-    }
-    (async () => {
-      try {
-        if (typeof chrome.action.openPopup !== "function") {
-          sendResponse({ ok: false, reason: "unavailable" });
-          return;
-        }
-        const windowId = sender.tab?.windowId;
-        await chrome.action.openPopup(Number.isInteger(windowId) ? { windowId } : {});
         sendResponse({ ok: true });
       } catch {
         sendResponse({ ok: false, reason: "unavailable" });

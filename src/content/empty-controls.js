@@ -247,10 +247,6 @@
         if (isRuntimeMessage(message, "get-profile-state")) {
           return { ok: true, state: emptyProfileState };
         }
-        if (isRuntimeMessage(message, "select-frame")) {
-          onSelectFrame();
-          return { ok: true, selecting: true };
-        }
         return { ok: false, reason: "no-profile" };
       },
       activateProfileShortcut(shortcutSlot) {

@@ -43,9 +43,7 @@
       if (!activeProfile) return;
       Object.assign(activeProfile, {
         crop: { ...crop },
-        zoom: state.zoom,
         viewMode: state.viewMode,
-        fitMode: state.fitMode,
         thumbnail: structuredClone(state.thumbnail),
         secondaryThumbnail: structuredClone(state.secondaryThumbnail)
       });
@@ -63,9 +61,7 @@
           name: profile.name,
           shortcutSlot: profile.shortcutSlot,
           crop: { ...profile.crop },
-          zoom: profile.zoom,
           viewMode: profile.viewMode,
-          fitMode: profile.fitMode,
           ...(profile.thumbnail ? { thumbnail: structuredClone(profile.thumbnail) } : {}),
           secondaryThumbnail: structuredClone(profile.secondaryThumbnail)
         }))
@@ -242,9 +238,7 @@
       activeProfileId = profile.id;
       profileStore.activeProfileId = profile.id;
       Object.assign(crop, profile.crop);
-      state.zoom = profile.zoom;
       state.viewMode = profile.viewMode;
-      state.fitMode = profile.fitMode;
       state.thumbnail = structuredClone(profile.thumbnail ?? createDefaultThumbnail());
       state.secondaryThumbnail = structuredClone(normalizeProfile(profile).secondaryThumbnail);
       state.thumbnailPlacement = {};
@@ -399,8 +393,7 @@
         id: createProfileId(),
         name,
         shortcutSlot,
-        crop: { ...sourceProfile.crop },
-        zoom: 1
+        crop: { ...sourceProfile.crop }
       };
       selectionProfileStore.profiles.push(newProfile);
       selectionProfileStore.activeProfileId = newProfile.id;
@@ -510,15 +503,6 @@
       }
     }
 
-    async function selectManagedProfile(profileId) {
-      if (state.profileActionInProgress || state.cropSuspended) return { ok: false, reason: "busy" };
-      if (profileId === activeProfileId) return { ok: true, state: getProfileState() };
-      if (!getProfileById(profileId)) return { ok: false, reason: "missing-profile" };
-      const saved = await switchProfile(profileId);
-      if (saved && state.active && state.streamVisible) setStreamVisible(false);
-      return saved ? { ok: true, state: getProfileState() } : { ok: false, reason: "storage" };
-    }
-
     async function setManagedAutoStart(enabled) {
       if (state.profileActionInProgress || state.cropSuspended) return { ok: false, reason: "busy" };
       const previous = profileStore.autoStart === true;
@@ -541,9 +525,6 @@
       if (savedProfileKey !== getChannelProfileKey()) return { ok: false, reason: "not-ready" };
       if (isRuntimeMessage(message, "get-profile-state")) {
         return { ok: true, state: getProfileState() };
-      }
-      if (isRuntimeMessage(message, "select-profile")) {
-        return selectManagedProfile(message.profileId);
       }
       if (isRuntimeMessage(message, "create-profile")) {
         return createManagedProfile(message.name);

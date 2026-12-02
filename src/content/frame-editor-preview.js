@@ -57,7 +57,7 @@
 
     function drawResultPreview() {
       if (!getState().previewing) return;
-      drawCropFrame(resultCanvas, resultContext, video, getCurrentSelectionCrop(), 1, "contain");
+      drawCropFrame(resultCanvas, resultContext, video, getCurrentSelectionCrop());
     }
 
     function syncSelectionPreviewBounds() {

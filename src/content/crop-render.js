@@ -120,7 +120,7 @@
         targetCanvas.height = height;
       }
 
-      drawCropFrame(targetCanvas, targetContext, video, crop, state.zoom, state.fitMode);
+      drawCropFrame(targetCanvas, targetContext, video, crop);
     }
 
     function renderFrame() {

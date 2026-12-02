@@ -15,8 +15,6 @@
   const { findMainVideo, waitForMainVideo } = globalThis.StreamCropVideo;
   const PROFILE_MANAGEMENT_MESSAGES = new Set([
     "get-profile-state",
-    "select-frame",
-    "select-profile",
     "create-profile",
     "rename-profile",
     "delete-profile",

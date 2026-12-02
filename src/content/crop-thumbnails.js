@@ -118,7 +118,7 @@
         const bufferHeight = Math.max(1, Math.round(height * pixels));
         if (canvas.width !== bufferWidth) canvas.width = bufferWidth;
         if (canvas.height !== bufferHeight) canvas.height = bufferHeight;
-        drawCropFrame(canvas, context, video, area, 1, "contain");
+        drawCropFrame(canvas, context, video, area);
       }
     }
 

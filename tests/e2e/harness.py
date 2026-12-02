@@ -41,7 +41,7 @@ def profile_store(names, auto_start=False, active=0):
         profiles.append({
             "id": f"p{index + 1}", "name": name, "shortcutSlot": index + 1,
             "crop": {"x": 0.1 + 0.2 * index, "y": 0.2, "width": 0.4, "height": 0.4},
-            "zoom": 1, "viewMode": "player", "fitMode": "contain",
+            "viewMode": "player",
         })
     return {"version": 3, "autoStart": auto_start, "activeProfileId": profiles[active]["id"], "profiles": profiles}
 
