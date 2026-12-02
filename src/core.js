@@ -293,8 +293,9 @@
     const maxHeight = Math.max(0, Math.min(preset.max, availableHeight));
     const preferredWidth = Math.min(availableWidth * preset.scale,
       availableHeight * (preset.scale + 0.02) * ratio);
-    const width = Math.min(maxWidth, maxHeight * ratio,
-      Math.max(preferredWidth, preset.minWidth, preset.minHeight * ratio));
+    const minimumWidth = Math.max(Math.min(preset.minWidth, availableWidth * preset.scale),
+      Math.min(preset.minHeight, availableHeight * (preset.scale + 0.02)) * ratio);
+    const width = Math.min(maxWidth, maxHeight * ratio, Math.max(preferredWidth, minimumWidth));
     return { width, height: width / ratio };
   }
 
