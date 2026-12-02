@@ -1,37 +1,25 @@
 import time
 
-from harness import ROOT, check, e2e, profile_store, wait_until
+from harness import CROP, EDITOR, ROOT, check, e2e, profile_store, wait_until
 from test_crop import drag
 
-MENU = f"{ROOT} [data-stream-crop-control-panel]"
-NAME_INPUT = "#__stream_crop_root_menu_profile-name"
-EDITOR = f"{ROOT}[data-stream-crop-frame-editor]"
+NAME_INPUT = "#popup-menu [data-menu=\"profile-name\"]"
 SAVE_IN_EDITOR = f"{EDITOR} [data-stream-crop-button=\"primary\"]"
+HOME_PROFILE = "#popup-menu [data-menu=\"home-profile-switcher\"] input"
 
 
-def menu_message(env):
-    return env.js("document.querySelector('#__stream_crop_root_menu_profile-message')?.textContent ?? ''")
+def open_profiles(env, names):
+    env.seed({"__stream_crop_profile:canala": profile_store(names)})
+    env.open_twitch()
+    menu = env.open_menu()
+    menu.show("profiles")
+    return menu
 
 
-def submit_new_profile(env, name):
-    env.open_menu_view("profiles")
-    env.click(f"{MENU} [data-stream-crop-menu-action=\"new-profile\"]")
-    env.pg.fill(NAME_INPUT, name)
-    env.click(f"{MENU} [data-stream-crop-menu-action=\"save-profile\"]")
-
-
-def wait_stable(probe, quiet=0.4, timeout=5.0):
-    value = probe()
-    stable_since = time.monotonic()
-    deadline = stable_since + timeout
-    while time.monotonic() < deadline:
-        time.sleep(0.05)
-        current = probe()
-        if current != value:
-            value, stable_since = current, time.monotonic()
-        elif time.monotonic() - stable_since >= quiet:
-            return value
-    raise AssertionError(f"value kept changing: {value!r}")
+def submit_new_profile(menu, name):
+    menu.click("new-profile")
+    menu.page.fill(NAME_INPUT, name)
+    menu.click("save-profile")
 
 
 def profile_names(store):
@@ -39,17 +27,18 @@ def profile_names(store):
 
 
 @e2e
-def creates_profile_from_menu(env):
-    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
-    env.open_twitch()
-    env.open_crop()
-    submit_new_profile(env, "Two")
+def creates_profile_from_popup(env):
+    menu = open_profiles(env, ["One"])
+    check(menu.js("document.querySelector('#popup-context').textContent") == "1 of 3",
+          "the profiles screen should count the profiles")
+    submit_new_profile(menu, "Two")
+    menu.wait_closed("the popup stayed open over the frame editor")
     env.pg.wait_for_selector(EDITOR)
     drag(env, (0.5, 0.5), (0.9, 0.9))
     wait_until(lambda: env.js(f"document.querySelector('{SAVE_IN_EDITOR}')?.disabled === false"),
                "Save is not ready for the new profile")
     env.click(SAVE_IN_EDITOR)
-    env.pg.wait_for_selector(f"{ROOT} [data-stream-crop-layout-toggle]", state="attached")
+    env.pg.wait_for_selector(CROP, state="attached")
     store = wait_until(lambda: (s := env.stored()) and len(s["profiles"]) == 2 and s,
                        "the new profile was not saved")
     check(profile_names(store) == ["One", "Two"], f"unexpected profiles {profile_names(store)}")
@@ -60,25 +49,30 @@ def creates_profile_from_menu(env):
 
 @e2e
 def rejects_duplicate_profile_name(env):
-    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
-    env.open_twitch()
-    env.open_crop()
-    submit_new_profile(env, " one ")
-    wait_until(lambda: menu_message(env) == "That profile name is already in use.",
+    menu = open_profiles(env, ["One"])
+    submit_new_profile(menu, " one ")
+    wait_until(lambda: menu.text("profile-message") == "That profile name is already in use.",
                "the duplicate name was not rejected")
+    check(menu.send("create-profile", {"name": " one "}) == {"ok": False, "reason": "duplicate-name"},
+          "the page should reject a duplicate name by itself")
     check(not env.exists(EDITOR), "a duplicate name should not open the editor")
     check(profile_names(env.stored()) == ["One"], "the profiles should not change")
+    menu.page.keyboard.press("Escape")
+    check(menu.view() == "profiles" and menu.hidden("cancel-profile"),
+          "Escape should cancel the new profile and stay on the profiles screen")
+    check(menu.js(f"document.querySelector('{NAME_INPUT}').value") == "One",
+          "cancelling should bring back the active profile name")
+    menu.page.keyboard.press("Escape")
+    menu.wait_view("home", "Escape did not go back to the first screen")
 
 
 @e2e
 def cancelling_new_profile_crop_keeps_profiles(env):
-    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
-    env.open_twitch()
-    env.open_crop()
-    submit_new_profile(env, "Two")
+    menu = open_profiles(env, ["One"])
+    submit_new_profile(menu, "Two")
     env.pg.wait_for_selector(EDITOR)
     env.pg.keyboard.press("Escape")
-    env.pg.wait_for_selector(f"{ROOT} [data-stream-crop-layout-toggle]", state="attached")
+    env.pg.wait_for_selector(CROP, state="attached")
     time.sleep(0.3)
     check(profile_names(env.stored()) == ["One"], "cancelling should not save the new profile")
 
@@ -87,58 +81,61 @@ def cancelling_new_profile_crop_keeps_profiles(env):
 def switching_profile_with_keyboard_keeps_focus_and_saves(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two"])})
     env.open_twitch()
-    env.open_crop()
-    env.js("document.querySelector('[data-stream-crop-profile-switcher] input:checked').focus()")
-    env.pg.keyboard.press("ArrowDown")
+    menu = env.open_menu()
+    menu.js(f"document.querySelector('{HOME_PROFILE}:checked').focus()")
+    menu.page.keyboard.press("ArrowRight")
     wait_until(lambda: env.stored()["activeProfileId"] == "p2", "the selected profile was not saved")
-    focused = env.active_element()
-    check(focused["tag"] == "INPUT" and focused["value"] == "p2", f"focus should stay on the radio, got {focused}")
-    checked = env.js("document.querySelector('[data-stream-crop-profile-switcher] input:checked')?.value")
-    check(checked == "p2", f"profile p2 should be checked, got {checked}")
+    focused = menu.js("({ tag: document.activeElement.tagName, value: document.activeElement.value })")
+    check(focused == {"tag": "INPUT", "value": "p2"}, f"focus should stay on the profile, got {focused}")
+    wait_until(lambda: menu.js(f"document.querySelector('{HOME_PROFILE}:checked')?.value") == "p2",
+               "profile p2 should be checked")
+    wait_until(lambda: menu.feedback() == "Profile selected", "the popup did not confirm the profile")
+    check(env.page_feedback() is None, "the notice should not repeat over the video while the popup is open")
 
 
 @e2e
 def deleting_profile_can_be_undone(env):
-    env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two"])})
-    env.open_twitch()
-    env.open_crop()
-    env.open_menu_view("profiles")
-    env.click(f"{MENU} [data-stream-crop-menu-action=\"delete-profile\"]")
+    menu = open_profiles(env, ["One", "Two"])
+    menu.click("delete-profile")
     wait_until(lambda: profile_names(env.stored()) == ["Two"], "the active profile was not deleted")
-    wait_until(lambda: env.js("document.querySelector('[data-stream-crop-feedback]').dataset.streamCropVisible") == "true",
-               "the deletion notice did not appear")
-    env.click("[data-stream-crop-feedback-action]")
+    wait_until(lambda: menu.feedback() == "Profile deleted", "the deletion notice did not appear")
+    check(menu.js(f"document.querySelector('{NAME_INPUT}').value") == "Two",
+          "the name field should follow the profile that became active")
+    menu.click("feedback-action")
     wait_until(lambda: profile_names(env.stored()) == ["One", "Two"], "Undo did not restore the profile")
-    wait_until(lambda: env.js("document.querySelector('[data-stream-crop-feedback-message]').textContent")
-               == "Profile restored", "the restored notice did not appear")
+    wait_until(lambda: menu.feedback() == "Profile restored", "the restored notice did not appear")
+
+
+@e2e
+def deletion_notice_moves_to_the_page_when_popup_closes(env):
+    menu = open_profiles(env, ["One", "Two"])
+    menu.click("delete-profile")
+    wait_until(lambda: menu.feedback() == "Profile deleted", "the deletion notice did not appear")
+    check(env.page_feedback() is None, "the notice should not repeat over the video while the popup is open")
+    menu.page.close()
+    wait_until(lambda: env.page_feedback() == "Profile deleted", "the notice did not move to the page")
+    env.click("[data-stream-crop-feedback-action]")
+    wait_until(lambda: profile_names(env.stored()) == ["One", "Two"], "Undo on the page did not restore the profile")
 
 
 @e2e
 def deletion_notice_hides_after_eight_seconds(env):
-    env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two"])})
-    env.open_twitch()
-    env.open_crop()
-    response = env.send({"type": "delete-profile", "profileId": "p2"})
-    check(response.get("ok") is True, f"delete-profile failed: {response}")
-    visible = "document.querySelector('[data-stream-crop-feedback]').dataset.streamCropVisible"
+    menu = open_profiles(env, ["One", "Two"])
+    menu.click("delete-profile")
     shown_at = time.monotonic()
-    wait_until(lambda: env.js(visible) == "true", "the deletion notice did not appear")
+    wait_until(lambda: menu.feedback() == "Profile deleted", "the deletion notice did not appear")
     time.sleep(5)
-    check(env.js(visible) == "true", "the notice should stay long enough to undo")
-    wait_until(lambda: env.js(visible) == "false", "the deletion notice never hid", timeout=8)
+    check(menu.feedback() == "Profile deleted", "the notice should stay long enough to undo")
+    wait_until(lambda: menu.feedback() is None, "the deletion notice never hid", timeout=8)
     check(time.monotonic() - shown_at >= 7.5, "the notice hid too early")
 
 
 @e2e
 def last_profile_cannot_be_deleted(env):
-    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
-    env.open_twitch()
-    env.open_crop()
-    response = env.send({"type": "delete-profile", "profileId": "p1"})
+    menu = open_profiles(env, ["One"])
+    check(menu.hidden("delete-profile"), "the delete button should be hidden for the last profile")
+    response = menu.send("delete-profile", {"profileId": "p1"})
     check(response == {"ok": False, "reason": "last-profile"}, f"unexpected response {response}")
-    env.open_menu_view("profiles")
-    hidden = env.js(f"document.querySelector('{MENU} [data-stream-crop-menu-action=\"delete-profile\"]').hidden")
-    check(hidden, "the delete button should be hidden for the last profile")
 
 
 @e2e
@@ -156,10 +153,11 @@ def shortcut_opens_reframe_with_that_profile(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two"])})
     env.open_twitch()
     env.command({"type": "activate-profile-shortcut", "shortcutSlot": 2})
-    env.pg.wait_for_selector(f"{ROOT} [data-stream-crop-layout-toggle]", state="attached")
+    env.pg.wait_for_selector(CROP, state="attached")
     wait_until(lambda: env.stored()["activeProfileId"] == "p2", "shortcut 2 did not save profile Two")
     check(env.js(f"document.querySelectorAll('{ROOT}').length") == 1, "there should be one Reframe overlay")
-    check(not env.menu_open(), "a profile shortcut should not open the menu")
+    check(env.popup_contexts() == 0 and env.menu_toggle_expanded() == "false",
+          "a profile shortcut should not open the popup")
 
 
 @e2e
@@ -176,61 +174,50 @@ def shortcut_without_profile_explains_why(env):
 def shortcut_on_channel_without_profiles_explains_why(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch("/canalb")
-    env.open_crop(expect="empty")
+    menu = env.open_menu(expect="empty")
     env.command({"type": "activate-profile-shortcut", "shortcutSlot": 1})
     wait_until(lambda: env.toast() == "No profile on this channel uses shortcut 1.",
                "no explanation for a shortcut on a channel without profiles")
+    check(menu.view() == "empty", "the popup should keep asking for a frame")
 
 
 @e2e
-def shortcut_list_refreshes_when_tab_becomes_visible(env):
-    env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two"])})
-    env.open_twitch()
-    env.sw.evaluate("""() => { self.__shortcutRequests = 0; chrome.runtime.onMessage.addListener((m) => {
-      if (m?.type === 'get-profile-shortcuts') self.__shortcutRequests++; }); }""")
-    env.open_crop()
-    env.open_menu_view("profiles")
-    label = f"document.querySelector('{MENU} [data-stream-crop-menu-action=\"profile-shortcut\"]').textContent"
-    wait_until(lambda: "Checking" not in env.js(label) and env.sw.evaluate("self.__shortcutRequests") >= 1,
-               "the profiles view did not load the shortcuts")
-    before = wait_stable(lambda: env.sw.evaluate("self.__shortcutRequests"))
-    env.js("document.dispatchEvent(new Event('visibilitychange'))")
-    wait_until(lambda: env.sw.evaluate("self.__shortcutRequests") == before + 1,
-               "the shortcuts were not reloaded when the tab became visible")
-
-
-@e2e
-def shortcut_settings_open_after_arriving_from_home(env):
+def profiles_screen_shows_the_shortcut_and_opens_its_settings(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     page = env.open_twitch("/directory")
     page.evaluate("window.__goto('/canala', false)")
-    env.open_crop()
-    env.open_menu_view("profiles")
-    env.sw.evaluate("""() => { self.__createdTabs = []; const create = chrome.tabs.create.bind(chrome.tabs);
-      chrome.tabs.create = (options) => { self.__createdTabs.push(options.url); return create(options); }; }""")
-    env.click(f"{MENU} [data-stream-crop-menu-action=\"profile-shortcut\"]")
-    wait_until(lambda: env.sw.evaluate("self.__createdTabs") == ["chrome://extensions/shortcuts"],
+    menu = env.open_menu()
+    menu.show("profiles")
+    label = wait_until(lambda: (text := menu.text("profile-shortcut")) and "Checking" not in text and text,
+                       "the profiles screen did not load the shortcut")
+    check(label.startswith("Shortcut 1: "), f"unexpected shortcut label {label!r}")
+    menu.js("""() => { window.__createdTabs = []; const create = chrome.tabs.create.bind(chrome.tabs);
+      chrome.tabs.create = (options) => { window.__createdTabs.push(options.url); return create(options); }; }""")
+    tabs = env.sw.evaluate("chrome.tabs.query({}).then(tabs => tabs.length)")
+    menu.click("profile-shortcut")
+    wait_until(lambda: menu.js("window.__createdTabs") == ["chrome://extensions/shortcuts"],
                "the Chrome shortcut settings did not open")
-    wait_until(lambda: env.sw.evaluate("chrome.tabs.query({}).then(tabs => tabs.length)") == 2,
+    wait_until(lambda: env.sw.evaluate("chrome.tabs.query({}).then(tabs => tabs.length)") == tabs + 1,
                "no tab was opened for the shortcut settings")
-    check(menu_message(env) == "", f"unexpected error {menu_message(env)!r}")
+    check(menu.text("profile-message") == "", f"unexpected error {menu.text('profile-message')!r}")
 
 
 @e2e
-def renames_profile_from_menu(env):
-    env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two"])})
-    env.open_twitch()
-    env.open_crop()
-    env.open_menu_view("profiles")
-    check(env.js(f"document.querySelector('{NAME_INPUT}').value") == "One", "the name field should show the active profile")
+def renames_profile_from_popup(env):
+    menu = open_profiles(env, ["One", "Two"])
+    check(menu.js(f"document.querySelector('{NAME_INPUT}').value") == "One",
+          "the name field should show the active profile")
     for name, error in (("  ", "Enter a profile name."), ("two", "That profile name is already in use.")):
-        env.pg.fill(NAME_INPUT, name)
-        env.click(f"{MENU} [data-stream-crop-menu-action=\"save-profile\"]")
-        wait_until(lambda: menu_message(env) == error, f"renaming to {name!r} was not rejected")
-    env.pg.fill(NAME_INPUT, "  Main   cam ")
-    env.click(f"{MENU} [data-stream-crop-menu-action=\"save-profile\"]")
+        menu.page.fill(NAME_INPUT, name)
+        menu.click("save-profile")
+        wait_until(lambda: menu.text("profile-message") == error, f"renaming to {name!r} was not rejected")
+    menu.page.fill(NAME_INPUT, "  Main   cam ")
+    menu.click("save-profile")
     wait_until(lambda: profile_names(env.stored()) == ["Main cam", "Two"], "the new name was not saved")
-    wait_until(lambda: menu_message(env) == "Profile renamed", "the rename was not confirmed")
-    labels = env.js("[...document.querySelectorAll('[data-stream-crop-profile-switcher] label')].map(l => l.textContent.trim())")
-    check(any("Main cam" in label for label in labels), f"the profile switcher kept the old name: {labels}")
+    wait_until(lambda: menu.feedback() == "Profile renamed", "the rename was not confirmed")
+    check(menu.js(f"document.querySelector('{NAME_INPUT}').value") == "Main cam",
+          "the name field should show the saved name")
+    labels = menu.js("[...document.querySelectorAll('#popup-menu [data-menu=\"profiles-profile-switcher\"] label')]"
+                     ".map(l => l.textContent.trim())")
+    check(labels == ["Main cam", "Two"], f"the profile switcher kept the old name: {labels}")
     check(env.stored()["activeProfileId"] == "p1", "renaming should not change the active profile")

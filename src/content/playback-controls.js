@@ -1,8 +1,7 @@
 (() => {
   if (globalThis.StreamCropPlaybackControls) return;
 
-  function create({ video, playPauseStream, muteStream, volumeInput, volumeValue,
-    t, setButtonContent, showFeedback }) {
+  function create({ video, t, showFeedback, onChange }) {
     const { clamp, createEventScope } = globalThis.StreamCropCore;
     const events = createEventScope();
     let playbackIntent = null;
@@ -13,13 +12,17 @@
       return playbackIntent ?? !video.paused;
     }
 
+    function notify() {
+      if (!destroyed) onChange();
+    }
+
     function setPlaybackIntent(intent) {
       playbackIntent = intent;
       clearTimeout(playbackIntentTimer);
       playbackIntentTimer = setTimeout(() => {
         playbackIntent = null;
         playbackIntentTimer = null;
-        syncStreamControls();
+        notify();
       }, 5000);
     }
 
@@ -32,44 +35,18 @@
     function onStreamPlaybackSettled() {
       const reached = playbackIntent === !video.paused;
       if (reached) clearPlaybackIntent();
-      syncStreamControls();
+      notify();
     }
 
-    function syncStreamControls() {
-      if (destroyed) return;
-      const paused = !isPlaybackRequested();
-      const muted = video.muted || video.volume === 0;
-      const volumePercent = Math.round(video.volume * 100);
-
-      setButtonContent(
-        playPauseStream,
-        t(paused ? "Play" : "Pause"),
-        paused ? "play" : "pause",
-        { iconOnly: true, iconVariants: ["play", "pause"] }
-      );
-      playPauseStream.setAttribute("aria-label", t(paused ? "Play stream" : "Pause stream"));
-      setButtonContent(
-        muteStream,
-        t(muted ? "Unmute" : "Mute"),
-        muted ? "muted" : "volume",
-        { iconOnly: true, iconVariants: ["volume", "muted"] }
-      );
-      muteStream.setAttribute("aria-label", t(muted ? "Unmute stream" : "Mute stream"));
-      volumeInput.value = String(video.volume);
-      volumeInput.dataset.streamCropMuted = String(muted);
-      volumeInput.setAttribute(
-        "aria-valuetext",
-        muted
-          ? t("{percent} percent, muted", { percent: volumePercent })
-          : t("{percent} percent", { percent: volumePercent })
-      );
-      volumeValue.value = muted
-        ? t("{percent}% · muted", { percent: volumePercent })
-        : `${volumePercent}%`;
-      volumeValue.textContent = volumeValue.value;
+    function getState() {
+      return {
+        paused: !isPlaybackRequested(),
+        muted: video.muted || video.volume === 0,
+        volume: video.volume
+      };
     }
 
-    function onPlayPauseStreamClick() {
+    function togglePlayback() {
       if (isPlaybackRequested()) {
         setPlaybackIntent(false);
         video.pause();
@@ -77,7 +54,7 @@
         setPlaybackIntent(true);
         void playStream();
       }
-      syncStreamControls();
+      notify();
     }
 
     async function playStream() {
@@ -88,7 +65,7 @@
         if (error?.name === "AbortError") return;
         clearPlaybackIntent();
         showFeedback(t("The stream could not be played"), "error");
-        syncStreamControls();
+        notify();
       }
     }
 
@@ -97,18 +74,18 @@
       return player?.querySelector(selector) ?? null;
     }
 
-    function onMuteStreamClick() {
+    function toggleMute() {
       const button = findStreamAudioControl('[data-a-target="player-mute-unmute-button"]');
       if (button && !button.disabled) {
         button.click();
       } else {
         showFeedback(t("Twitch audio controls are temporarily unavailable."), "error");
       }
-      syncStreamControls();
+      notify();
     }
 
-    function onVolumeInput() {
-      const nextVolume = clamp(volumeInput.valueAsNumber, 0, 1);
+    function setVolume(value) {
+      const nextVolume = clamp(Number(value), 0, 1);
       if (!Number.isFinite(nextVolume)) return;
       const slider = findStreamAudioControl('input[data-a-target="player-volume-slider"]');
       if (slider && !slider.disabled) {
@@ -119,17 +96,14 @@
       } else {
         showFeedback(t("Twitch audio controls are temporarily unavailable."), "error");
       }
-      syncStreamControls();
+      notify();
     }
 
-    events.listen(playPauseStream, "click", onPlayPauseStreamClick);
-    events.listen(muteStream, "click", onMuteStreamClick);
-    events.listen(volumeInput, "input", onVolumeInput);
     for (const eventName of ["playing", "pause"]) {
       events.listen(video, eventName, onStreamPlaybackSettled);
     }
     for (const eventName of ["play", "volumechange"]) {
-      events.listen(video, eventName, syncStreamControls);
+      events.listen(video, eventName, notify);
     }
 
     function destroy() {
@@ -138,7 +112,7 @@
       clearPlaybackIntent();
     }
 
-    return { sync: syncStreamControls, destroy };
+    return { getState, togglePlayback, toggleMute, setVolume, destroy };
   }
 
   globalThis.StreamCropPlaybackControls = Object.freeze({ create });

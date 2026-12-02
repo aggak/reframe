@@ -55,7 +55,6 @@
       ["path", { d: "M16 7V3l-2 2a7 7 0 1 0 2 8" }]
     ],
     left: [["path", { d: "m12 5-5 5 5 5" }]],
-    right: [["path", { d: "m8 5 5 5-5 5" }]],
     check: [["path", { d: "m4 10 4 4 8-8" }]],
     trash: [
       ["path", {
@@ -193,8 +192,6 @@
   }
 
   function create({ t }) {
-    const { ROOT_ID } = globalThis.StreamCropCore;
-
     function createButton(label, iconName, { kind = "secondary", type = "button", ...options } = {}) {
       const button = document.createElement("button");
       button.type = type;
@@ -203,78 +200,7 @@
       return button;
     }
 
-    function createThumbnailRows() {
-      const group = document.createElement("fieldset");
-      group.dataset.streamCropThumbnails = "";
-      const legend = document.createElement("legend");
-      legend.textContent = t("Thumbnails");
-      const hint = document.createElement("p");
-      hint.id = `${ROOT_ID}_thumbnails_hint`;
-      hint.dataset.streamCropThumbnailsHint = "";
-      hint.textContent = t("You can hide a thumbnail without losing its settings.");
-      group.append(legend, hint);
-
-      const definitions = [
-        { key: "thumbnail", marker: "A", name: "Thumbnail A", prefix: "streamCropThumbnail",
-          cropLabel: "Crop thumbnail A", resetLabel: "Remove the crop from thumbnail A",
-          cornerIcon: "cornerBottomRight" },
-        { key: "secondaryThumbnail", marker: "B", name: "Thumbnail B", prefix: "streamCropSecondaryThumbnail",
-          cropLabel: "Crop thumbnail B", resetLabel: "Remove the crop from thumbnail B",
-          cornerIcon: "cornerBottomLeft" }
-      ];
-      const rows = definitions.map(({ key, marker, name, prefix, cropLabel, resetLabel, cornerIcon }) => {
-        const section = document.createElement("div");
-        const label = document.createElement("label");
-        const input = document.createElement("input");
-        const view = document.createElement("div");
-        const summary = document.createElement("span");
-        const button = document.createElement("button");
-        const canvas = document.createElement("canvas");
-        const iconAction = { kind: "tertiary", iconOnly: true };
-        const edit = createButton(cropLabel, "crop", iconAction);
-        const reset = createButton(resetLabel, "refresh", iconAction);
-        const position = createButton(name, cornerIcon, { ...iconAction,
-          iconVariants: ["cornerBottomRight", "cornerBottomLeft", "cornerTopLeft", "cornerTopRight"] });
-        const size = createButton(name, "thumbnailSize", iconAction);
-        for (const [element, suffix] of [[section, "Section"], [input, "Toggle"], [view, "View"],
-          [edit, "Edit"], [reset, "Reset"], [position, "Position"], [size, "Size"], [button, ""]]) {
-          element.dataset[`${prefix}${suffix}`] = "";
-        }
-        input.type = "checkbox";
-        input.id = `${ROOT_ID}_${key}_toggle`;
-        label.htmlFor = input.id;
-        const nameElement = document.createElement("span");
-        nameElement.id = `${ROOT_ID}_${key}_name`;
-        nameElement.textContent = t(name);
-        label.append(input, nameElement);
-        summary.id = `${ROOT_ID}_${key}_summary`;
-        summary.dataset.streamCropThumbnailSummary = "";
-        input.setAttribute("aria-describedby", `${summary.id} ${hint.id}`);
-        input.setAttribute("aria-label", t("Show thumbnail {letter}", { letter: marker }));
-        button.id = `${ROOT_ID}_${key}_image`;
-        input.setAttribute("aria-controls", button.id);
-        view.setAttribute("role", "group");
-        view.setAttribute("aria-labelledby", nameElement.id);
-        if (key === "thumbnail") view.id = `${ROOT_ID}_thumbnail_settings`;
-        view.append(edit, reset, position, size);
-        section.append(label, view, summary);
-        const markerElement = document.createElement("span");
-        markerElement.dataset.streamCropThumbnailMarker = "";
-        markerElement.textContent = marker;
-        markerElement.setAttribute("aria-hidden", "true");
-        button.type = "button";
-        button.setAttribute("aria-label", t("{thumbnail}: watch the full stream", { thumbnail: t(name) }));
-        button.title = t("Watch the full stream");
-        canvas.setAttribute("aria-hidden", "true");
-        button.append(canvas, markerElement);
-        group.append(section);
-        return { key, name, marker, section, label, input, view, summary,
-          edit, reset, position, size, button, canvas };
-      });
-      return { group, rows };
-    }
-
-    return { createIcon, setButtonContent, createButton, createThumbnailRows };
+    return { createIcon, setButtonContent, createButton };
   }
 
   globalThis.StreamCropUI = Object.freeze({

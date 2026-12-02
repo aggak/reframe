@@ -1,18 +1,18 @@
 (() => {
   if (globalThis.StreamCropCropControls || !globalThis.StreamCropSession) return;
 
-  const { clamp } = globalThis.StreamCropCore;
-  const { t, ui } = globalThis.StreamCropSession;
+  const { t, ui, showPageToast, publishMenuState, closeMenu } = globalThis.StreamCropSession;
   const { setButtonContent } = ui;
   const { getActionShortcut, normalizeAriaKeyShortcut } = globalThis.StreamCropUI;
+  const MENU_DISMISS_PRESS_MS = 300;
 
   function create({ state, elements, viewNavigation, syncAdBreakView }) {
-    const {
-      root, controls, quickActions, menuToggle, menuToggleLabel, controlPanel, panelHeader,
-      feedbackToast, feedbackMessage, feedbackAction, supportsControlPopover
-    } = elements;
+    const { root, controls, menuToggle, feedbackToast, feedbackMessage, feedbackAction } = elements;
+    let feedback = null;
     let feedbackActionHandler = null;
-    let controlPanelAnchorLeft = null;
+    let feedbackSequence = 0;
+    let menuWasOpenOnPress = false;
+    let menuClosedAt = -Infinity;
     let controlsHideTimer;
     let feedbackTimer;
 
@@ -66,19 +66,41 @@
       else target.focus({ preventScroll: true });
     }
 
-    function hideFeedback({ restoreFocus = false } = {}) {
-      const shouldRestoreFocus = restoreFocus || document.activeElement === feedbackAction;
-      clearTimeout(feedbackTimer);
-      state.feedbackVisible = false;
-      feedbackToast.dataset.streamCropVisible = "false";
-      feedbackAction.hidden = true;
-      feedbackActionHandler = null;
-      feedbackMessage.textContent = "";
-      releaseControls();
-      if (shouldRestoreFocus) restoreFocusAfterFeedback();
+    function renderFeedback() {
+      const onPage = Boolean(feedback) && !state.menuOpen;
+      const focusWasOnAction = document.activeElement === feedbackAction;
+      feedbackToast.dataset.streamCropVisible = String(onPage);
+      if (!onPage) {
+        feedbackAction.hidden = true;
+        feedbackMessage.textContent = "";
+        if (focusWasOnAction) restoreFocusAfterFeedback();
+        return;
+      }
+      const { message, tone, action } = feedback;
+      feedbackMessage.setAttribute("role", tone === "error" ? "alert" : "status");
+      feedbackMessage.setAttribute("aria-live", tone === "error" ? "assertive" : "polite");
+      if (feedbackMessage.textContent !== message) feedbackMessage.textContent = message;
+      feedbackToast.dataset.streamCropTone = tone;
+      feedbackAction.hidden = !action;
+      if (action) {
+        setButtonContent(feedbackAction, action.label, action.icon,
+          { iconOnly: true, iconVariants: ["undo", "close"] });
+      } else if (focusWasOnAction) {
+        restoreFocusAfterFeedback();
+      }
     }
 
-    function onFeedbackActionClick() {
+    function hideFeedback() {
+      clearTimeout(feedbackTimer);
+      feedback = null;
+      feedbackActionHandler = null;
+      state.feedbackVisible = false;
+      renderFeedback();
+      releaseControls();
+      publishMenuState();
+    }
+
+    function runFeedbackAction() {
       const handler = feedbackActionHandler;
       hideFeedback();
       if (handler) void handler();
@@ -90,166 +112,75 @@
       onAction = null
     } = {}) {
       clearTimeout(feedbackTimer);
-      feedbackMessage.setAttribute("role", tone === "error" ? "alert" : "status");
-      feedbackMessage.setAttribute("aria-live", tone === "error" ? "assertive" : "polite");
-      feedbackMessage.textContent = message;
-      feedbackToast.dataset.streamCropTone = tone;
-      feedbackToast.dataset.streamCropVisible = "true";
-      state.feedbackVisible = true;
-      viewNavigation.sync();
+      feedbackSequence += 1;
+      feedback = {
+        id: feedbackSequence, message, tone,
+        action: actionLabel
+          ? { label: t(actionLabel), icon: actionLabel === "Undo" ? "undo" : "close" }
+          : null
+      };
       feedbackActionHandler = onAction;
-      const shouldRestoreFocus = !actionLabel && document.activeElement === feedbackAction;
-      feedbackAction.hidden = !actionLabel;
-      if (actionLabel) {
-        setButtonContent(
-          feedbackAction,
-          t(actionLabel),
-          actionLabel === "Undo" ? "undo" : "close",
-          { iconOnly: true, iconVariants: ["undo", "close"] }
-        );
-      }
+      state.feedbackVisible = true;
+      renderFeedback();
+      viewNavigation.sync();
       pinControls();
-      if (shouldRestoreFocus) restoreFocusAfterFeedback();
+      publishMenuState();
       if (duration > 0) feedbackTimer = setTimeout(hideFeedback, duration);
-    }
-
-    function syncFeedbackPlacement() {
-      if (state.menuOpen) {
-        panelHeader.after(feedbackToast);
-        return;
-      }
-      controls.insertBefore(feedbackToast, controlPanel);
     }
 
     async function syncActionShortcut() {
       const shortcut = await getActionShortcut();
-      if (!state.active) return "";
+      if (!state.active) return;
       const ariaShortcut = normalizeAriaKeyShortcut(shortcut);
       if (ariaShortcut) {
         menuToggle.setAttribute("aria-keyshortcuts", ariaShortcut);
       } else {
         menuToggle.removeAttribute("aria-keyshortcuts");
       }
-      return shortcut;
     }
 
     function updateMenuToggle() {
-      if (state.streamVisible) {
-        menuToggle.hidden = true;
-        return;
-      }
-      menuToggle.hidden = false;
+      menuToggle.hidden = state.streamVisible;
       menuToggle.setAttribute("aria-expanded", String(state.menuOpen));
       menuToggle.setAttribute("aria-label", t(state.menuOpen ? "Close {name} menu" : "Open {name} menu", {
         name: t("Reframe")
       }));
       menuToggle.title = menuToggle.getAttribute("aria-label");
-      menuToggleLabel.textContent = t("Menu");
     }
 
-    function applyMenuDisclosureState(open, { restoreFocus = false } = {}) {
-      if (open && !state.menuOpen) state.menuSections?.show("");
-      controlPanel.inert = !open;
-      state.menuOpen = Boolean(open);
-      viewNavigation.sync();
+    function setMenuOpen(open) {
+      if (open === state.menuOpen) return;
+      state.menuOpen = open;
       updateMenuToggle();
-      syncFeedbackPlacement();
-
-      if (state.menuOpen) {
+      renderFeedback();
+      if (open) {
+        viewNavigation.sync();
         pinControls();
-      } else {
-        releaseControls();
-        if (restoreFocus) menuToggle.focus({ preventScroll: true });
-        syncAdBreakView();
+        return;
       }
+      menuClosedAt = performance.now();
+      releaseControls();
+      syncAdBreakView();
     }
 
-    function positionControlPanel({ reanchor = false } = {}) {
-      if (!supportsControlPopover || !state.menuOpen || !controlPanel.matches(":popover-open")) return;
-      const margin = 8;
-      const gap = 6;
-      const rootBox = root.getBoundingClientRect();
-      const triggerBox = quickActions.getBoundingClientRect();
-      const viewport = window.visualViewport;
-      const viewportLeft = viewport?.offsetLeft ?? 0;
-      const viewportTop = viewport?.offsetTop ?? 0;
-      const viewportRight = viewportLeft + (viewport?.width ?? window.innerWidth);
-      const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
-      const availableLeft = Math.max(viewportLeft, rootBox.left) + margin;
-      const availableRight = Math.min(viewportRight, rootBox.right) - margin;
-      const availableWidth = Math.max(0, availableRight - availableLeft);
-      controlPanel.style.setProperty(
-        "--sc-control-panel-max-inline-size",
-        `${availableWidth}px`
-      );
-      const panelFontSize = parseFloat(getComputedStyle(controlPanel).fontSize) || 16;
-      if (triggerBox.width >= panelFontSize * 21) {
-        controlPanel.style.setProperty(
-          "--sc-control-panel-anchor-inline-size",
-          `${triggerBox.width}px`
-        );
-      } else {
-        controlPanel.style.removeProperty("--sc-control-panel-anchor-inline-size");
-      }
-      const panelBox = controlPanel.getBoundingClientRect();
-      const minimumLeft = availableLeft;
-      const maximumLeft = Math.max(minimumLeft, availableRight - panelBox.width);
-      const desiredLeft = clamp(
-        triggerBox.right - panelBox.width,
-        minimumLeft,
-        maximumLeft
-      );
-      if (reanchor || controlPanelAnchorLeft === null) {
-        controlPanelAnchorLeft = desiredLeft;
-      }
-      const left = clamp(controlPanelAnchorLeft, minimumLeft, maximumLeft);
-      const belowTop = triggerBox.bottom + gap;
-      const aboveTop = triggerBox.top - panelBox.height - gap;
-      const top = belowTop + panelBox.height <= viewportBottom - margin
-        ? belowTop
-        : Math.max(viewportTop + margin, aboveTop);
-
-      controlPanel.style.left = `${left}px`;
-      controlPanel.style.top = `${top}px`;
+    function onMenuTogglePointerDown() {
+      menuWasOpenOnPress = state.menuOpen
+        || performance.now() - menuClosedAt < MENU_DISMISS_PRESS_MS;
     }
 
-    function requestControlPanelReposition(options = {}) {
-      positionControlPanel(options);
-    }
-
-    function setMenuOpen(open, options = {}) {
-      const shouldOpen = Boolean(open);
-      if (supportsControlPopover) {
-        const isOpen = controlPanel.matches(":popover-open");
-        if (shouldOpen && !isOpen) {
-          applyMenuDisclosureState(true, options);
-          controlPanelAnchorLeft = null;
-          controlPanel.style.visibility = "hidden";
-          try {
-            controlPanel.showPopover();
-            positionControlPanel({ reanchor: true });
-          } finally {
-            controlPanel.style.removeProperty("visibility");
-          }
-          return;
-        }
-        if (!shouldOpen && isOpen) {
-          controlPanel.hidePopover();
-          controlPanelAnchorLeft = null;
-        }
-      } else {
-        controlPanel.hidden = !shouldOpen;
+    async function onMenuToggleClick(event) {
+      const wasOpen = event.detail === 0 ? state.menuOpen : menuWasOpenOnPress;
+      menuWasOpenOnPress = false;
+      if (wasOpen) {
+        closeMenu();
+        return;
       }
-      applyMenuDisclosureState(shouldOpen, options);
-      if (shouldOpen) positionControlPanel();
-    }
-
-    function onControlPanelToggle() {
-      if (!supportsControlPopover) return;
-      const isOpen = controlPanel.matches(":popover-open");
-      if (isOpen !== state.menuOpen) applyMenuDisclosureState(isOpen);
-      if (isOpen && (!controlPanel.style.left || !controlPanel.style.top)) {
-        positionControlPanel();
+      let opened = false;
+      try {
+        opened = (await chrome.runtime.sendMessage({ type: "open-menu" }))?.ok === true;
+      } catch {}
+      if (!opened && state.active && !state.menuOpen) {
+        showPageToast(t("Click the Reframe icon in the Chrome toolbar to open the menu."));
       }
     }
 
@@ -260,9 +191,8 @@
 
     return {
       showControls, hideControls, pinControls, releaseControls, onControlsFocusOut,
-      onFeedbackActionClick, showFeedback, syncActionShortcut, updateMenuToggle,
-      positionControlPanel, requestControlPanelReposition, setMenuOpen, onControlPanelToggle,
-      destroy
+      runFeedbackAction, showFeedback, getFeedback: () => feedback, syncActionShortcut,
+      updateMenuToggle, setMenuOpen, onMenuTogglePointerDown, onMenuToggleClick, destroy
     };
   }
 

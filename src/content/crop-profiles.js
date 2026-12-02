@@ -3,12 +3,12 @@
 
   const core = globalThis.StreamCropCore;
   const {
-    ROOT_ID, PROFILE_STORE_VERSION, MAX_PROFILES_PER_CHANNEL, normalizeProfile, createProfileId,
-    getAvailableProfileShortcutSlot, createDefaultThumbnail, isRuntimeMessage
+    PROFILE_STORE_VERSION, MAX_PROFILES_PER_CHANNEL, normalizeProfile, createProfileId,
+    getAvailableProfileShortcutSlot, createDefaultThumbnail
   } = core;
   const {
-    t, getChannelProfileKey, getProfileKeyChannel, normalizeProfileName, showPageToast,
-    reportMissingProfileShortcut, publishProfileState, setAutoStartSuppressedKey, clearCurrentMode
+    t, getChannelProfileKey, normalizeProfileName, showPageToast, reportMissingProfileShortcut,
+    publishMenuState, setAutoStartSuppressedKey, clearCurrentMode
   } = globalThis.StreamCropSession;
   const { findMainVideo } = globalThis.StreamCropVideo;
   const {
@@ -18,18 +18,11 @@
   const startSelection = (...args) => globalThis.StreamCropFrameEditor.start(...args);
 
   function create({
-    state, elements, video, crop, profileStore, savedProfileKey, viewNavigation,
-    shouldDisableProfileControl, syncDisplayControls, setStreamVisible, refreshViewControls,
-    hideControls, releaseControls, showFeedback, measureThumbnailLayout, syncThumbnailControls,
-    renderFrame
+    state, video, crop, profileStore, savedProfileKey, viewNavigation, setStreamVisible,
+    refreshViewControls, hideControls, releaseControls, showFeedback, measureThumbnailLayout,
+    syncThumbnails, renderFrame
   }) {
-    const {
-      root, controlPanel, profileSwitcher, layoutToggle, expandWindowInput, thumbnailRows, close
-    } = elements;
-    const channel = getProfileKeyChannel(savedProfileKey);
     let activeProfileId = profileStore.activeProfileId;
-    let renderedProfileOptions = "";
-    let profileBusyFocusOriginAriaDisabled = null;
     let persistenceEnabled = true;
     let profileSaveTimer;
     let profileSavePending = false;
@@ -128,110 +121,10 @@
       ));
     }
 
-    function renderProfileOptions() {
-      const signature = JSON.stringify(profileStore.profiles.map(({ id, name }) => [id, name]));
-      if (signature === renderedProfileOptions) {
-        markActiveProfileChoice();
-        return;
-      }
-      renderedProfileOptions = signature;
-      const options = document.createDocumentFragment();
-      for (const profile of profileStore.profiles) {
-        const option = document.createElement("label");
-        option.dataset.streamCropProfileOption = "";
-        option.title = profile.name;
-        const choice = document.createElement("input");
-        choice.type = "radio";
-        choice.name = `${ROOT_ID}_profile_choice`;
-        choice.value = profile.id;
-        choice.checked = profile.id === activeProfileId;
-        const name = document.createElement("span");
-        name.textContent = profile.name;
-        option.append(choice, name);
-        options.appendChild(option);
-      }
-      profileSwitcher.replaceChildren(options);
-    }
-
-    function getProfileChoices() {
-      return [...profileSwitcher.querySelectorAll("input[type=\"radio\"]")];
-    }
-
-    function markActiveProfileChoice() {
-      for (const choice of getProfileChoices()) choice.checked = choice.value === activeProfileId;
-    }
-
-    function syncProfileChoicesDisabled() {
-      for (const choice of getProfileChoices()) {
-        choice.disabled = shouldDisableProfileControl(choice);
-      }
-    }
-
-    function syncProfileControls() {
-      renderProfileOptions();
-      syncProfileChoicesDisabled();
-      layoutToggle.disabled = shouldDisableProfileControl(layoutToggle);
-      expandWindowInput.disabled = state.cropSuspended || state.profileActionInProgress;
-      close.disabled = shouldDisableProfileControl(close);
-      announceProfileState();
-    }
-
-    function setProfileEditorBusy(busy, { syncControls = true } = {}) {
-      const wasBusy = state.profileActionInProgress;
-      if (busy && !wasBusy) {
-        const focusCandidate = document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
-        const safeBusyOrigins = [
-          ...getProfileChoices(),
-          ...thumbnailRows.flatMap(({ input, edit, reset, position, size }) => (
-            [input, edit, reset, position, size]
-          ))
-        ];
-        state.profileBusyFocusOrigin = focusCandidate
-          && safeBusyOrigins.includes(focusCandidate)
-          && root.contains(focusCandidate)
-          && !focusCandidate.hidden
-          && !focusCandidate.closest("[hidden], [inert]")
-          ? focusCandidate
-          : null;
-        if (state.profileBusyFocusOrigin && document.activeElement !== state.profileBusyFocusOrigin) {
-          state.profileBusyFocusOrigin.focus({ preventScroll: true });
-        }
-        profileBusyFocusOriginAriaDisabled = state.profileBusyFocusOrigin
-          ?.getAttribute("aria-disabled") ?? null;
-      }
-      if (!busy && wasBusy && state.profileBusyFocusOrigin) {
-        if (profileBusyFocusOriginAriaDisabled === null) {
-          state.profileBusyFocusOrigin.removeAttribute("aria-disabled");
-        } else {
-          state.profileBusyFocusOrigin.setAttribute(
-            "aria-disabled",
-            profileBusyFocusOriginAriaDisabled
-          );
-        }
-      }
+    function setProfileEditorBusy(busy) {
       state.profileActionInProgress = busy;
       viewNavigation.sync();
-      syncThumbnailControls();
-      controlPanel.setAttribute("aria-busy", String(busy));
-      if (syncControls) syncProfileControls();
-      if (busy && state.profileBusyFocusOrigin) {
-        state.profileBusyFocusOrigin.setAttribute("aria-disabled", "true");
-      }
-      if (!busy && wasBusy) {
-        const focusOrigin = state.profileBusyFocusOrigin;
-        state.profileBusyFocusOrigin = null;
-        profileBusyFocusOriginAriaDisabled = null;
-        requestAnimationFrame(() => {
-          if (!state.active || !focusOrigin || document.activeElement !== document.body) return;
-          const originAvailable = focusOrigin?.isConnected
-            && !focusOrigin.hidden
-            && !focusOrigin.closest("[hidden], [inert]")
-            && !("disabled" in focusOrigin && focusOrigin.disabled);
-          if (originAvailable) focusOrigin.focus({ preventScroll: true });
-        });
-      }
+      publishMenuState();
     }
 
     function applyProfileState(profile) {
@@ -243,18 +136,13 @@
       state.secondaryThumbnail = structuredClone(normalizeProfile(profile).secondaryThumbnail);
       state.thumbnailPlacement = {};
       state.lastThumbnailFrame = -Infinity;
-      syncDisplayControls();
       state.playerLayoutDirty = true;
-      renderProfileOptions();
       refreshViewControls();
     }
 
     async function switchProfile(profileId, { successMessage = "Profile selected" } = {}) {
       const nextProfile = getProfileById(profileId);
-      if (!nextProfile || nextProfile.id === activeProfileId) {
-        markActiveProfileChoice();
-        return false;
-      }
+      if (!nextProfile || nextProfile.id === activeProfileId) return false;
 
       clearTimeout(profileSaveTimer);
       snapshotCurrentProfile();
@@ -328,7 +216,7 @@
       else state.thumbnail = next;
       state.lastThumbnailFrame = -Infinity;
       setProfileEditorBusy(true);
-      syncThumbnailControls();
+      syncThumbnails();
       renderFrame();
       try {
         const saved = await persistProfileWithFeedback({
@@ -342,29 +230,23 @@
         }
       } finally {
         if (state.active) {
-          setProfileEditorBusy(false);
-          syncThumbnailControls();
+          syncThumbnails();
           state.lastThumbnailFrame = -Infinity;
           renderFrame();
+          setProfileEditorBusy(false);
         }
       }
     }
 
     function getProfileState() {
       return {
-        channel,
         limit: MAX_PROFILES_PER_CHANNEL,
         activeProfileId: activeProfileId,
         autoStart: profileStore.autoStart === true,
-        busy: state.profileActionInProgress || state.cropSuspended,
         profiles: profileStore.profiles.map(({ id, name, shortcutSlot }) => ({
           id, name, shortcutSlot
         }))
       };
-    }
-
-    function announceProfileState() {
-      if (state.active) publishProfileState(getProfileState());
     }
 
     function validateProfileName(requestedName, ignoredProfileId = null) {
@@ -403,10 +285,9 @@
         profileStore: selectionProfileStore,
         cancelProfileStore: previousProfileStore,
         profileKey: savedProfileKey,
-        restoreOnCancel: true,
-        returnMenuView: "profiles"
+        restoreOnCancel: true
       });
-      return { ok: true, selecting: true };
+      return { ok: true };
     }
 
     async function renameManagedProfile(profileId, requestedName) {
@@ -415,20 +296,16 @@
       if (!profile) return { ok: false, reason: "missing-profile" };
       const { name, reason } = validateProfileName(requestedName, profile.id);
       if (!name) return { ok: false, reason };
-      if (name === profile.name) return { ok: true, state: getProfileState() };
+      if (name === profile.name) return { ok: true };
 
       const previousName = profile.name;
       profile.name = name;
-      renderProfileOptions();
       setProfileEditorBusy(true);
       try {
         const saved = await persistProfileWithFeedback();
-        if (!saved && state.active) {
-          profile.name = previousName;
-          renderProfileOptions();
-        }
+        if (!saved && state.active) profile.name = previousName;
         if (saved && state.active) showFeedback(t("Profile renamed"), "success");
-        return saved ? { ok: true, state: getProfileState() } : { ok: false, reason: "storage" };
+        return saved ? { ok: true } : { ok: false, reason: "storage" };
       } finally {
         if (state.active) setProfileEditorBusy(false);
       }
@@ -463,7 +340,7 @@
             onAction: () => { void restoreDeletedProfile(deletedProfile, deletedIndex); }
           });
         }
-        return saved ? { ok: true, state: getProfileState() } : { ok: false, reason: "storage" };
+        return saved ? { ok: true } : { ok: false, reason: "storage" };
       } finally {
         if (state.active) setProfileEditorBusy(false);
       }
@@ -506,50 +383,18 @@
     async function setManagedAutoStart(enabled) {
       if (state.profileActionInProgress || state.cropSuspended) return { ok: false, reason: "busy" };
       const previous = profileStore.autoStart === true;
-      if (previous === enabled) return { ok: true, state: getProfileState() };
+      if (previous === enabled) return { ok: true };
       profileStore.autoStart = enabled;
-      setProfileEditorBusy(true, { syncControls: false });
+      setProfileEditorBusy(true);
       try {
         const saved = await persistProfileWithFeedback({
           failureMessage: "Could not save the automatic start setting."
         });
         if (!saved && state.active) profileStore.autoStart = previous;
-        return saved ? { ok: true, state: getProfileState() } : { ok: false, reason: "storage" };
+        return saved ? { ok: true } : { ok: false, reason: "storage" };
       } finally {
-        if (state.active) setProfileEditorBusy(false, { syncControls: false });
-        announceProfileState();
+        if (state.active) setProfileEditorBusy(false);
       }
-    }
-
-    function handleProfileManagementMessage(message) {
-      if (savedProfileKey !== getChannelProfileKey()) return { ok: false, reason: "not-ready" };
-      if (isRuntimeMessage(message, "get-profile-state")) {
-        return { ok: true, state: getProfileState() };
-      }
-      if (isRuntimeMessage(message, "create-profile")) {
-        return createManagedProfile(message.name);
-      }
-      if (isRuntimeMessage(message, "rename-profile")) {
-        return renameManagedProfile(message.profileId, message.name);
-      }
-      if (isRuntimeMessage(message, "delete-profile")) {
-        return deleteManagedProfile(message.profileId);
-      }
-      if (isRuntimeMessage(message, "set-auto-start")) {
-        return setManagedAutoStart(message.enabled === true);
-      }
-      return null;
-    }
-
-    function onProfileSwitcherChange(event) {
-      const choice = event.target;
-      if (!(choice instanceof HTMLInputElement) || choice.type !== "radio") return;
-      if (state.profileActionInProgress) {
-        markActiveProfileChoice();
-        return;
-      }
-      void switchProfile(choice.value);
-      releaseControls();
     }
 
     function onExtensionStorageChanged(changes, areaName) {
@@ -577,9 +422,9 @@
 
     return {
       getSerializableProfileStore, persistProfile, persistProfileWithFeedback, scheduleProfileSave,
-      cancelScheduledProfileSave, renderProfileOptions, syncProfileChoicesDisabled,
-      applyProfileShortcut, updateThumbnail, getProfileState, announceProfileState,
-      handleProfileManagementMessage, onProfileSwitcherChange, onExtensionStorageChanged, destroy
+      cancelScheduledProfileSave, switchProfile, applyProfileShortcut, updateThumbnail,
+      getProfileState, createManagedProfile, renameManagedProfile, deleteManagedProfile,
+      setManagedAutoStart, onExtensionStorageChanged, destroy
     };
   }
 

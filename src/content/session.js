@@ -22,17 +22,57 @@
   const createProfileStore = (profile) => core.createProfileStore(profile, t);
   const normalizeProfileStore = (stored) => core.normalizeProfileStore(stored, t);
   const startCrop = (...args) => globalThis.StreamCropCrop.start(...args);
-  const startEmptyControls = (...args) => globalThis.StreamCropEmptyControls.start(...args);
+  const startSelection = (...args) => globalThis.StreamCropFrameEditor.start(...args);
+  const CLOSED_MENU_STATE = Object.freeze({ view: "closed" });
+  const STARTING_MENU_STATE = Object.freeze({ view: "starting" });
   let currentMode = null;
   let startOperation = null;
   let autoStartSuppressedKey = null;
+  let idleMenuState = CLOSED_MENU_STATE;
+  const menuLink = globalThis.StreamCropMenuLink.create({
+    getState: getMenuState,
+    runCommand: runMenuCommand,
+    onPresenceChange: onMenuPresenceChange
+  });
+
+  function onMenuPresenceChange() {
+    if (currentMode) {
+      currentMode.syncMenuPresence?.();
+    } else if (!menuLink.open && !startOperation) {
+      idleMenuState = CLOSED_MENU_STATE;
+    }
+  }
+
+  function getMenuState() {
+    if (currentMode) return currentMode.getMenuState();
+    return startOperation && idleMenuState === CLOSED_MENU_STATE ? STARTING_MENU_STATE : idleMenuState;
+  }
+
+  function runMenuCommand(message) {
+    if (currentMode) return currentMode.runMenuCommand?.(message);
+    if (message.command !== "select-frame" || idleMenuState.view !== "empty" || startOperation) return null;
+    const profileKey = getChannelProfileKey();
+    const video = findMainVideo();
+    if (!profileKey || !video) return { ok: false, reason: "not-ready" };
+    startSelection(video, { profileKey });
+    return { ok: true };
+  }
+
+  function setIdleMenuState(state) {
+    idleMenuState = state.view === "closed" ? CLOSED_MENU_STATE : Object.freeze({ ...state });
+    menuLink.publish();
+  }
 
   function setCurrentMode({
-    teardown, reveal, manageProfiles, activateProfileShortcut = null, updateMenuProfiles = null
+    teardown, reveal, getMenuState: getModeMenuState, runMenuCommand: runModeMenuCommand = null,
+    syncMenuPresence = null, activateProfileShortcut = null
   }) {
     currentMode = Object.freeze({
-      teardown, reveal, manageProfiles, activateProfileShortcut, updateMenuProfiles
+      teardown, reveal, getMenuState: getModeMenuState, runMenuCommand: runModeMenuCommand,
+      syncMenuPresence, activateProfileShortcut
     });
+    idleMenuState = CLOSED_MENU_STATE;
+    menuLink.publish();
   }
 
   function getCurrentMode() {
@@ -54,12 +94,21 @@
   function beginStartOperation() {
     if (startOperation) return null;
     const operation = {};
+    operation.finished = new Promise((resolve) => { operation.finish = resolve; });
     startOperation = operation;
+    menuLink.publish();
     return operation;
   }
 
   function endStartOperation(operation) {
-    if (startOperation === operation) startOperation = null;
+    if (startOperation !== operation) return;
+    startOperation = null;
+    operation.finish();
+    menuLink.publish();
+  }
+
+  function whenStartOperationEnds() {
+    return startOperation?.finished ?? Promise.resolve();
   }
 
   function reportMissingProfileShortcut(shortcutSlot) {
@@ -71,10 +120,7 @@
 
   async function startSavedMode(
     profileKey = getChannelProfileKey(),
-    {
-      openWhenMissing = true, reportStorageError = true, shortcutSlot = null,
-      requireAutoStart = false, expandMenu = true
-    } = {}
+    { reportStorageError = true, shortcutSlot = null, requireAutoStart = false } = {}
   ) {
     await settleProfileWrites(profileKey);
     const result = await loadProfileStore(profileKey);
@@ -84,16 +130,16 @@
           tone: "error"
         });
       }
-      return false;
+      return "storage-error";
     }
 
-    if (profileKey !== getChannelProfileKey() || currentMode) return false;
+    if (profileKey !== getChannelProfileKey() || currentMode) return "stale";
     if (requireAutoStart
       && (result.store?.autoStart !== true || profileKey === autoStartSuppressedKey)) {
-      return false;
+      return "stale";
     }
     const currentVideo = findMainVideo();
-    if (!currentVideo) return false;
+    if (!currentVideo) return "stale";
 
     let shortcutActiveProfileChanged = false;
     if (shortcutSlot !== null) {
@@ -102,70 +148,48 @@
       );
       if (!shortcutProfile) {
         reportMissingProfileShortcut(shortcutSlot);
-        return false;
+        return "missing";
       }
       shortcutActiveProfileChanged = result.store.activeProfileId !== shortcutProfile.id;
       result.store.activeProfileId = shortcutProfile.id;
     }
 
-    const started = startModeFromProfileStore(
-      currentVideo,
-      profileKey,
-      result.store,
-      { openWhenMissing, expandMenu }
-    );
-    if (started && shortcutSlot !== null) {
+    if (!startModeFromProfileStore(currentVideo, profileKey, result.store)) return "missing";
+    if (shortcutSlot !== null) {
       await currentMode?.activateProfileShortcut?.(shortcutSlot, {
         persistActiveSelection: shortcutActiveProfileChanged
       });
     }
-    return started;
+    return "started";
   }
 
   async function restartSavedMode(profileKey) {
     const operation = beginStartOperation();
     if (!operation) return false;
     try {
-      return await startSavedMode(profileKey, { openWhenMissing: false, requireAutoStart: true });
+      return await startSavedMode(profileKey, { requireAutoStart: true }) === "started";
     } finally {
       endStartOperation(operation);
     }
   }
 
-  function startModeFromProfileStore(
-    video,
-    profileKey,
-    profileStore,
-    { openWhenMissing = true, expandMenu = true } = {}
-  ) {
+  function startModeFromProfileStore(video, profileKey, profileStore) {
     const profile = profileStore?.profiles.find(({ id }) => id === profileStore.activeProfileId);
-
-    if (profile) {
-      startCrop(video, profile.crop, profile, profileKey, profileStore, { persistOnStart: false });
-      return true;
-    }
-
-    if (openWhenMissing) {
-      startEmptyControls(video, profileKey, { menuOpen: expandMenu });
-      return true;
-    }
-    return false;
-  }
-
-  function publishProfileState(state) {
-    currentMode?.updateMenuProfiles?.(state);
+    return Boolean(profile)
+      && startCrop(video, profile.crop, profile, profileKey, profileStore, { persistOnStart: false });
   }
 
   function clearCurrentMode() {
     const mode = currentMode;
     currentMode = null;
+    idleMenuState = CLOSED_MENU_STATE;
     mode?.teardown();
+    menuLink.publish();
   }
 
   function dismissCurrentMode() {
     autoStartSuppressedKey = getChannelProfileKey();
     clearCurrentMode();
-    publishProfileState(null);
   }
 
   async function loadProfileStore(profileKey) {
@@ -185,7 +209,10 @@
     getChannelProfileKey, getProfileKeyChannel, normalizeProfileName, createProfileStore,
     normalizeProfileStore, setCurrentMode, getCurrentMode, clearCurrentMode, dismissCurrentMode,
     getAutoStartSuppressedKey, setAutoStartSuppressedKey, isStarting, beginStartOperation,
-    endStartOperation, loadProfileStore, startSavedMode, restartSavedMode,
-    startModeFromProfileStore, publishProfileState
+    endStartOperation, whenStartOperationEnds, loadProfileStore, startSavedMode, restartSavedMode,
+    startModeFromProfileStore, getMenuState, setIdleMenuState,
+    publishMenuState: menuLink.publish,
+    closeMenu: menuLink.close,
+    isMenuOpen: () => menuLink.open
   });
 })();

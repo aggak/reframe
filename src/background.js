@@ -9,7 +9,6 @@ const {
   isRuntimeMessage
 } = globalThis.StreamCropCore;
 const POPUP_URL = chrome.runtime.getURL("src/popup/popup.html");
-const SHORTCUT_SETTINGS_URL = "chrome://extensions/shortcuts";
 const PROFILE_SHORTCUT_COMMANDS = Object.freeze({
   "activate-profile-1": 1,
   "activate-profile-2": 2,
@@ -119,30 +118,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (isRuntimeMessage(message, "get-profile-shortcuts")) {
-    (async () => {
-      try {
-        const commands = await chrome.commands.getAll();
-        const shortcuts = Object.entries(PROFILE_SHORTCUT_COMMANDS).map(([name, shortcutSlot]) => ({
-          shortcutSlot,
-          shortcut: commands.find((command) => command.name === name)?.shortcut ?? ""
-        }));
-        sendResponse({ shortcuts });
-      } catch {
-        sendResponse({ shortcuts: null });
-      }
-    })();
-    return true;
-  }
-
-  if (isRuntimeMessage(message, "open-shortcut-settings")) {
-    if (!isTrustedTwitchDocumentSender(sender)) {
+  if (isRuntimeMessage(message, "open-menu")) {
+    if (!isTrustedTwitchDocumentSender(sender) || !sender.tab.active) {
       sendResponse({ ok: false, reason: "invalid-request" });
       return false;
     }
     (async () => {
       try {
-        await chrome.tabs.create({ url: SHORTCUT_SETTINGS_URL });
+        await chrome.action.openPopup({ windowId: sender.tab.windowId });
         sendResponse({ ok: true });
       } catch {
         sendResponse({ ok: false, reason: "unavailable" });

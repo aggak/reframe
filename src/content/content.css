@@ -19,7 +19,7 @@ dialog#__stream_crop_root::backdrop {
   box-sizing: border-box;
 }
 
-#__stream_crop_root :is(h2, p, figure, figcaption, fieldset, legend, form, output) {
+#__stream_crop_root :is(h2, p, figure, figcaption) {
   margin: 0;
 }
 
@@ -53,11 +53,11 @@ dialog#__stream_crop_root::backdrop {
   white-space: nowrap !important;
 }
 
-#__stream_crop_root :is(button, select, input) {
+#__stream_crop_root button {
   font: inherit !important;
 }
 
-#__stream_crop_root :is(button, select, input):focus-visible {
+#__stream_crop_root button:focus-visible {
   outline: var(--sc-focus-width) solid var(--sc-focus) !important;
   outline-offset: var(--sc-focus-offset) !important;
 }
@@ -160,16 +160,6 @@ dialog#__stream_crop_root::backdrop {
   background: transparent !important;
 }
 
-#__stream_crop_root button[data-stream-crop-layout-toggle] {
-  color: var(--sc-frame) !important;
-}
-
-#__stream_crop_root button[data-stream-crop-button="danger"] {
-  border-color: var(--sc-danger-border) !important;
-  color: var(--sc-danger) !important;
-  background: var(--sc-danger-surface) !important;
-}
-
 @media (hover: hover) {
   #__stream_crop_root button:hover:not(:disabled, [aria-disabled="true"]) {
     border-color: var(--sc-border) !important;
@@ -180,52 +170,15 @@ dialog#__stream_crop_root::backdrop {
     color: var(--sc-text) !important;
   }
 
-  #__stream_crop_root button[data-stream-crop-layout-toggle]:hover:not(:disabled, [aria-disabled="true"]) {
-    border-color: var(--sc-frame-border) !important;
-    color: var(--sc-frame) !important;
-    background: var(--sc-frame-surface) !important;
-  }
-
   #__stream_crop_root button[data-stream-crop-button="primary"]:hover:not(:disabled, [aria-disabled="true"]) {
     border-color: var(--sc-primary-soft) !important;
     background: var(--sc-primary-hover) !important;
   }
-
-  #__stream_crop_root button[data-stream-crop-button="danger"]:hover:not(:disabled, [aria-disabled="true"]) {
-    border-color: var(--sc-danger-border-hover) !important;
-    background: var(--sc-danger-surface-hover) !important;
-  }
 }
 
-#__stream_crop_root :is(button, select, input):is(:disabled, [aria-disabled="true"]) {
+#__stream_crop_root button:is(:disabled, [aria-disabled="true"]) {
   cursor: not-allowed !important;
   opacity: var(--sc-opacity-disabled) !important;
-}
-
-#__stream_crop_root :is(select, input[type="text"], input[type="number"]) {
-  min-height: 2.5em;
-  border: 1px solid var(--sc-border) !important;
-  border-radius: var(--sc-radius-control) !important;
-  color: var(--sc-text) !important;
-  background: var(--sc-raised) !important;
-  box-shadow: var(--sc-shadow-inset) !important;
-  font-size: var(--sc-font-control) !important;
-  transition: none;
-}
-
-@media (hover: hover) {
-  #__stream_crop_root :is(select, input[type="text"], input[type="number"]):hover:not(:disabled, [aria-disabled="true"]) {
-    border-color: var(--sc-border) !important;
-    background: var(--sc-hover-surface) !important;
-  }
-}
-
-#__stream_crop_root input[type="checkbox"] {
-  accent-color: var(--sc-primary) !important;
-}
-
-#__stream_crop_root input[type="range"] {
-  accent-color: var(--sc-muted) !important;
 }
 
 dialog#__stream_crop_root[data-stream-crop-frame-editor] {
@@ -648,60 +601,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   pointer-events: none;
 }
 
-#__stream_crop_root :is([data-stream-crop-thumbnail-section], [data-stream-crop-secondary-thumbnail-section]) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--sc-space-1) var(--sc-space-2);
-}
-
-#__stream_crop_root :is([data-stream-crop-thumbnail-section], [data-stream-crop-secondary-thumbnail-section]) label {
-  display: flex;
-  align-items: center;
-  gap: 0.5em;
-  min-height: var(--sc-control-size);
-  cursor: pointer;
-}
-
-#__stream_crop_root [data-stream-crop-thumbnails] {
-  min-width: 0;
-  margin: var(--sc-space-5) 0 0;
-  padding: 0;
-  border: 0;
-}
-
-#__stream_crop_root [data-stream-crop-thumbnails] > legend {
-  display: block;
-  margin-block-end: var(--sc-space-1);
-  padding: 0;
-  color: var(--sc-text);
-  font-size: var(--sc-font-small);
-  font-weight: var(--sc-weight-label);
-}
-
-#__stream_crop_root [data-stream-crop-thumbnails-hint] {
-  margin: 0 0 var(--sc-space-3);
-  color: var(--sc-muted);
-  font-size: var(--sc-font-caption);
-  line-height: var(--sc-line-body);
-  text-wrap: pretty;
-}
-
-#__stream_crop_root [data-stream-crop-secondary-thumbnail-section] {
-  margin-block-start: var(--sc-space-3);
-}
-
-#__stream_crop_root [data-stream-crop-thumbnail-summary] {
-  grid-column: 1 / -1;
-  color: var(--sc-muted);
-  font-size: var(--sc-font-caption);
-  line-height: var(--sc-line-body);
-}
-
-#__stream_crop_root :is([data-stream-crop-thumbnail-toggle], [data-stream-crop-secondary-thumbnail-toggle], [data-stream-crop-expand-window]) {
-  accent-color: var(--sc-primary);
-}
-
 #__stream_crop_root [data-stream-crop-thumbnail-marker] {
   display: none;
   position: absolute;
@@ -718,67 +617,8 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   pointer-events: none;
 }
 
-#__stream_crop_root:has([data-stream-crop-menu-toggle][aria-expanded="true"]):has([data-stream-crop-control-panel][data-stream-crop-menu-page="display"])
-  :is([data-stream-crop-thumbnail], [data-stream-crop-secondary-thumbnail]) [data-stream-crop-thumbnail-marker] {
+#__stream_crop_root[data-stream-crop-thumbnail-markers="true"] [data-stream-crop-thumbnail-marker] {
   display: block;
-}
-
-#__stream_crop_root [data-stream-crop-control-panel][aria-busy="true"]
-  :is(button, select, input)[aria-disabled="true"] {
-  cursor: progress !important;
-  opacity: 1 !important;
-}
-
-#__stream_crop_root :is([data-stream-crop-thumbnail-view], [data-stream-crop-secondary-thumbnail-view]) {
-  display: flex;
-  align-items: center;
-  gap: var(--sc-space-1);
-}
-
-#__stream_crop_root :is([data-stream-crop-thumbnail-view], [data-stream-crop-secondary-thumbnail-view]) button {
-  padding-inline: var(--sc-space-2) !important;
-}
-
-#__stream_crop_root :is([data-stream-crop-thumbnail-view], [data-stream-crop-secondary-thumbnail-view]) button[aria-disabled="true"] {
-  opacity: 0.45;
-  cursor: default !important;
-}
-
-#__stream_crop_root [data-stream-crop-display-settings] {
-  min-width: 0;
-  padding: var(--sc-space-1) 0 var(--sc-space-2);
-  border: 0;
-}
-
-#__stream_crop_root [data-stream-crop-display-settings] > legend {
-  padding-inline-end: var(--sc-space-4);
-  color: var(--sc-muted);
-  font-size: var(--sc-font-small);
-}
-
-#__stream_crop_root [data-stream-crop-display-hint] {
-  position: absolute;
-  inset: 100% 0 auto;
-  z-index: 4;
-  padding: var(--sc-space-3) var(--sc-space-4);
-  border: 1px solid var(--sc-border);
-  border-radius: var(--sc-radius-control);
-  background: var(--sc-raised);
-  color: var(--sc-text);
-  font-size: var(--sc-font-small);
-  box-shadow: var(--sc-shadow-floating);
-  visibility: hidden;
-  cursor: default;
-}
-
-#__stream_crop_root [data-stream-crop-expand-window-label]:is(:hover, :focus-within)
-  [data-stream-crop-display-hint] {
-  visibility: visible;
-}
-
-#__stream_crop_root [data-stream-crop-expand-window-label][data-stream-crop-hint-dismissed]
-  [data-stream-crop-display-hint] {
-  visibility: hidden;
 }
 
 #__stream_crop_root[data-stream-crop-stream-visible] {
@@ -1031,425 +871,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   opacity: 0;
 }
 
-#__stream_crop_root [data-stream-crop-control-panel] {
-  position: fixed;
-  inset: auto;
-  container-name: sc-control-panel;
-  container-type: inline-size;
-  width: var(--sc-control-panel-anchor-inline-size, 21em) !important;
-  max-width: min(
-    var(--sc-control-panel-max-inline-size, calc(100dvw - 16px)),
-    calc(100dvw - 16px)
-  ) !important;
-  max-height: min(46em, calc(100dvh - 24px)) !important;
-  margin: 0;
-  padding: var(--sc-space-5) !important;
-  border: 0 !important;
-  border-radius: var(--sc-radius-panel) !important;
-  color: var(--sc-text) !important;
-  background: var(--sc-panel) !important;
-  box-shadow: var(--sc-shadow-panel) !important;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable both-edges;
-  scrollbar-color: var(--sc-border) transparent;
-  scrollbar-width: thin;
-}
-
-#__stream_crop_root [data-stream-crop-control-panel]:not([popover]) {
-  position: static;
-}
-
-#__stream_crop_root[data-stream-crop-empty] {
-  position: fixed;
-}
-
-#__stream_crop_root [data-stream-crop-empty-body] {
-  display: grid;
-  gap: var(--sc-space-5);
-  padding-block: var(--sc-space-5) 0;
-}
-
-#__stream_crop_root [data-stream-crop-empty-action] {
-  display: grid;
-  gap: var(--sc-space-3);
-}
-
-#__stream_crop_root [data-stream-crop-select-frame] {
-  justify-self: stretch;
-  min-height: 2.4em !important;
-}
-
-#__stream_crop_root [data-stream-crop-empty-shortcut] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sc-space-1) var(--sc-space-2);
-  font-size: var(--sc-font-caption);
-}
-
-#__stream_crop_root [data-stream-crop-empty-shortcut] kbd {
-  font: inherit;
-  color: var(--sc-text);
-  overflow-wrap: anywhere;
-}
-
-#__stream_crop_root [data-stream-crop-empty-body] p {
-  color: var(--sc-muted);
-  line-height: var(--sc-line-note);
-}
-
-#__stream_crop_root [data-stream-crop-control-panel] [data-stream-crop-status] {
-  flex: 1;
-}
-
-#__stream_crop_root [data-stream-crop-control-panel] {
-  --sc-control-size: var(--sc-control-compact);
-}
-
-#__stream_crop_root [data-stream-crop-menu-part="navigation"] {
-  display: grid;
-  padding-block: var(--sc-space-1);
-}
-
-#__stream_crop_root [data-stream-crop-menu-part="navigation"] button {
-  justify-content: start !important;
-  gap: var(--sc-space-4);
-  width: 100%;
-  min-height: 2.133em;
-  text-align: start;
-}
-
-#__stream_crop_root [data-stream-crop-menu-part="navigation"] button::after {
-  content: "";
-  width: 0.333em;
-  height: 0.333em;
-  margin-inline-start: auto;
-  border-block-start: 1.5px solid currentColor;
-  border-inline-end: 1.5px solid currentColor;
-  rotate: 45deg;
-  flex: 0 0 auto;
-}
-
-#__stream_crop_root [data-stream-crop-menu-part="active-profile"] {
-  margin-inline-start: auto;
-  max-width: 8em;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--sc-font-small);
-  font-weight: var(--sc-weight-regular);
-}
-
-#__stream_crop_root [data-stream-crop-menu-action="profiles"]::after {
-  margin-inline-start: 0;
-}
-
-#__stream_crop_root [data-stream-crop-menu-view] {
-  display: grid;
-  gap: var(--sc-space-4);
-  padding-block: var(--sc-space-4) var(--sc-space-1);
-}
-
-#__stream_crop_root [data-stream-crop-menu-view] form {
-  display: grid;
-  gap: var(--sc-space-4);
-}
-
-#__stream_crop_root [data-stream-crop-menu-view] :is(p, output) {
-  color: var(--sc-muted);
-  font-size: var(--sc-font-small);
-  overflow-wrap: anywhere;
-}
-
-#__stream_crop_root [data-stream-crop-menu-view] output:empty {
-  display: none;
-}
-
-#__stream_crop_root [data-stream-crop-menu-view] [data-tone="error"] {
-  color: var(--sc-danger);
-}
-
-#__stream_crop_root [data-stream-crop-menu-part="name-row"] {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--sc-control-size);
-  align-items: end;
-  gap: var(--sc-space-3);
-}
-
-#__stream_crop_root [data-stream-crop-menu-part="name-row"]
-  > [data-stream-crop-menu-action="save-profile"] {
-  justify-self: end;
-}
-
-#__stream_crop_root [data-stream-crop-menu-part="profile-name-label"] {
-  display: grid;
-  gap: var(--sc-space-1);
-}
-
-#__stream_crop_root [data-stream-crop-menu-part="profile-name"] {
-  min-width: 0;
-  width: 100%;
-  min-height: var(--sc-control-size);
-  border: 1px solid var(--sc-border);
-  border-radius: var(--sc-radius-control);
-  background: var(--sc-raised);
-  color: var(--sc-text);
-  padding: var(--sc-space-2) var(--sc-space-3);
-  font: inherit;
-}
-
-#__stream_crop_root [data-stream-crop-menu-part="profile-actions"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sc-space-3);
-}
-
-#__stream_crop_root [data-stream-crop-menu-part="auto-start-label"] {
-  display: flex;
-  align-items: center;
-  gap: var(--sc-space-3);
-  min-height: var(--sc-control-size);
-  cursor: pointer;
-}
-
-#__stream_crop_root [data-stream-crop-menu-view] input[type="checkbox"] {
-  accent-color: var(--sc-primary);
-}
-
-@media (hover: hover) {
-  #__stream_crop_root [data-stream-crop-control-panel] label:hover:has(input[type="checkbox"]:enabled) {
-    border-radius: var(--sc-radius-control);
-    background: var(--sc-hover-surface);
-  }
-}
-
-#__stream_crop_root [data-stream-crop-menu-page="display"] [data-stream-crop-display-settings] > legend {
-  display: none;
-}
-
-#__stream_crop_root [data-stream-crop-menu-action="profile-shortcut"] {
-  justify-content: start !important;
-  width: 100%;
-}
-
-#__stream_crop_root [data-stream-crop-select-frame] [data-stream-crop-button-label] {
-  white-space: normal;
-}
-
-#__stream_crop_root [data-stream-crop-control-panel][popover] {
-  opacity: 1;
-  translate: 0 0;
-  transition-property: opacity, translate, overlay, display;
-  transition-duration: var(--sc-motion-fast);
-  transition-timing-function: var(--sc-ease);
-  transition-behavior: allow-discrete;
-}
-
-#__stream_crop_root [data-stream-crop-control-panel][popover]:not(:popover-open) {
-  opacity: 0;
-  translate: 0 calc(-1 * var(--sc-panel-travel));
-}
-
-@starting-style {
-  #__stream_crop_root [data-stream-crop-control-panel][popover]:popover-open {
-    opacity: 0;
-    translate: 0 calc(-1 * var(--sc-panel-travel));
-  }
-}
-
-#__stream_crop_root [data-stream-crop-panel-header] {
-  position: sticky;
-  top: calc(-1 * var(--sc-space-5));
-  z-index: 3;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between;
-  gap: var(--sc-space-5) !important;
-  min-height: 2.667em;
-  margin: calc(-1 * var(--sc-space-5)) calc(-1 * var(--sc-space-5)) 0 !important;
-  padding: var(--sc-space-5) var(--sc-space-5) var(--sc-space-4) !important;
-  border-block-end: 1px solid var(--sc-border-subtle) !important;
-  background: var(--sc-panel) !important;
-}
-
-#__stream_crop_root [data-stream-crop-status] {
-  display: inline-block;
-  color: var(--sc-text) !important;
-  font: var(--sc-weight-title) var(--sc-font-title)/var(--sc-line-tight) var(--sc-font-ui) !important;
-  letter-spacing: -0.015em;
-}
-
-#__stream_crop_root [data-stream-crop-section] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sc-space-4) !important;
-  padding-block: var(--sc-space-2) !important;
-  border-block-end: 1px solid transparent;
-}
-
-#__stream_crop_root [data-stream-crop-section="stream"] {
-  padding-block-end: var(--sc-space-2) !important;
-  border-bottom-color: var(--sc-border-subtle) !important;
-}
-
-#__stream_crop_root [data-stream-crop-section="profile"] {
-  display: grid !important;
-  grid-template-columns: minmax(0, 1fr) var(--sc-control-size);
-  align-items: center !important;
-  gap: var(--sc-space-1) var(--sc-space-3) !important;
-}
-
-#__stream_crop_root [data-stream-crop-section="profile"] > label {
-  min-width: 0;
-  white-space: normal !important;
-}
-
-#__stream_crop_root [data-stream-crop-profile-switcher] {
-  display: grid !important;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  grid-column: 1 / -1;
-  gap: var(--sc-space-1);
-  padding: 0.2em;
-  border: 1px solid var(--sc-border-subtle);
-  border-radius: var(--sc-radius-control);
-  background: var(--sc-inset-surface);
-}
-
-#__stream_crop_root [data-stream-crop-profile-option] {
-  position: relative;
-  display: flex !important;
-  align-items: center;
-  justify-content: center;
-  min-height: 2em;
-  padding-inline: var(--sc-space-4);
-  border-radius: var(--sc-radius-small);
-  color: var(--sc-muted) !important;
-  font-size: var(--sc-font-small) !important;
-  font-weight: var(--sc-weight-label);
-  cursor: pointer;
-}
-
-#__stream_crop_root [data-stream-crop-profile-option] > input {
-  position: absolute;
-  inset: 0;
-  margin: 0 !important;
-  opacity: 0;
-  cursor: inherit;
-}
-
-#__stream_crop_root [data-stream-crop-profile-option] > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#__stream_crop_root [data-stream-crop-profile-option]:has(> input:checked) {
-  color: var(--sc-text) !important;
-  background: var(--sc-raised);
-  box-shadow: var(--sc-shadow-control);
-}
-
-@media (hover: hover) {
-  #__stream_crop_root [data-stream-crop-profile-option]:hover:not(:has(> input:checked, > input:disabled)) {
-    color: var(--sc-text) !important;
-    background: var(--sc-hover-surface);
-  }
-}
-
-#__stream_crop_root [data-stream-crop-profile-option]:has(> input:focus-visible) {
-  outline: var(--sc-focus-width) solid var(--sc-focus);
-  outline-offset: var(--sc-focus-offset);
-}
-
-#__stream_crop_root [data-stream-crop-profile-option]:has(> input:disabled) {
-  opacity: var(--sc-opacity-disabled);
-  cursor: not-allowed;
-}
-
-#__stream_crop_root [data-stream-crop-stream-controls] {
-  display: grid !important;
-  grid-template-columns: auto auto minmax(0, 1fr);
-  align-items: center !important;
-}
-
-#__stream_crop_root [data-stream-crop-stream-controls] > span:first-child {
-  grid-column: 1 / -1;
-}
-
-#__stream_crop_root [data-stream-crop-stream-controls] > label {
-  display: grid;
-  grid-template-columns: minmax(2.4em, 1fr) auto;
-  align-items: center;
-  gap: var(--sc-space-1) var(--sc-space-3);
-  min-width: 0 !important;
-}
-
-#__stream_crop_root [data-stream-crop-stream-controls] > label > output {
-  justify-self: end;
-  color: var(--sc-text) !important;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-#__stream_crop_root [data-stream-crop-stream-controls] > label > input[type="range"] {
-  min-height: 2.4em;
-}
-
-#__stream_crop_root [data-stream-crop-stream-controls] input[type="range"] {
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-  cursor: pointer;
-  transition: opacity var(--sc-motion-fast) var(--sc-ease);
-}
-
-#__stream_crop_root [data-stream-crop-stream-controls] input[data-stream-crop-muted="true"] {
-  filter: saturate(0);
-  opacity: var(--sc-opacity-muted);
-}
-
-#__stream_crop_root [data-stream-crop-stream-controls] > span:first-child {
-  color: var(--sc-muted) !important;
-  font: var(--sc-weight-label) var(--sc-font-small)/var(--sc-line-body) var(--sc-font-ui) !important;
-  letter-spacing: normal;
-}
-
-#__stream_crop_root [data-stream-crop-section] label,
-#__stream_crop_root [data-stream-crop-section] p,
-#__stream_crop_root [data-stream-crop-section] output {
-  color: var(--sc-muted) !important;
-  font-size: var(--sc-font-small) !important;
-  line-height: var(--sc-line-body) !important;
-}
-
-#__stream_crop_root [data-stream-crop-section] :is(select, input, button) {
-  font-size: var(--sc-font-control) !important;
-}
-
-#__stream_crop_root [data-stream-crop-section="profile"] label {
-  color: var(--sc-text) !important;
-}
-
-#__stream_crop_root [data-stream-crop-play-pause] {
-  min-width: 2.4em;
-  padding-inline: var(--sc-space-4) !important;
-  font-variant-numeric: tabular-nums;
-}
-
-#__stream_crop_root [data-stream-crop-play-pause],
-#__stream_crop_root [data-stream-crop-mute] {
-  width: var(--sc-control-size);
-  min-width: var(--sc-control-size);
-  min-height: var(--sc-control-size);
-  padding-inline: 0 !important;
-  white-space: nowrap;
-}
-
 #__stream_crop_root [data-stream-crop-feedback] {
   --sc-feedback-marker: var(--sc-muted);
   display: none !important;
@@ -1503,12 +924,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   min-width: 2.267em !important;
   min-height: 2.267em !important;
   padding: 0 !important;
-}
-
-#__stream_crop_root [data-stream-crop-control-panel] > [data-stream-crop-feedback] {
-  width: 100%;
-  max-width: none !important;
-  margin-block: var(--sc-space-5) 0 !important;
 }
 
 #__stream_crop_root [data-stream-crop-suspended] {
@@ -1625,15 +1040,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
 }
 
 @container sc-root (max-width: 400px) {
-  #__stream_crop_root [data-stream-crop-control-panel] {
-    width: min(
-      24em,
-      var(--sc-control-panel-max-inline-size, calc(100dvi - 16px)),
-      calc(100dvi - 16px)
-    ) !important;
-    max-height: calc(100dvh - 16px) !important;
-  }
-
   #__stream_crop_root [data-stream-crop-controls] {
     top: 0.533em !important;
     right: 0.533em !important;
@@ -1641,36 +1047,10 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   }
 }
 
-@container sc-control-panel (max-width: 285px) {
-  #__stream_crop_root :is([data-stream-crop-thumbnail-view], [data-stream-crop-secondary-thumbnail-view]) button {
-    min-width: max(24px, 1.6em) !important;
-    width: max(24px, 1.6em) !important;
-    padding-inline: 0 !important;
-  }
-
-  #__stream_crop_root [data-stream-crop-stream-controls] > label {
-    grid-column: 1 / -1;
-  }
-
-  #__stream_crop_root [data-stream-crop-section="profile"] {
-    grid-template-columns: minmax(0, 1fr);
-    align-items: stretch !important;
-  }
-
-}
-
 @media (pointer: coarse) {
-  #__stream_crop_root [data-stream-crop-control-panel] {
-    --sc-control-size: var(--sc-control-touch);
-  }
-
-  #__stream_crop_root [data-stream-crop-controls] :is(button, select, input:not([type="checkbox"], [type="radio"])) {
+  #__stream_crop_root [data-stream-crop-controls] button {
     min-height: var(--sc-control-touch) !important;
     font-size: max(16px, 1rem) !important;
-  }
-
-  #__stream_crop_root label:has(input[type="checkbox"]) {
-    min-height: var(--sc-control-touch);
   }
 
   #__stream_crop_root :is([data-stream-crop-thumbnail], [data-stream-crop-secondary-thumbnail])[data-stream-crop-thumbnail-corner="top-right"] {
@@ -1691,15 +1071,7 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
 }
 
 @media (forced-colors: active) {
-  #__stream_crop_root [data-stream-crop-profile-option] {
-    border-block-end: 2px solid Canvas;
-  }
-
-  #__stream_crop_root [data-stream-crop-profile-option]:has(> input:checked) {
-    border-block-end-color: Highlight;
-  }
-
-  #__stream_crop_root :is(button, select, input):disabled,
+  #__stream_crop_root button:disabled,
   #__stream_crop_root button[aria-disabled="true"] {
     color: GrayText !important;
     border-color: GrayText !important;
@@ -1785,13 +1157,4 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
 #__stream_crop_root[hidden],
 #__stream_crop_root [hidden] {
   display: none !important;
-}
-
-#__stream_crop_root [data-stream-crop-expand-window-label] {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--sc-space-4);
-  min-height: var(--sc-control-size);
-  cursor: pointer;
 }

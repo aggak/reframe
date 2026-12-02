@@ -4,9 +4,7 @@
   const { getOverlayHost } = globalThis.StreamCropUI;
   const { drawCropFrame } = globalThis.StreamCropVideo;
 
-  function create({
-    state, elements, video, crop, requestControlPanelReposition, renderThumbnail
-  }) {
+  function create({ state, elements, video, crop, renderThumbnail }) {
     const { root, canvas } = elements;
     const playerHost = video.parentElement instanceof HTMLElement ? video.parentElement : null;
     const playerHostInlinePosition = playerHost?.style.position ?? "";
@@ -194,7 +192,6 @@
       layoutAnimationFrame = requestAnimationFrame(() => {
         layoutAnimationFrame = undefined;
         renderFrame();
-        if (state.menuOpen) requestControlPanelReposition({ reanchor: true });
       });
     }
 

@@ -13,13 +13,11 @@ def channel_change_reopens_profile_with_auto_start(env):
     env.open_twitch()
     env.open_crop()
     env.js("window.__goto('/canalb', true)")
-    wait_until(lambda: (env.send({"type": "get-profile-state"}).get("state") or {}).get("channel") == "canalb",
+    wait_until(lambda: (env.menu_state() or {}).get("channel") == "canalb",
                "Reframe did not reopen on the new channel", timeout=8)
     check(env.js(COUNT) == 1, f"expected one overlay, found {env.js(COUNT)}")
     env.wait_drawing()
-    env.close_menu()
-    env.click(f"{ROOT} [data-stream-crop-close]")
-    wait_until(lambda: env.js(COUNT) == 0, "Reframe did not close on the new channel")
+    env.close_crop()
 
 
 @e2e
@@ -39,7 +37,6 @@ def leaving_channel_hides_overlay_and_returning_restores_it(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
     env.open_crop()
-    env.close_menu()
     env.js("window.__goto('/directory', false)")
     wait_until(lambda: env.js(f"document.querySelector('{ROOT}').hidden"), "the overlay stayed visible off the channel")
     hidden_frame = env.frame_hash()
@@ -70,7 +67,6 @@ def leaving_channel_from_full_stream_releases_the_page(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
     env.open_crop()
-    env.close_menu()
     env.click("[data-stream-crop-watch-stream]")
     wait_until(lambda: env.stream_visible() == "true", "the full stream did not appear")
     env.js("window.__goto('/directory', false)")
@@ -81,25 +77,26 @@ def leaving_channel_from_full_stream_releases_the_page(env):
 
 
 @e2e
-def menu_reopens_after_fullscreen_change_in_crop(env):
-    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+def popup_follows_the_channel_when_the_page_navigates(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"]),
+              "__stream_crop_profile:canalb": profile_store(["Bee"], auto_start=True)})
     env.open_twitch()
-    env.open_crop()
-    wait_until(env.menu_open, "the menu did not open")
-    env.js(f"document.body.append(document.querySelector('{ROOT}'))")
-    check(not env.menu_open(), "moving the overlay should close the menu popover")
-    env.js("document.dispatchEvent(new Event('fullscreenchange'))")
-    wait_until(env.menu_open, "the menu did not reopen after fullscreenchange")
+    menu = env.open_menu()
+    context = "document.querySelector('#popup-context').textContent"
+    check(menu.js(context) == "canala", "the popup should name the first channel")
+    env.js("window.__goto('/canalb', true)")
+    wait_until(lambda: menu.view() == "home" and menu.js(context) == "canalb",
+               "the popup did not follow Reframe to the new channel", timeout=8)
+    check(menu.js("document.querySelector('#popup-menu .menu-row-value').textContent") == "Bee",
+          "the popup kept the profile of the previous channel")
 
 
 @e2e
-def menu_reopens_after_fullscreen_change_without_profile(env):
+def popup_closes_when_reframe_closes_on_another_channel(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"]),
+              "__stream_crop_profile:canalb": profile_store(["Bee"])})
     env.open_twitch()
-    env.open_crop(expect="empty")
-    wait_until(env.menu_open, "the menu did not open")
-    env.js(f"document.body.append(document.querySelector('{ROOT}'))")
-    check(not env.menu_open(), "moving the overlay should close the menu popover")
-    env.js("document.dispatchEvent(new Event('fullscreenchange'))")
-    wait_until(env.menu_open, "the menu did not reopen after fullscreenchange")
-    check(env.js(f"document.querySelector('{ROOT}').parentElement.tagName") == "HTML",
-          "the overlay should go back to the document")
+    menu = env.open_menu()
+    env.js("window.__goto('/canalb', true)")
+    wait_until(lambda: env.js(COUNT) == 0, "Reframe stayed open on a channel without automatic start", timeout=8)
+    menu.wait_closed("the popup kept showing a menu for a closed view")

@@ -9,23 +9,17 @@
   globalThis.__streamCropLoaded = true;
   const { MAX_PROFILES_PER_CHANNEL, isRuntimeMessage } = core;
   const {
-    t, getChannelProfileKey, showPageToast, getCurrentMode, setAutoStartSuppressedKey,
-    beginStartOperation, endStartOperation, startSavedMode
+    t, getChannelProfileKey, getProfileKeyChannel, showPageToast, getCurrentMode,
+    setAutoStartSuppressedKey, beginStartOperation, endStartOperation, whenStartOperationEnds,
+    startSavedMode, getMenuState, setIdleMenuState
   } = globalThis.StreamCropSession;
   const { findMainVideo, waitForMainVideo } = globalThis.StreamCropVideo;
-  const PROFILE_MANAGEMENT_MESSAGES = new Set([
-    "get-profile-state",
-    "create-profile",
-    "rename-profile",
-    "delete-profile",
-    "set-auto-start"
-  ]);
 
-  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  chrome.runtime.onMessage.addListener((message, sender) => {
     if (sender.id !== chrome.runtime.id) return undefined;
     if (isRuntimeMessage(message, "open-crop")) {
       setAutoStartSuppressedKey(null);
-      void activate({ expandMenu: true });
+      void openFromMenu();
       return undefined;
     }
     if (
@@ -35,35 +29,59 @@
       && message.shortcutSlot <= MAX_PROFILES_PER_CHANNEL
     ) {
       setAutoStartSuppressedKey(null);
-      void activate({ shortcutSlot: message.shortcutSlot });
-      return undefined;
+      void activateProfileShortcut(message.shortcutSlot);
     }
-    if (!PROFILE_MANAGEMENT_MESSAGES.has(message?.type)) return undefined;
-    void respondToProfileRequest(message, sendResponse);
-    return true;
+    return undefined;
   });
 
-  async function respondToProfileRequest(message, sendResponse) {
+  async function openFromMenu() {
+    if (getCurrentMode()) {
+      getCurrentMode().reveal();
+      return;
+    }
+    let operation = beginStartOperation();
+    if (!operation) {
+      await whenStartOperationEnds();
+      if (getCurrentMode()) {
+        getCurrentMode().reveal();
+        return;
+      }
+      if (getMenuState().view !== "closed") return;
+      operation = beginStartOperation();
+      if (!operation) return;
+    }
     try {
-      const result = await getCurrentMode()?.manageProfiles(message);
-      sendResponse(result ?? { ok: false, reason: "not-ready" });
-    } catch {
-      sendResponse({ ok: false, reason: "unavailable" });
+      const profileKey = getChannelProfileKey();
+      if (!profileKey) {
+        setIdleMenuState({ view: "error", reason: "no-channel" });
+        return;
+      }
+      setIdleMenuState({ view: "starting" });
+      if (!findMainVideo()) {
+        setIdleMenuState({ view: "starting", waitingForVideo: true });
+        if (!await waitForMainVideo(profileKey)) {
+          setIdleMenuState({ view: "error", reason: "no-video" });
+          return;
+        }
+      }
+      const outcome = await startSavedMode(profileKey, { reportStorageError: false });
+      if (outcome === "started" || getCurrentMode()) return;
+      setIdleMenuState(outcome === "missing"
+        ? { view: "empty", channel: getProfileKeyChannel(profileKey) }
+        : { view: "error", reason: outcome === "storage-error" ? "storage" : "no-video" });
+    } finally {
+      endStartOperation(operation);
     }
   }
 
-  async function activate({ shortcutSlot = null, expandMenu = true } = {}) {
+  async function activateProfileShortcut(shortcutSlot) {
     const mode = getCurrentMode();
-    if (shortcutSlot !== null && mode?.activateProfileShortcut) {
+    if (mode?.activateProfileShortcut) {
       await mode.activateProfileShortcut(shortcutSlot);
       return;
     }
     if (mode) {
-      if (shortcutSlot === null) {
-        mode.reveal({ expandMenu });
-      } else {
-        showPageToast(t("Finish the current task before switching profiles."));
-      }
+      showPageToast(t("Finish the current task before switching profiles."));
       return;
     }
     const operation = beginStartOperation();
@@ -75,11 +93,9 @@
         return;
       }
 
-      let video = findMainVideo();
-      if (!video) {
+      if (!findMainVideo()) {
         const waitingToast = showPageToast(t("Waiting for the Twitch video to load…"), { duration: 0 });
-        video = await waitForMainVideo(profileKey);
-        if (!video) {
+        if (!await waitForMainVideo(profileKey)) {
           waitingToast.update(
             t("Start the Twitch stream before opening Reframe."),
             "error"
@@ -89,12 +105,7 @@
         waitingToast.remove();
       }
 
-      const startedSavedMode = await startSavedMode(profileKey, {
-        openWhenMissing: shortcutSlot === null,
-        shortcutSlot,
-        expandMenu
-      });
-      if (startedSavedMode && shortcutSlot === null) getCurrentMode()?.reveal({ expandMenu });
+      await startSavedMode(profileKey, { shortcutSlot });
     } finally {
       endStartOperation(operation);
     }
