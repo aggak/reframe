@@ -33,7 +33,6 @@
     const activeProfile = selectionProfileStore?.profiles.find(
       ({ id }) => id === selectionProfileStore.activeProfileId
     );
-    const draftViewMode = activeProfile?.viewMode ?? "player";
     let keyboardBefore = null;
     let previewing = false;
     const undoStack = structuredClone(profileContext?.history?.undoStack ?? []);
@@ -294,7 +293,7 @@
       if (!crop || saving || selectionSuspended || pointerInteraction) return;
       const profile = editingThumbnail
         ? core.updateProfileThumbnailCrop(activeProfile, thumbnailTarget, crop)
-        : normalizeProfile({ ...activeProfile, crop, zoom: 1, fitMode: "contain", viewMode: draftViewMode });
+        : normalizeProfile({ ...activeProfile, crop });
       const store = selectionProfileStore ? structuredClone(selectionProfileStore) : createProfileStore(profile);
       Object.assign(store.profiles.find(({ id }) => id === store.activeProfileId), profile);
       setSaving(true);

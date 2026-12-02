@@ -6,7 +6,7 @@ const core = loadCore();
 const crop = (x = 0.1, y = 0.2, width = 0.4, height = 0.3) => ({ x, y, width, height });
 
 function storedProfile(id, extra = {}) {
-  return { id, name: id.toUpperCase(), crop: crop(), zoom: 1, viewMode: "player", fitMode: "contain", ...extra };
+  return { id, name: id.toUpperCase(), crop: crop(), viewMode: "player", ...extra };
 }
 
 test("normalizeProfile rejects a profile without a valid crop", () => {
@@ -19,19 +19,16 @@ test("normalizeProfile fills defaults for missing or invalid settings", () => {
   const profile = plain(core.normalizeProfile({ crop: crop(), zoom: "big", viewMode: "tv", fitMode: "stretch" }));
   assert.deepEqual(profile, {
     crop: crop(),
-    zoom: 1,
     viewMode: "player",
-    fitMode: "contain",
     secondaryThumbnail: { enabled: false, crop: null, corner: "bottom-left", size: "small" }
   });
 });
 
-test("normalizeProfile keeps valid settings and clamps the zoom", () => {
-  const profile = core.normalizeProfile({ crop: crop(), zoom: 20, viewMode: "fullscreen", fitMode: "cover" });
-  assert.equal(profile.zoom, 8);
+test("normalizeProfile keeps valid settings and ignores legacy zoom and fitMode", () => {
+  const profile = plain(core.normalizeProfile({ crop: crop(), zoom: 20, viewMode: "fullscreen", fitMode: "cover" }));
   assert.equal(profile.viewMode, "fullscreen");
-  assert.equal(profile.fitMode, "cover");
-  assert.equal(core.normalizeProfile({ crop: crop(), zoom: 0.1 }).zoom, 0.5);
+  assert.equal("zoom" in profile, false);
+  assert.equal("fitMode" in profile, false);
 });
 
 test("normalizeProfile includes thumbnail A only when the profile has one", () => {
@@ -95,10 +92,12 @@ test("createProfileStore wraps one profile as the translated default profile", (
 });
 
 test("normalizeProfileStore migrates a version 1 profile into a store", () => {
-  const store = core.normalizeProfileStore({ crop: crop(), zoom: 2 });
+  const store = core.normalizeProfileStore({ crop: crop(), zoom: 2, viewMode: "fullscreen", fitMode: "cover" });
   assert.equal(store.version, core.PROFILE_STORE_VERSION);
   assert.equal(store.profiles[0].id, core.DEFAULT_PROFILE_ID);
-  assert.equal(store.profiles[0].zoom, 2);
+  assert.equal(store.profiles[0].viewMode, "fullscreen");
+  assert.equal("zoom" in store.profiles[0], false);
+  assert.equal("fitMode" in store.profiles[0], false);
   assert.equal(core.normalizeProfileStore(null), null);
   assert.equal(core.normalizeProfileStore({ version: 9, profiles: [] }), null);
 });

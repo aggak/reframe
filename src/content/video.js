@@ -217,7 +217,7 @@
     };
   }
 
-  function drawCropFrame(targetCanvas, targetContext, video, crop, zoom, fitMode) {
+  function drawCropFrame(targetCanvas, targetContext, video, crop) {
     if (!targetContext) return;
     const { width, height } = targetCanvas;
     targetContext.fillStyle = "black";
@@ -228,11 +228,9 @@
     const sourceWidth = crop.width * videoWidth;
     const sourceHeight = crop.height * videoHeight;
     if (!sourceWidth || !sourceHeight) return;
-    const fitScale = fitMode === "cover"
-      ? Math.max(width / sourceWidth, height / sourceHeight)
-      : Math.min(width / sourceWidth, height / sourceHeight);
-    const targetWidth = sourceWidth * fitScale * zoom;
-    const targetHeight = sourceHeight * fitScale * zoom;
+    const fitScale = Math.min(width / sourceWidth, height / sourceHeight);
+    const targetWidth = sourceWidth * fitScale;
+    const targetHeight = sourceHeight * fitScale;
     try {
       targetContext.drawImage(
         video, crop.x * videoWidth, crop.y * videoHeight,
