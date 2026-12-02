@@ -124,10 +124,25 @@ def deletion_notice_hides_after_eight_seconds(env):
     menu.click("delete-profile")
     shown_at = time.monotonic()
     wait_until(lambda: menu.feedback() == "Profile deleted", "the deletion notice did not appear")
+    menu.page.locator(menu.control("feedback-action")).focus()
     time.sleep(5)
     check(menu.feedback() == "Profile deleted", "the notice should stay long enough to undo")
     wait_until(lambda: menu.feedback() is None, "the deletion notice never hid", timeout=8)
     check(time.monotonic() - shown_at >= 7.5, "the notice hid too early")
+    check(menu.js("document.activeElement === document.querySelector('[data-menu=back]')"),
+          "focus did not return to the profiles screen")
+
+
+@e2e
+def deletion_notice_expiry_preserves_focus_outside_the_notice(env):
+    menu = open_profiles(env, ["One", "Two"])
+    menu.click("delete-profile")
+    wait_until(lambda: menu.feedback() == "Profile deleted", "the deletion notice did not appear")
+    name_input = menu.page.locator(NAME_INPUT)
+    name_input.focus()
+    wait_until(lambda: menu.feedback() is None, "the deletion notice never hid", timeout=10)
+    check(name_input.evaluate("input => document.activeElement === input"),
+          "the notice stole focus from the profile name")
 
 
 @e2e
@@ -221,3 +236,30 @@ def renames_profile_from_popup(env):
                      ".map(l => l.textContent.trim())")
     check(labels == ["Main cam", "Two"], f"the profile switcher kept the old name: {labels}")
     check(env.stored()["activeProfileId"] == "p1", "renaming should not change the active profile")
+
+
+@e2e
+def profile_name_draft_and_error_are_reset_on_channel_change(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two"]),
+              "__stream_crop_profile:canalb": profile_store(["Bee"], auto_start=True)})
+    env.open_twitch()
+    menu = env.open_menu()
+    menu.show("profiles")
+    name_input = menu.page.locator(NAME_INPUT)
+    name_input.fill("Two")
+    name_input.press("Enter")
+    wait_until(lambda: menu.text("profile-message") == "That profile name is already in use.",
+               "the duplicate name was not rejected")
+    env.js("document.getElementById('v').muted = false")
+    wait_until(lambda: menu.page.locator(menu.control("mute")).get_attribute("aria-label") == "Mute stream",
+               "the same profile did not receive a playback update")
+    check(name_input.input_value() == "Two", "the playback update cleared the draft")
+    env.js("window.__goto('/canalb', true)")
+    wait_until(lambda: menu.view() == "profiles" and
+               menu.js("document.querySelector('#popup-context').textContent") == "1 of 3",
+               "the profiles screen did not load the new channel")
+    check(name_input.input_value() == "Bee", "the draft carried over to the new channel")
+    check(menu.text("profile-message") == "" and name_input.get_attribute("aria-invalid") is None,
+          "the validation error carried over to the new channel")
+    name_input.press("Enter")
+    check(profile_names(env.stored("canalb")) == ["Bee"], "Enter saved the previous channel's draft")

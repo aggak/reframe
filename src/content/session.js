@@ -52,8 +52,11 @@
     if (currentMode) return currentMode.runMenuCommand?.(message);
     if (message.command !== "select-frame" || idleMenuState.view !== "empty" || startOperation) return null;
     const profileKey = getChannelProfileKey();
+    if (!profileKey || idleMenuState.channel !== getProfileKeyChannel(profileKey)) {
+      return { ok: false, reason: "not-ready" };
+    }
     const video = findMainVideo();
-    if (!profileKey || !video) return { ok: false, reason: "not-ready" };
+    if (!video) return { ok: false, reason: "not-ready" };
     startSelection(video, { profileKey });
     return { ok: true };
   }
@@ -61,6 +64,13 @@
   function setIdleMenuState(state) {
     idleMenuState = state.view === "closed" ? CLOSED_MENU_STATE : Object.freeze({ ...state });
     menuLink.publish();
+  }
+
+  function invalidateStaleEmptyMenu() {
+    if (idleMenuState.view === "empty"
+      && idleMenuState.channel !== getProfileKeyChannel(getChannelProfileKey())) {
+      setIdleMenuState(CLOSED_MENU_STATE);
+    }
   }
 
   function setCurrentMode({
@@ -210,7 +220,7 @@
     normalizeProfileStore, setCurrentMode, getCurrentMode, clearCurrentMode, dismissCurrentMode,
     getAutoStartSuppressedKey, setAutoStartSuppressedKey, isStarting, beginStartOperation,
     endStartOperation, whenStartOperationEnds, loadProfileStore, startSavedMode, restartSavedMode,
-    startModeFromProfileStore, getMenuState, setIdleMenuState,
+    startModeFromProfileStore, getMenuState, setIdleMenuState, invalidateStaleEmptyMenu,
     publishMenuState: menuLink.publish,
     closeMenu: menuLink.close,
     isMenuOpen: () => menuLink.open

@@ -35,6 +35,7 @@
     let pending = false;
     let shortcuts = null;
     let actionShortcut;
+    let renderedChannel;
     let renderedProfileId = "";
     let renderedName = "";
     let volumeDragging = false;
@@ -393,13 +394,14 @@
     function renderProfiles(controlState) {
       const { profiles } = state;
       const active = getActiveProfile();
-      if (active.id !== renderedProfileId) {
+      if (state.channel !== renderedChannel || active.id !== renderedProfileId) {
         creating = false;
         nameInput.value = active.name;
         setMessage();
       } else if (!creating && nameInput.value === renderedName) {
         nameInput.value = active.name;
       }
+      renderedChannel = state.channel;
       renderedProfileId = active.id;
       renderedName = active.name;
       profilesSwitcher.element.hidden = creating || profiles.profiles.length <= 1;
@@ -482,6 +484,7 @@
 
     function render() {
       if (!state) return;
+      const feedbackHadFocus = document.activeElement === feedbackAction;
       const current = state.view === "empty" ? "empty" : view;
       for (const [key, node] of Object.entries(views)) node.hidden = key !== current;
       container.dataset.view = current;
@@ -492,19 +495,25 @@
       context.textContent = current === "profiles"
         ? t("{total} of {count}", { total: state.profiles.profiles.length, count: state.profiles.limit })
         : state.channel ?? "";
-      renderFeedback();
       if (current === "empty") {
         notice.hidden = true;
         container.setAttribute("aria-busy", String(pending));
         renderEmpty();
-        return;
+      } else {
+        const controlState = { unavailable: state.suspended, busy: pending || state.busy };
+        notice.hidden = !state.suspended;
+        container.setAttribute("aria-busy", String(controlState.busy));
+        renderHome(controlState);
+        renderProfiles(controlState);
+        renderDisplay(controlState);
       }
-      const controlState = { unavailable: state.suspended, busy: pending || state.busy };
-      notice.hidden = !state.suspended;
-      container.setAttribute("aria-busy", String(controlState.busy));
-      renderHome(controlState);
-      renderProfiles(controlState);
-      renderDisplay(controlState);
+      renderFeedback();
+      if (feedbackHadFocus && (feedback.hidden || feedbackAction.hidden)) {
+        const controls = current === "empty" ? [selectFrame]
+          : current === "home" ? [profilesLink, closeView, playPause] : [back];
+        controls.find((control) => !control.disabled && !isBlocked(control))
+          ?.focus({ preventScroll: true });
+      }
     }
 
     onActivate(back, () => show("home", { focus: true }));

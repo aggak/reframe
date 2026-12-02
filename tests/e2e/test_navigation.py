@@ -1,6 +1,6 @@
 import time
 
-from harness import ROOT, check, e2e, profile_store, wait_until
+from harness import EDITOR, ROOT, check, e2e, profile_store, wait_until
 
 COUNT = f"document.querySelectorAll('{ROOT}').length"
 ROOT_PARENT = f"document.querySelector('{ROOT}').parentElement.id || document.querySelector('{ROOT}').parentElement.tagName"
@@ -100,3 +100,47 @@ def popup_closes_when_reframe_closes_on_another_channel(env):
     env.js("window.__goto('/canalb', true)")
     wait_until(lambda: env.js(COUNT) == 0, "Reframe stayed open on a channel without automatic start", timeout=8)
     menu.wait_closed("the popup kept showing a menu for a closed view")
+
+
+@e2e
+def empty_popup_does_not_offer_a_frame_for_another_channel(env):
+    saved = profile_store(["Bee", "Two"])
+    env.seed({"__stream_crop_profile:canalb": saved})
+    env.open_twitch()
+    menu = env.open_menu(expect="empty")
+    env.js("window.__goto('/canalb', true)")
+    menu.wait_closed("the popup kept offering to select a frame from the previous channel")
+    check(not env.exists(EDITOR), "the editor opened on the new channel")
+    check(env.stored("canalb") == saved, "the new channel's saved profiles changed")
+    reopened = env.open_menu()
+    check(reopened.js("document.querySelector('#popup-context').textContent") == "canalb",
+          "reopening the popup did not load the new channel's profiles")
+
+
+@e2e
+def stale_frame_command_is_rejected_on_another_channel(env):
+    saved = profile_store(["Bee", "Two"])
+    env.seed({"__stream_crop_profile:canalb": saved})
+    env.open_twitch("/canalb")
+    env.in_content_script("""() => StreamCropSession.setIdleMenuState({ view: "empty", channel: "canala" })""")
+    result = env.sw_tab_call("""new Promise(resolve => {
+      const port = chrome.tabs.connect(tab.id, { name: StreamCropCore.MENU_PORT_NAME });
+      port.onDisconnect.addListener(() => resolve(null));
+      port.onMessage.addListener(message => {
+        if (message.type === "state") {
+          if (message.state.channel === "canala") {
+            port.postMessage({ type: "command", command: "select-frame", id: 1 });
+          } else {
+            resolve(null);
+            port.disconnect();
+          }
+        } else if (message.type === "result") {
+          resolve(message.result);
+          port.disconnect();
+        }
+      });
+    })""")
+    check(result == {"ok": False, "reason": "not-ready"},
+          "the stale command was not rejected")
+    check(not env.exists(EDITOR), "the stale command opened the frame editor")
+    check(env.stored("canalb") == saved, "the new channel's saved profiles changed")

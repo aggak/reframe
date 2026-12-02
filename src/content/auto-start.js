@@ -4,7 +4,7 @@
   const {
     getChannelProfileKey, getCurrentMode, getAutoStartSuppressedKey, setAutoStartSuppressedKey,
     isStarting, beginStartOperation, endStartOperation, loadProfileStore,
-    startModeFromProfileStore
+    startModeFromProfileStore, invalidateStaleEmptyMenu
   } = globalThis.StreamCropSession;
   const { findMainVideo } = globalThis.StreamCropVideo;
 
@@ -64,6 +64,7 @@
     }
 
     function onNavigationChange() {
+      invalidateStaleEmptyMenu();
       scheduleCheck();
     }
 
