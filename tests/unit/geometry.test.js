@@ -79,6 +79,46 @@ test("getThumbnailDimensions keeps the aspect ratio within the preset limits", (
   assert.ok(tiny.width <= 50 + 1e-9 && tiny.height <= 20 + 1e-9);
 });
 
+test("getThumbnailLayout keeps thumbnails proportional and distinct in a mini player", () => {
+  const viewport = { width: 340, height: 191 };
+  const widths = ["small", "medium", "large"].map((size) => {
+    const [a, b] = core.getThumbnailLayout([
+      { enabled: true, size, aspect: 16 / 9, corner: "bottom-right" },
+      { enabled: true, size, aspect: 16 / 9, corner: "bottom-left" }
+    ], viewport);
+    assert.equal(a.width, b.width);
+    return a.width;
+  });
+  assert.ok(widths[0] <= viewport.width * 0.28 + 1e-9);
+  assert.ok(widths[0] < widths[1] && widths[1] < widths[2]);
+  assert.ok(widths[2] - widths[1] >= 16);
+  widths.forEach((width, index) => assertClose({ width }, { width: [89.06666666666668, 126.4, 154][index] }));
+});
+
+test("getThumbnailDimensions keeps the fixed minimums for wide and tall crops in players from 460 px", () => {
+  const expected = [
+    [436, 235, 4, [[272, 68], [360, 90], [436, 109]]],
+    [436, 235, 0.5, [[117.5, 235], [117.5, 235], [117.5, 235]]],
+    [596, 325, 4, [[272, 68], [360, 90], [448, 112]]],
+    [596, 325, 0.5, [[120, 240], [160, 320], [162.5, 325]]]
+  ];
+  for (const [availableWidth, availableHeight, aspect, sizes] of expected) {
+    core.THUMBNAIL_SIZES.forEach((size, index) => {
+      const [width, height] = sizes[index];
+      assertClose(core.getThumbnailDimensions(size, aspect, availableWidth, availableHeight), { width, height });
+    });
+  }
+});
+
+test("getThumbnailDimensions shrinks wide and tall crops with the mini player without losing sizes", () => {
+  const sizes = (aspect) => core.THUMBNAIL_SIZES
+    .map((size) => core.getThumbnailDimensions(size, aspect, 316, 167));
+  const wide = sizes(4);
+  assert.ok(wide[0].width < wide[1].width && wide[1].width < wide[2].width);
+  assert.ok(wide.every(({ height }) => height >= 50));
+  for (const tall of sizes(0.5)) assertClose(tall, { width: 83.5, height: 167 });
+});
+
 test("getThumbnailLayout places nothing without size or enabled thumbnails", () => {
   const thumbnails = [{ enabled: true, size: "small", aspect: 16 / 9, corner: "bottom-right" }, { enabled: false }];
   assert.deepEqual(plain(core.getThumbnailLayout(thumbnails, { width: 0, height: 500 })), [null, null]);
