@@ -1,10 +1,5 @@
-html,
-body {
-  min-width: 320px;
-}
-
 .popup {
-  width: 340px;
+  width: 22.667rem;
   padding: var(--sc-space-5);
 }
 
@@ -14,6 +9,10 @@ body {
   align-items: start;
   gap: var(--sc-space-5);
   border-radius: var(--sc-radius-control);
+}
+
+.status:focus {
+  outline: none;
 }
 
 .status-mark {
@@ -38,24 +37,29 @@ body {
 
 .status-copy {
   min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.status-copy h1 {
+  text-wrap: balance;
 }
 
 .status-copy p {
   margin-block-start: var(--sc-space-1);
+  text-wrap: pretty;
 }
 
 .actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr));
   gap: var(--sc-space-3);
-  margin-block-start: var(--sc-space-5);
+  margin-block-start: var(--sc-space-6);
 }
 
-/* Equal columns keep both actions balanced in either language. */
-#popup-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-block-start: var(--sc-space-6);
+.actions .button {
+  width: 100%;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 @media (pointer: coarse) {
