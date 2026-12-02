@@ -24,6 +24,9 @@ def opens_saved_profile_and_closes(env):
     env.open_crop()
     check(env.stream_visible() == "false", "the enlarged view should replace the stream")
     check(env.menu_open(), "opening from the toolbar should show the menu")
+    tabs = env.js("[...document.querySelectorAll('[data-stream-crop-menu-part=\"navigation\"] button')]"
+                  ".map(b => b.dataset.streamCropMenuAction)")
+    check(tabs == ["profiles", "display"], f"unexpected menu tabs {tabs}")
     env.close_menu()
     env.click(f"{ROOT} [data-stream-crop-close]")
     wait_until(lambda: not env.exists(ROOT), "Reframe did not close")
@@ -34,6 +37,8 @@ def opens_menu_to_choose_crop_without_profile(env):
     env.open_twitch()
     env.open_crop(expect="empty")
     wait_until(env.menu_open, "the menu should open when there is no profile")
+    check(not env.exists(f"{ROOT} [data-stream-crop-menu-part=\"navigation\"]"),
+          "empty controls should not show section navigation")
     focused = env.active_element()
     check("streamCropSelectFrame" in focused["data"], f"focus should be on the crop button, got {focused}")
     env.click(f"{ROOT} [data-stream-crop-close]")

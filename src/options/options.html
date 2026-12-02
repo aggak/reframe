@@ -16,66 +16,48 @@
       </header>
 
       <h2 class="visually-hidden" id="settings-title">Settings</h2>
-      <div class="settings-list">
-        <section class="preference" aria-labelledby="channel-points-label">
-          <label class="checkbox-row" for="channel-points-auto-claim">
-            <span id="channel-points-label">Channel Points bonuses</span>
-            <span id="channel-points-status" class="setting-status" data-state="loading" role="status" aria-live="polite" aria-atomic="true">Loading setting…</span>
-            <input
-              id="channel-points-auto-claim"
-              name="channel-points-auto-claim"
-              type="checkbox"
-              autocomplete="off"
-              aria-labelledby="channel-points-label"
-              aria-describedby="channel-points-status"
-              disabled
-            >
-          </label>
-          <button class="button secondary" id="retry-settings" type="button" aria-describedby="channel-points-status" hidden>Try again</button>
-        </section>
-
-        <section class="local-data" aria-labelledby="data-title">
-          <div class="data-heading">
-            <div class="data-copy">
-              <h2 id="data-title">Local data</h2>
-              <p
-                class="summary"
-                id="data-summary"
-                data-state="loading"
-                role="status"
-                aria-live="polite"
-                aria-atomic="true"
-              >Checking saved data…</p>
-            </div>
-            <button
-              class="button danger"
-              id="delete-all"
-              type="button"
-              data-stream-crop-icon-only
-              aria-label="Delete all data"
-              title="Delete all data"
-              aria-describedby="data-summary"
-              disabled
-            >
-              <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
-                <path d="M4 6h12M8 6V4h4v2"></path>
-                <path d="M6 6l1 11h6l1-11M9 9v5M11 9v5"></path>
-              </svg>
-              <span data-stream-crop-button-label hidden>Delete all data</span>
-            </button>
+      <section class="local-data" aria-labelledby="data-title">
+        <div class="data-heading">
+          <div class="data-copy">
+            <h2 id="data-title">Local data</h2>
+            <p
+              class="summary"
+              id="data-summary"
+              tabindex="-1"
+              data-state="loading"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            >Checking saved data…</p>
           </div>
-          <p id="privacy-notice">Profiles and preferences are saved on this device.</p>
-          <button class="button secondary" id="retry" type="button" aria-describedby="data-summary" hidden>Try again</button>
-          <section id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-description" hidden>
-            <h3 id="confirm-title">Delete all data?</h3>
-            <p id="confirm-description">Permanently deletes all profiles and preferences.</p>
-            <div class="confirm-actions">
-              <button class="button secondary" id="cancel-delete" type="button" aria-describedby="confirm-description">Cancel</button>
-              <button class="button danger" id="accept-delete" type="button">Delete data</button>
-            </div>
-          </section>
+          <button
+            class="button danger"
+            id="delete-all"
+            type="button"
+            data-stream-crop-icon-only
+            aria-label="Delete all data"
+            title="Delete all data"
+            aria-describedby="data-summary"
+            disabled
+          >
+            <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
+              <path d="M4 6h12M8 6V4h4v2"></path>
+              <path d="M6 6l1 11h6l1-11M9 9v5M11 9v5"></path>
+            </svg>
+            <span data-stream-crop-button-label hidden>Delete all data</span>
+          </button>
+        </div>
+        <p id="privacy-notice">Profiles and preferences are saved on this device.</p>
+        <button class="button secondary" id="retry" type="button" aria-describedby="data-summary" hidden>Try again</button>
+        <section id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-description" hidden>
+          <h3 id="confirm-title">Delete all data?</h3>
+          <p id="confirm-description">Permanently deletes all profiles and preferences.</p>
+          <div class="confirm-actions">
+            <button class="button secondary" id="cancel-delete" type="button" aria-describedby="confirm-description">Cancel</button>
+            <button class="button danger" id="accept-delete" type="button">Delete data</button>
+          </div>
         </section>
-      </div>
+      </section>
     </main>
 
     <script src="../core.js"></script>

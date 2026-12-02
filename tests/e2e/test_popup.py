@@ -1,4 +1,4 @@
-from harness import ROOT, check, e2e, wait_until
+from harness import ROOT, check, e2e, profile_store, wait_until
 
 UNKNOWN_TAB_ID = 2147480000
 
@@ -46,3 +46,24 @@ def popup_unavailable_channel_retries_and_opens(env):
                "the Twitch tab did not become active")
     page.evaluate("document.querySelector('#retry-open').click()")
     twitch.wait_for_selector(f"{ROOT}[data-stream-crop-empty]", state="attached")
+
+
+@e2e
+def options_page_deletes_all_saved_data(env):
+    env.seed({
+        "__stream_crop_profile:canala": profile_store(["One"]),
+        "__stream_crop_view_hint_seen": True,
+        "unrelated_key": 1
+    })
+    page = env.watch(env.ctx.new_page())
+    page.goto(f"chrome-extension://{env.extension_id}/src/options/options.html")
+    wait_until(lambda: page.evaluate("document.querySelector('#data-summary').textContent") == "Profiles for 1 channel",
+               "options page did not load saved data")
+    page.click("#delete-all")
+    wait_until(lambda: page.evaluate("!document.querySelector('#confirm').hidden"),
+               "delete confirmation did not appear")
+    page.click("#accept-delete")
+    wait_until(lambda: page.evaluate("document.querySelector('#data-summary').textContent") == "Extension data deleted",
+               "options page did not confirm deletion")
+    remaining = env.sw.evaluate("chrome.storage.local.get(null)")
+    check(remaining == {"unrelated_key": 1}, f"unexpected remaining storage {remaining}")

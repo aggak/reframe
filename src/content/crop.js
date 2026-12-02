@@ -7,7 +7,7 @@
     t, ui, getChannelProfileKey, createProfileStore, normalizeProfileStore, restartSavedMode,
     setCurrentMode, clearCurrentMode, dismissCurrentMode
   } = globalThis.StreamCropSession;
-  const { createIcon, setButtonContent, createButton } = ui;
+  const { setButtonContent, createButton } = ui;
   const { getOverlayHost, isPointInside } = globalThis.StreamCropUI;
   const { findMainVideo, createAutoReconnectMonitor } = globalThis.StreamCropVideo;
   const startEmptyControls = (...args) => globalThis.StreamCropEmptyControls.start(...args);
@@ -255,12 +255,6 @@
       scheduleFrame();
     }
 
-    function updateStatus() {
-      if (state.menuSections) return;
-      status.dataset.streamCropStatusKind = "controls";
-      status.textContent = t("Controls");
-    }
-
     function announceLayoutResult(message) {
       if (layoutResultAnnouncementFrame !== undefined) {
         cancelAnimationFrame(layoutResultAnnouncementFrame);
@@ -284,7 +278,6 @@
       syncControlSectionsVisibility();
       applyLayout();
       if (state.menuOpen) setMenuOpen(true);
-      updateStatus();
       renderFrame();
       showControls();
       positionControlPanel({ reanchor: true });
@@ -526,7 +519,7 @@
     state.menuSections = globalThis.StreamCropControlMenu.create({
       panel: controlPanel, header: panelHeader, title: status,
       homeElements: [streamRow, layoutToggle, close], profileRow, displaySection,
-      getProfileState, request: handleProfileManagementMessage, createButton, createIcon, t,
+      getProfileState, request: handleProfileManagementMessage, createButton, t,
       onUpdate: () => { if (state.menuOpen) requestControlPanelReposition(); }
     });
     streamControls.sync();

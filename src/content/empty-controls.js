@@ -15,7 +15,7 @@
   const { findMainVideo, createAutoReconnectMonitor } = globalThis.StreamCropVideo;
   const startSelection = (...args) => globalThis.StreamCropFrameEditor.start(...args);
 
-  function startEmptyControls(video, profileKey, { menuOpen = true, menuView = "" } = {}) {
+  function startEmptyControls(video, profileKey, { menuOpen = true } = {}) {
     const events = core.createEventScope();
     const root = document.createElement("div");
     root.id = ROOT_ID;
@@ -43,7 +43,7 @@
     title.id = `${ROOT_ID}_panel_title`;
     title.dataset.streamCropStatus = "";
     panel.setAttribute("aria-labelledby", title.id);
-    title.textContent = t("Controls");
+    title.textContent = t("Reframe");
     title.dataset.streamCropStatusKind = "controls";
     const body = document.createElement("div");
     body.dataset.streamCropEmptyBody = "";
@@ -77,7 +77,6 @@
     let panelOpen = false;
     let controlsHidden = false;
     let controlsOffChannel = false;
-    let menuSections = null;
 
     function positionPanel() {
       positionFrame = null;
@@ -154,8 +153,6 @@
 
     function setPanelOpen(open, restoreFocus = false) {
       const focusWasOnToggle = document.activeElement === menuToggle;
-      if (open && !panelOpen) menuSections?.show("");
-      if (!open) menuSections?.dismiss();
       panel.inert = !open;
       panelOpen = open;
       menuToggle.hidden = open;
@@ -188,7 +185,7 @@
       if (!panelOpen || event.key !== "Escape") return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (!menuSections?.escape()) setPanelOpen(false, true);
+      setPanelOpen(false, true);
     }
     function onFullscreenChange() {
       const host = getOverlayHost();
@@ -211,7 +208,7 @@
       setSuspended: (suspended) => { selectFrame.disabled = suspended; },
       setOffChannel: setControlsOffChannel,
       onReconnect: async (nextVideo, nextProfileKey, { profileChanged }) => {
-        const viewingState = { menuOpen: panelOpen, menuView: menuSections?.view };
+        const viewingState = { menuOpen: panelOpen };
         clearCurrentMode();
         if (profileChanged) {
           await restartSavedMode(nextProfileKey);
@@ -256,14 +253,12 @@
         setPanelOpen(expandMenu);
         setControlsHidden(!expandMenu);
         if (expandMenu) {
-          menuSections?.show("");
           selectFrame.focus({ preventScroll: true });
         }
       },
       teardown() {
         active = false;
         stopReconnect();
-        menuSections?.destroy();
         resizeObserver.disconnect();
         if (positionFrame !== null) cancelAnimationFrame(positionFrame);
         events.clear();
@@ -271,14 +266,9 @@
         root.remove();
       }
     });
-    menuSections = globalThis.StreamCropControlMenu.create({
-      panel, header, title, homeElements: [body, close], createButton, createIcon, t,
-      onUpdate: queuePosition, initialView: menuView
-    });
     setPanelOpen(menuOpen);
     setControlsHidden(!menuOpen);
-    if (menuOpen && menuView) menuSections.show(menuView, { focus: true });
-    else if (menuOpen) selectFrame.focus({ preventScroll: true });
+    if (menuOpen) selectFrame.focus({ preventScroll: true });
     publishProfileState(emptyProfileState);
   }
 

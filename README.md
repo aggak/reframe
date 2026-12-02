@@ -12,7 +12,6 @@ A Chrome extension that enlarges a selected region of a Twitch stream.
 - Save up to three profiles per channel, with optional automatic start.
 - Add up to two thumbnails, each with its own crop, corner and size.
 - See the full stream during commercial breaks, with the crop restored afterward.
-- Collect Channel Points bonuses automatically, an option that is off by default.
 
 ## Privacy
 

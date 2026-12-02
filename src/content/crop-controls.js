@@ -149,7 +149,6 @@
 
     function applyMenuDisclosureState(open, { restoreFocus = false } = {}) {
       if (open && !state.menuOpen) state.menuSections?.show("");
-      if (!open) state.menuSections?.dismiss();
       controlPanel.inert = !open;
       state.menuOpen = Boolean(open);
       viewNavigation.sync();
