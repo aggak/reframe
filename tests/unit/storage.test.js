@@ -30,15 +30,88 @@ test("getOwnedStorageKeys returns only keys that belong to the extension", () =>
     [`${core.PROFILE_KEY_PREFIX}streamer`]: {},
     [core.VIEW_HINT_SEEN_KEY]: true,
     [core.ONBOARDING_COMPLETE_KEY]: true,
-    [core.CHANNEL_POINTS_AUTO_CLAIM_KEY]: true,
-    [`${core.CHANNEL_POINTS_KEY_PREFIX}streamer`]: 1,
     [`${core.LEGACY_PROFILE_KEY_PREFIX}streamer`]: {},
-    [core.LEGACY_CHANNEL_POINTS_AUTO_CLAIM_KEY]: true,
+    [`${core.LEGACY_KEY_PREFIX}old_setting`]: true,
+    __stream_crop_channel_points_auto_claim: true,
+    "__stream_crop_channel_points:streamer": 1,
     other_extension_key: 1,
-    __stream_crop_bonus_attempts: {}
+    __stream_crop_other: {}
   };
   assert.deepEqual(plain(core.getOwnedStorageKeys(storage)).sort(), Object.keys(storage).slice(0, 7).sort());
   assert.deepEqual(plain(core.getOwnedStorageKeys()), []);
+});
+
+test("onInstalled migrates legacy profiles and deletes retired keys", async () => {
+  const { createContext, runScript } = require("./load");
+  const data = {
+    [`${core.LEGACY_PROFILE_KEY_PREFIX}migrated`]: { crop: { x: 0, y: 0, width: 0.5, height: 0.5 } },
+    [`${core.LEGACY_PROFILE_KEY_PREFIX}existing`]: { crop: { x: 0.1, y: 0.1, width: 0.2, height: 0.2 } },
+    [`${core.PROFILE_KEY_PREFIX}existing`]: { crop: { x: 0.2, y: 0.2, width: 0.4, height: 0.4 } },
+    [`${core.LEGACY_KEY_PREFIX}channel_points_auto_claim`]: true,
+    __stream_crop_channel_points_auto_claim: true,
+    "__stream_crop_channel_points:streamer": 1,
+    [core.VIEW_HINT_SEEN_KEY]: true,
+    unrelated: 1
+  };
+  let onInstalled = null;
+  const context = createContext({
+    importScripts: (file) => runScript(context, `src/${file}`),
+    chrome: {
+      runtime: {
+        getURL: (p) => `chrome-extension://id/${p}`,
+        onInstalled: { addListener: (fn) => { onInstalled = fn; } },
+        onMessage: { addListener: () => {} }
+      },
+      commands: { onCommand: { addListener: () => {} } },
+      storage: {
+        local: {
+          async get() { return structuredClone(data); },
+          async set(values) { Object.assign(data, values); },
+          async remove(keys) { for (const key of [].concat(keys)) delete data[key]; }
+        }
+      }
+    }
+  });
+  runScript(context, "src/background.js");
+  await onInstalled();
+  assert.deepEqual(data, {
+    [`${core.PROFILE_KEY_PREFIX}migrated`]: { crop: { x: 0, y: 0, width: 0.5, height: 0.5 } },
+    [`${core.PROFILE_KEY_PREFIX}existing`]: { crop: { x: 0.2, y: 0.2, width: 0.4, height: 0.4 } },
+    [core.VIEW_HINT_SEEN_KEY]: true,
+    unrelated: 1
+  });
+});
+
+test("onInstalled removes retired preference key even without legacy keys", async () => {
+  const { createContext, runScript } = require("./load");
+  const data = {
+    __stream_crop_channel_points_auto_claim: true,
+    [`${core.PROFILE_KEY_PREFIX}streamer`]: { version: 3 }
+  };
+  let onInstalled = null;
+  const context = createContext({
+    importScripts: (file) => runScript(context, `src/${file}`),
+    chrome: {
+      runtime: {
+        getURL: (p) => `chrome-extension://id/${p}`,
+        onInstalled: { addListener: (fn) => { onInstalled = fn; } },
+        onMessage: { addListener: () => {} }
+      },
+      commands: { onCommand: { addListener: () => {} } },
+      storage: {
+        local: {
+          async get() { return structuredClone(data); },
+          async set(values) { Object.assign(data, values); },
+          async remove(keys) { for (const key of [].concat(keys)) delete data[key]; }
+        }
+      }
+    }
+  });
+  runScript(context, "src/background.js");
+  await onInstalled();
+  assert.deepEqual(data, {
+    [`${core.PROFILE_KEY_PREFIX}streamer`]: { version: 3 }
+  });
 });
 
 test("isRuntimeMessage accepts only plain objects with the given type", () => {

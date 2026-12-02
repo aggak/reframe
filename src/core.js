@@ -5,8 +5,6 @@
   const PROFILE_KEY_PREFIX = "__stream_crop_profile:";
   const VIEW_HINT_SEEN_KEY = "__stream_crop_view_hint_seen";
   const ONBOARDING_COMPLETE_KEY = "__stream_crop_onboarding_complete";
-  const CHANNEL_POINTS_AUTO_CLAIM_KEY = "__stream_crop_channel_points_auto_claim";
-  const CHANNEL_POINTS_KEY_PREFIX = "__stream_crop_channel_points:";
   const PROFILE_STORE_VERSION = 3;
   const DEFAULT_PROFILE_ID = "default";
   const THUMBNAIL_CORNERS = Object.freeze(["bottom-right", "bottom-left", "top-left", "top-right"]);
@@ -23,7 +21,7 @@
   const MAX_PROFILE_NAME_LENGTH = 32;
   const LEGACY_KEY_PREFIX = "__twitch_facecam_";
   const LEGACY_PROFILE_KEY_PREFIX = `${LEGACY_KEY_PREFIX}profile:`;
-  const LEGACY_CHANNEL_POINTS_AUTO_CLAIM_KEY = `${LEGACY_KEY_PREFIX}channel_points_auto_claim`;
+  const RETIRED_CHANNEL_POINTS_KEY_PREFIX = "__stream_crop_channel_points";
   const RESERVED_TWITCH_PATHS = new Set([
     "browse", "clip", "collections", "communities", "community", "creatorcamp",
     "dashboard", "directory", "downloads", "drops", "event", "following",
@@ -38,8 +36,6 @@
     "Adjust crop": "Ajustar recorte",
     "Frame preview": "Prévia do enquadramento",
     "Check the frame before saving.": "Confira o enquadramento antes de salvar.",
-    "Automatic collection is on for all channels.": "Coleta automática ativada em todos os canais.",
-    "Automatic collection is off for all channels.": "Coleta automática desativada em todos os canais.",
     "Open a Twitch stream and wait for the video to load.": "Abra uma transmissão da Twitch e aguarde o vídeo carregar.",
     "Waiting for the Twitch video to load…": "Aguardando o vídeo da Twitch carregar…",
     "Start the Twitch stream before opening Reframe.": "Inicie a transmissão da Twitch para abrir o Reframe.",
@@ -62,7 +58,6 @@
     "Preview the crop at the thumbnail’s display size.": "Confira o recorte no tamanho real da miniatura.",
     "Crop of {width} by {height} pixels, {x} percent from the left and {y} percent from the top.": "Recorte de {width} por {height} pixels, a {x} por cento da esquerda e {y} por cento do topo.",
     "Profile": "Perfil",
-    "Controls": "Controles",
     "Profiles": "Perfis",
     "Back to menu": "Voltar ao menu",
     "Menu": "Menu",
@@ -114,10 +109,6 @@
     "Profile deleted": "Perfil excluído",
     "Extension settings": "Configurações da extensão",
     "Settings": "Configurações",
-    "Channel Points bonuses": "Bônus dos Pontos do Canal",
-    "Loading setting…": "Carregando configuração…",
-    "Could not load this setting.": "Não foi possível carregar esta configuração.",
-    "Could not save this setting.": "Não foi possível salvar esta configuração.",
     "Local data": "Dados locais",
     "Checking saved data…": "Verificando os dados salvos…",
     "No saved data.": "Nenhum dado salvo.",
@@ -227,18 +218,6 @@
       return null;
     }
     return `${PROFILE_KEY_PREFIX}${channel}`;
-  }
-
-  function getPointsChannelFromUrl(value) {
-    try {
-      const url = new URL(value);
-      if (url.origin !== "https://www.twitch.tv"
-        || !/^\/[a-zA-Z0-9_]{1,25}\/?$/.test(url.pathname)
-        || !getChannelProfileKey(url.pathname)) return null;
-      return url.pathname.split("/")[1].toLowerCase();
-    } catch {
-      return null;
-    }
   }
 
   function createEventScope() {
@@ -499,21 +478,13 @@
     });
   }
 
-  function getChannelPointsKey(channel) {
-    if (typeof channel !== "string") return null;
-    const name = channel.trim().replace(/^@/, "").toLowerCase();
-    if (!/^[a-z0-9_]{1,25}$/.test(name) || RESERVED_TWITCH_PATHS.has(name)) return null;
-    return `${CHANNEL_POINTS_KEY_PREFIX}${name}`;
-  }
-
   function getOwnedStorageKeys(storage = {}) {
     return Object.keys(storage).filter((key) => (
       key.startsWith(PROFILE_KEY_PREFIX)
       || key === VIEW_HINT_SEEN_KEY
       || key === ONBOARDING_COMPLETE_KEY
-      || key === CHANNEL_POINTS_AUTO_CLAIM_KEY
-      || key.startsWith(CHANNEL_POINTS_KEY_PREFIX)
       || key.startsWith(LEGACY_KEY_PREFIX)
+      || key.startsWith(RETIRED_CHANNEL_POINTS_KEY_PREFIX)
     ));
   }
 
@@ -531,9 +502,6 @@
     PROFILE_KEY_PREFIX,
     ONBOARDING_COMPLETE_KEY,
     VIEW_HINT_SEEN_KEY,
-    CHANNEL_POINTS_AUTO_CLAIM_KEY,
-    CHANNEL_POINTS_KEY_PREFIX,
-    getChannelPointsKey,
     PROFILE_STORE_VERSION,
     DEFAULT_PROFILE_ID,
     MAX_PROFILES_PER_CHANNEL,
@@ -545,12 +513,11 @@
     DEFAULT_THUMBNAIL_SIZE,
     LEGACY_KEY_PREFIX,
     LEGACY_PROFILE_KEY_PREFIX,
-    LEGACY_CHANNEL_POINTS_AUTO_CLAIM_KEY,
+    RETIRED_CHANNEL_POINTS_KEY_PREFIX,
     clamp,
     resolveUILanguage,
     createTranslator,
     getChannelProfileKey,
-    getPointsChannelFromUrl,
     createEventScope,
     normalizeCrop,
     resizeSelectionCrop,

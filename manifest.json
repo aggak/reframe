@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extensionStoreName__",
   "short_name": "__MSG_extensionName__",
-  "version": "2.1.76",
+  "version": "2.1.77",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "permissions": ["scripting", "storage"],
@@ -61,9 +61,7 @@
       "css": ["src/brand.css", "src/content/content.css"],
       "js": [
         "src/core.js",
-        "src/settings.js",
         "src/content/ad-break.js",
-        "src/content/channel-points.js",
         "src/content/profile-storage.js",
         "src/content/control-menu.js",
         "src/content/ui.js",

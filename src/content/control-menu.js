@@ -2,7 +2,7 @@
   if (globalThis.StreamCropControlMenu) return;
 
   function create({ panel, header, title, homeElements, profileRow, displaySection,
-    getProfileState, request, createButton, t, onUpdate, initialView = "" }) {
+    getProfileState, request, createButton, t, onUpdate }) {
     const core = globalThis.StreamCropCore;
     const events = core.createEventScope();
     const document = panel.ownerDocument;
@@ -15,7 +15,6 @@
     let state = null;
     let renderedProfileId = "";
     let renderedName = "";
-    let settings = null;
     let shortcuts = null;
 
     function element(tag, part, text) {
@@ -26,7 +25,7 @@
       return node;
     }
     function action(label, part, icon = "right", kind = "secondary") {
-      const iconOnly = ["save-profile", "new-profile", "delete-profile", "delete-all"].includes(part);
+      const iconOnly = ["save-profile", "new-profile", "delete-profile"].includes(part);
       const button = createButton(label, icon, { kind, iconOnly });
       button.dataset.streamCropMenuAction = part;
       return button;
@@ -51,7 +50,7 @@
     function addView(key, label, body) {
       body.dataset.streamCropMenuView = key;
       body.hidden = true;
-      const button = action(label, key, { profiles: "profiles", display: "stream", settings: "sliders" }[key], "tertiary");
+      const button = action(label, key, { profiles: "profiles", display: "stream" }[key], "tertiary");
       button.setAttribute("aria-controls", body.id);
       button.setAttribute("aria-expanded", "false");
       navigation.append(button);
@@ -88,63 +87,14 @@
     form.append(hint, nameRow, message, actions);
     const activeSummary = element("span", "active-profile");
     activeSummary.setAttribute("aria-hidden", "true");
-    if (profileRow) {
-      profiles.append(count, form, shortcut, autoStart.label);
-      addView("profiles", "Profiles", profiles);
-      links.get("profiles").append(activeSummary);
-    }
-    if (displaySection) {
-      const display = element("div", "display");
-      display.append(displaySection);
-      addView("display", "Display", display);
-    }
-
-    const settingsView = element("div", "settings");
-    settingsView.dataset.streamCropSettings = "";
-    const settingsTitle = element("h3", "settings-title", "Settings");
-    settingsTitle.hidden = true;
-    const autoClaim = field("Channel Points bonuses", "auto-claim", "checkbox");
-    autoClaim.input.disabled = true;
-    const autoClaimStatus = element("span", "auto-claim-status");
-    autoClaimStatus.setAttribute("role", "status");
-    autoClaim.input.setAttribute("aria-labelledby", autoClaim.caption.id);
-    autoClaim.input.setAttribute("aria-describedby", autoClaimStatus.id);
-    autoClaim.label.replaceChildren(autoClaim.caption, autoClaimStatus, autoClaim.input);
-    const retrySettings = action("Try again", "retry-settings", "refresh");
-    retrySettings.hidden = true;
-    const data = element("section", "local-data");
-    const dataTitle = element("h3", "data-title", "Local data");
-    data.setAttribute("aria-labelledby", dataTitle.id);
-    const privacyNotice = element("p", "privacy-notice", "Profiles and preferences are saved on this device.");
-    privacyNotice.dataset.streamCropPrivacyNotice = "";
-    const summary = element("p", "data-summary");
-    summary.setAttribute("role", "status");
-    const deleteAll = action("Delete all data", "delete-all", "trash", "danger");
-    deleteAll.disabled = true;
-    deleteAll.setAttribute("aria-describedby", summary.id);
-    const retry = action("Try again", "retry-data", "refresh");
-    retry.hidden = true;
-    const confirmPanel = element("section", "confirm-delete");
-    confirmPanel.hidden = true;
-    const confirmTitle = element("h3", "confirm-title");
-    const confirmDescription = element("p", "confirm-description");
-    confirmPanel.setAttribute("aria-labelledby", confirmTitle.id);
-    confirmPanel.setAttribute("aria-describedby", confirmDescription.id);
-    const confirmActions = element("div", "confirm-actions");
-    const cancelDelete = action("Cancel", "cancel-delete", "close");
-    const acceptDelete = action("Delete data", "accept-delete", "trash", "danger");
-    confirmActions.append(cancelDelete, acceptDelete);
-    confirmPanel.append(confirmTitle, confirmDescription, confirmActions);
-    const dataHeading = element("div", "data-heading");
-    const dataCopy = element("div", "data-copy");
-    dataCopy.append(dataTitle, summary);
-    dataHeading.append(dataCopy, deleteAll);
-    data.append(dataHeading, privacyNotice, retry, confirmPanel);
-    settingsView.append(settingsTitle, autoClaim.label, retrySettings, data);
-    addView("settings", "Settings", settingsView);
+    profiles.append(count, form, shortcut, autoStart.label);
+    addView("profiles", "Profiles", profiles);
+    links.get("profiles").append(activeSummary);
+    const display = element("div", "display");
+    display.append(displaySection);
+    addView("display", "Display", display);
 
     function syncProfileSwitcher() {
-      if (!profileRow) return;
       const switchable = !creating && (state?.profiles?.length ?? 0) > 1;
       profileRow.hidden = !switchable || Boolean(view);
       const active = state?.profiles?.find(({ id }) => id === state.activeProfileId);
@@ -154,10 +104,8 @@
     function show(next = "", { focus = false } = {}) {
       if (next && !views.has(next)) next = "";
       const previous = view;
-      if (previous === "settings" && next !== previous) settings?.cancelConfirmation({ restoreFocus: false });
-      settings?.resetConfirmationView();
       view = next;
-      if (profileRow && view === "profiles" && previous !== "profiles" && shortcuts !== null) void loadShortcuts();
+      if (view === "profiles" && previous !== "profiles" && shortcuts !== null) void loadShortcuts();
       panel.dataset.streamCropMenuPage = view || "home";
       title.textContent = t(views.get(view)?.label ?? "Reframe");
       title.dataset.streamCropStatusKind = view || "controls";
@@ -170,7 +118,7 @@
       }
       syncProfileSwitcher();
       panel.scrollTop = 0;
-      onUpdate?.();
+      onUpdate();
       if (focus) (view ? back : links.get(previous))?.focus({ preventScroll: true });
     }
 
@@ -178,10 +126,10 @@
       message.textContent = text;
       message.dataset.tone = error ? "error" : "neutral";
       if (!error) nameField.input.removeAttribute("aria-invalid");
-      onUpdate?.();
+      onUpdate();
     }
-    function update(nextState = getProfileState?.()) {
-      if (destroyed || !profileRow || !nextState?.profiles?.length) return;
+    function update(nextState = getProfileState()) {
+      if (destroyed || !nextState?.profiles?.length) return;
       state = nextState;
       const active = state.profiles.find(({ id }) => id === state.activeProfileId);
       if (!active) return;
@@ -220,7 +168,7 @@
         control.disabled = Boolean(locked) && document.activeElement !== control;
         control.setAttribute("aria-disabled", String(Boolean(locked)));
       }
-      onUpdate?.();
+      onUpdate();
     }
 
     async function run(messageToSend, successText) {
@@ -303,24 +251,14 @@
       } catch { shortcuts = []; }
       update();
     }
-    if (profileRow) void loadShortcuts();
+    void loadShortcuts();
     events.listen(document, "visibilitychange", () => {
-      if (!document.hidden && profileRow && view === "profiles" && shortcuts !== null) void loadShortcuts();
-    });
-    settings = globalThis.StreamCropSettings.create({
-      elements: { settingsTitle, autoClaim: autoClaim.input, autoClaimLabel: autoClaim.caption,
-        autoClaimStatus, retrySettings, dataTitle, summary, deleteAll, retry, confirmPanel,
-        confirmTitle, confirmDescription, cancelDelete, acceptDelete },
-      t, onUpdate
+      if (!document.hidden && view === "profiles" && shortcuts !== null) void loadShortcuts();
     });
     update();
-    show(initialView);
+    show();
 
     function escape() {
-      if (view === "settings" && !confirmPanel.hidden) {
-        settings.cancelConfirmation();
-        return true;
-      }
       if (view === "profiles" && creating) {
         if (!busy) cancelCreation();
         return true;
@@ -331,9 +269,8 @@
     }
     return {
       update, show, escape,
-      dismiss() { settings.cancelConfirmation({ restoreFocus: false, preserveView: true }); },
       get view() { return view; },
-      destroy() { destroyed = true; settings.destroy(); events.clear(); }
+      destroy() { destroyed = true; events.clear(); }
     };
   }
   globalThis.StreamCropControlMenu = Object.freeze({ create });

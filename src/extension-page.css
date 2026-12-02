@@ -108,7 +108,6 @@ p {
 }
 
 .button:focus-visible,
-.checkbox-row input:focus-visible,
 .status:focus-visible {
   outline: var(--sc-focus-width) solid var(--sc-focus);
   outline-offset: var(--sc-focus-offset);

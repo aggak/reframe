@@ -1,18 +1,13 @@
 importScripts("core.js");
 
 const {
-  CHANNEL_POINTS_AUTO_CLAIM_KEY,
   PROFILE_KEY_PREFIX,
   LEGACY_KEY_PREFIX,
   LEGACY_PROFILE_KEY_PREFIX,
-  LEGACY_CHANNEL_POINTS_AUTO_CLAIM_KEY,
+  RETIRED_CHANNEL_POINTS_KEY_PREFIX,
   getChannelProfileKey,
-  getPointsChannelFromUrl,
   isRuntimeMessage
 } = globalThis.StreamCropCore;
-const POINTS_ATTEMPTS_KEY = "__stream_crop_bonus_attempts";
-const POINTS_COOLDOWN_MS = 60000;
-let pointsRequestPending = false;
 const POPUP_URL = chrome.runtime.getURL("src/popup/popup.html");
 const SHORTCUT_SETTINGS_URL = "chrome://extensions/shortcuts";
 const PROFILE_SHORTCUT_COMMANDS = Object.freeze({
@@ -24,35 +19,22 @@ const PROFILE_SHORTCUT_COMMANDS = Object.freeze({
 chrome.runtime.onInstalled.addListener(async () => {
   try {
     const stored = await chrome.storage.local.get(null);
-    const legacyKeys = Object.keys(stored).filter((key) => key.startsWith(LEGACY_KEY_PREFIX));
-    if (!legacyKeys.length) return;
+    const removedKeys = Object.keys(stored).filter((key) => (
+      key.startsWith(LEGACY_KEY_PREFIX)
+      || key.startsWith(RETIRED_CHANNEL_POINTS_KEY_PREFIX)
+    ));
+    if (!removedKeys.length) return;
     const carried = {};
-    for (const key of legacyKeys) {
-      const renamed = key.startsWith(LEGACY_PROFILE_KEY_PREFIX)
-        ? `${PROFILE_KEY_PREFIX}${key.slice(LEGACY_PROFILE_KEY_PREFIX.length)}`
-        : key === LEGACY_CHANNEL_POINTS_AUTO_CLAIM_KEY ? CHANNEL_POINTS_AUTO_CLAIM_KEY : "";
-      if (renamed && !Object.hasOwn(stored, renamed)) carried[renamed] = stored[key];
+    for (const key of removedKeys) {
+      if (!key.startsWith(LEGACY_PROFILE_KEY_PREFIX)) continue;
+      const renamed = `${PROFILE_KEY_PREFIX}${key.slice(LEGACY_PROFILE_KEY_PREFIX.length)}`;
+      if (!Object.hasOwn(stored, renamed)) carried[renamed] = stored[key];
     }
     if (Object.keys(carried).length) await chrome.storage.local.set(carried);
-    await chrome.storage.local.remove(legacyKeys);
+    await chrome.storage.local.remove(removedKeys);
   } catch (error) {
     console.error("Extension: could not move data out of the legacy keys.", error);
   }
-});
-
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local") return;
-  if (!Object.hasOwn(changes, CHANNEL_POINTS_AUTO_CLAIM_KEY)
-      || changes[CHANNEL_POINTS_AUTO_CLAIM_KEY].newValue === true || pointsRequestPending) return;
-  pointsRequestPending = true;
-  (async () => {
-    try {
-      await savePointsAttempts({});
-    } catch {
-    } finally {
-      pointsRequestPending = false;
-    }
-  })();
 });
 
 chrome.commands.onCommand.addListener((command, tab) => {
@@ -119,59 +101,9 @@ function isTrustedTwitchDocumentSender(sender) {
   }
 }
 
-async function savePointsAttempts(attempts) {
-  if (Object.keys(attempts).length) {
-    await chrome.storage.session.set({ [POINTS_ATTEMPTS_KEY]: attempts });
-  } else {
-    await chrome.storage.session.remove(POINTS_ATTEMPTS_KEY);
-  }
-}
-
-async function authorizePointsClaim(message, sender) {
-  if (!isTrustedTwitchDocumentSender(sender)) return { ok: false };
-  if (pointsRequestPending) return { ok: false };
-  pointsRequestPending = true;
-  try {
-    const tab = await chrome.tabs.get(sender.tab.id);
-    const channel = getPointsChannelFromUrl(tab.url);
-    if (!channel || message.channel !== channel) return { ok: false };
-    const preferenceKey = CHANNEL_POINTS_AUTO_CLAIM_KEY;
-    const stored = await chrome.storage.local.get(preferenceKey);
-    if (stored[preferenceKey] !== true) return { ok: false };
-    const session = await chrome.storage.session.get(POINTS_ATTEMPTS_KEY);
-    const previous = session[POINTS_ATTEMPTS_KEY];
-    const now = Date.now();
-    const attempts = Object.create(null);
-    if (previous && typeof previous === "object" && !Array.isArray(previous)) {
-      for (const [name, time] of Object.entries(previous)) {
-        if (/^[a-z0-9_]{1,25}$/.test(name) && Number.isFinite(time)
-            && now - time < POINTS_COOLDOWN_MS && now >= time) attempts[name] = time;
-      }
-    }
-    if (Object.hasOwn(attempts, channel)) return { ok: false };
-    attempts[channel] = now;
-    await chrome.storage.session.set({ [POINTS_ATTEMPTS_KEY]: attempts });
-    const current = await chrome.storage.local.get(preferenceKey);
-    if (current[preferenceKey] !== true) {
-      await savePointsAttempts({});
-      return { ok: false };
-    }
-    return { ok: true };
-  } catch {
-    return { ok: false };
-  } finally {
-    pointsRequestPending = false;
-  }
-}
-
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) {
     return undefined;
-  }
-
-  if (isRuntimeMessage(message, "authorize-channel-points-claim")) {
-    (async () => sendResponse(await authorizePointsClaim(message, sender)))();
-    return true;
   }
 
   if (isRuntimeMessage(message, "get-action-shortcut")) {

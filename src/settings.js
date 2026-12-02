@@ -1,16 +1,11 @@
 (() => {
   if (globalThis.StreamCropSettings) return;
 
-  function create({ elements, t, onUpdate, onDeletingChange }) {
+  function create({ elements, t }) {
     const core = globalThis.StreamCropCore;
     const events = core.createEventScope();
-    const autoClaimKey = core.CHANNEL_POINTS_AUTO_CLAIM_KEY;
     const {
       settingsTitle,
-      autoClaim,
-      autoClaimLabel,
-      autoClaimStatus,
-      retrySettings,
       dataTitle,
       summary,
       deleteAll,
@@ -21,7 +16,7 @@
       cancelDelete,
       acceptDelete,
     } = elements;
-    const document = autoClaim.ownerDocument;
+    const document = deleteAll.ownerDocument;
 
     let storedData = {};
     let ownedKeys = [];
@@ -30,9 +25,6 @@
     let confirming = false;
     let destroyed = false;
     let closeConfirmation = null;
-    let confirmationViewPreserved = false;
-    let pendingPreference = null;
-    let savingFeedbackTimer = null;
     const pendingReads = new Set();
 
     function setLabel(button, text) {
@@ -46,11 +38,9 @@
     }
 
     settingsTitle.textContent = t("Settings");
-    autoClaimLabel.textContent = t("Channel Points bonuses");
     dataTitle.textContent = t("Local data");
     setLabel(deleteAll, t("Delete all data"));
     setLabel(retry, t("Try again"));
-    setLabel(retrySettings, t("Try again"));
     confirmTitle.textContent = t("Delete all data?");
     confirmDescription.textContent = t(
       "Permanently deletes all profiles and preferences."
@@ -78,29 +68,12 @@
       deleteAll.disabled = state !== "ready" || Boolean(operation) || confirming;
       if (state !== "loading") retry.hidden = state !== "error";
       retry.disabled = state !== "error" || Boolean(operation);
-      notifyUpdate();
     }
 
     function renderSavedData(message) {
       if (destroyed) return;
       ownedKeys = core.getOwnedStorageKeys(storedData);
       setState(ownedKeys.length ? "ready" : "empty", message ?? describeSavedData(ownedKeys));
-    }
-
-    function renderPreference(message, error = false) {
-      if (destroyed) return;
-      clearSavingFeedback();
-      autoClaim.checked = ready && storedData[autoClaimKey] === true;
-      autoClaim.indeterminate = !ready && (error || autoClaim.indeterminate === true);
-      autoClaim.disabled = !ready || Boolean(operation) || confirming;
-      autoClaim.setAttribute("aria-disabled", String(autoClaim.disabled));
-      autoClaimStatus.dataset.state = error ? "error" : operation || "ready";
-      autoClaimStatus.textContent = message ?? t(autoClaim.checked
-        ? "Automatic collection is on for all channels."
-        : "Automatic collection is off for all channels.");
-      if (!operation) retrySettings.hidden = ready;
-      retrySettings.disabled = Boolean(operation);
-      notifyUpdate();
     }
 
     function applyChanges(target, changes) {
@@ -111,7 +84,8 @@
     }
 
     function restoreOperationFocus(origin, target) {
-      if (!destroyed && origin && document.activeElement === document.body) {
+      if (!destroyed && origin && target && !target.disabled && !target.hidden
+        && document.activeElement === document.body) {
         target.focus({ preventScroll: true });
       }
     }
@@ -131,11 +105,8 @@
 
     async function refresh() {
       if (destroyed || operation || confirming) return;
-      const focusedRetry = [retrySettings, retry].includes(document.activeElement)
-        ? document.activeElement
-        : null;
+      const focusedRetry = document.activeElement === retry ? retry : null;
       operation = "loading";
-      renderPreference(t("Loading setting…"));
       setState("loading", t("Checking saved data…"));
       try {
         const snapshot = await readSnapshot();
@@ -143,106 +114,34 @@
         storedData = snapshot;
         ready = true;
         operation = "";
-        renderPreference();
         renderSavedData();
-        restoreOperationFocus(focusedRetry, autoClaim);
+        restoreOperationFocus(focusedRetry, deleteAll);
       } catch {
         if (destroyed) return;
         ready = false;
         ownedKeys = [];
         operation = "";
-        renderPreference(t("Could not load this setting."), true);
         setState("error", t("Could not load the saved data."));
-        restoreOperationFocus(focusedRetry, focusedRetry);
+        restoreOperationFocus(focusedRetry, retry);
       }
-    }
-
-    async function saveAutoClaim() {
-      if (destroyed) return;
-      if (autoClaim.disabled || operation || !ready || confirming) {
-        autoClaim.checked = pendingPreference ?? (ready && storedData[autoClaimKey] === true);
-        return;
-      }
-      const enabled = autoClaim.checked === true;
-      const focusedControl = document.activeElement === autoClaim ? autoClaim : null;
-      operation = "saving";
-      pendingPreference = enabled;
-      const savedKey = autoClaimKey;
-      autoClaim.setAttribute("aria-disabled", "true");
-      autoClaimStatus.dataset.state = "saving";
-      autoClaimStatus.style.minBlockSize = `${autoClaimStatus.getBoundingClientRect().height}px`;
-      savingFeedbackTimer = setTimeout(() => {
-        savingFeedbackTimer = null;
-        if (destroyed || operation !== "saving") return;
-        autoClaimStatus.textContent = t("Saving…");
-        notifyUpdate();
-      }, 300);
-      deleteAll.disabled = true;
-      notifyUpdate();
-      let written = false;
-      try {
-        await chrome.storage.local.set({ [savedKey]: enabled });
-        if (destroyed) return;
-        written = true;
-        const snapshot = await readSnapshot();
-        if (destroyed) return;
-        storedData = snapshot;
-        operation = "";
-        renderPreference();
-        renderSavedData();
-      } catch {
-        if (destroyed) return;
-        operation = "";
-        if (written) {
-          ready = false;
-          renderPreference(t("Could not load this setting."), true);
-          setState("error", t("Could not load the saved data."));
-        } else {
-          renderPreference(t("Could not save this setting."), true);
-          renderSavedData();
-        }
-      } finally {
-        restoreOperationFocus(focusedControl, ready ? autoClaim : retrySettings);
-      }
-    }
-
-    function clearSavingFeedback() {
-      clearTimeout(savingFeedbackTimer);
-      savingFeedbackTimer = null;
-      pendingPreference = null;
-      autoClaimStatus.style.minBlockSize = "";
     }
 
     function requestConfirmation() {
       return new Promise((resolve) => {
-        closeConfirmation = (confirmed, { restoreFocus = true, preserveView = false } = {}) => {
+        closeConfirmation = (confirmed) => {
           closeConfirmation = null;
-          confirmationViewPreserved = preserveView;
-          if (!preserveView) {
-            confirmPanel.hidden = true;
-            deleteAll.hidden = false;
-            notifyUpdate();
-          }
-          resolve({ confirmed: !destroyed && confirmed, restoreFocus });
+          confirmPanel.hidden = true;
+          deleteAll.hidden = false;
+          resolve(confirmed);
         };
         confirmPanel.hidden = false;
         deleteAll.hidden = true;
-        notifyUpdate();
         cancelDelete.focus({ preventScroll: true });
       });
     }
 
-    function cancelConfirmation(options) {
-      closeConfirmation?.(false, options);
-    }
-
-    function resetConfirmationView() {
-      if (destroyed || !confirmationViewPreserved) return;
-      confirmationViewPreserved = false;
-      confirmPanel.hidden = true;
-      deleteAll.hidden = false;
-      renderPreference();
-      renderSavedData();
+    function cancelConfirmation() {
+      closeConfirmation?.(false);
     }
 
     function onAcceptDeleteClick() {
@@ -263,24 +162,19 @@
     async function deleteAllData() {
       if (destroyed || operation || confirming || deleteAll.disabled) return;
       confirming = true;
-      renderPreference();
       deleteAll.disabled = true;
-      const { confirmed, restoreFocus } = await requestConfirmation();
+      const confirmed = await requestConfirmation();
       if (destroyed) return;
       confirming = false;
       if (!confirmed) {
-        if (confirmationViewPreserved) return;
-        renderPreference();
         renderSavedData();
-        if (restoreFocus) (deleteAll.disabled ? autoClaim : deleteAll).focus({ preventScroll: true });
+        if (!deleteAll.disabled) deleteAll.focus({ preventScroll: true });
         return;
       }
 
       operation = "deleting";
-      renderPreference(t("Deleting…"));
       setState("loading", t("Deleting…"));
       try {
-        onDeletingChange?.(true);
         const current = await readSnapshot();
         if (destroyed) return;
         const keys = core.getOwnedStorageKeys(current);
@@ -291,19 +185,16 @@
         storedData = snapshot;
         ready = true;
         operation = "";
-        renderPreference();
         renderSavedData(core.getOwnedStorageKeys(storedData).length
           ? undefined
           : t("Extension data deleted"));
-        autoClaim.focus({ preventScroll: true });
+        (deleteAll.disabled ? summary : deleteAll).focus({ preventScroll: true });
       } catch {
         if (destroyed) return;
         ready = false;
         operation = "";
-        renderPreference(t("Could not load this setting."), true);
         setState("error", t("Could not delete the saved data."));
-      } finally {
-        if (!destroyed) onDeletingChange?.(false);
+        if (document.activeElement === document.body) retry.focus({ preventScroll: true });
       }
     }
 
@@ -314,50 +205,33 @@
       const relevantChanges = Object.fromEntries(relevantKeys.map((key) => [key, changes[key]]));
       for (const pending of pendingReads) Object.assign(pending, relevantChanges);
       applyChanges(storedData, relevantChanges);
-      if (!ready) return;
-      if (Object.hasOwn(relevantChanges, autoClaimKey)) {
-        if (operation !== "saving") autoClaim.checked = storedData[autoClaimKey] === true;
-        if (!operation) renderPreference();
-      }
-      if (!operation) renderSavedData();
+      if (!ready || operation) return;
+      renderSavedData();
     }
 
-    function onAutoClaimChange() {
-      void saveAutoClaim();
-    }
-    function onAutoClaimClick(event) {
-      if (operation || !ready || confirming) event.preventDefault();
-    }
     function onDeleteAllClick() {
       void deleteAllData();
     }
     function onRetryClick() {
       void refresh();
     }
-    function notifyUpdate() {
-      if (!destroyed) onUpdate?.();
-    }
     function destroy() {
       if (destroyed) return;
       destroyed = true;
-      clearSavingFeedback();
       chrome.storage.onChanged.removeListener(onStorageChanged);
       events.clear();
-      cancelConfirmation({ restoreFocus: false });
+      cancelConfirmation();
       pendingReads.clear();
     }
 
     chrome.storage.onChanged.addListener(onStorageChanged);
-    events.listen(autoClaim, "change", onAutoClaimChange);
-    events.listen(autoClaim, "click", onAutoClaimClick);
     events.listen(deleteAll, "click", onDeleteAllClick);
     events.listen(retry, "click", onRetryClick);
-    events.listen(retrySettings, "click", onRetryClick);
     events.listen(cancelDelete, "click", onCancelDeleteClick);
     events.listen(acceptDelete, "click", onAcceptDeleteClick);
     events.listen(confirmPanel, "keydown", onConfirmationKeyDown);
     void refresh();
-    return { destroy, cancelConfirmation, resetConfirmationView };
+    return { destroy };
   }
 
   globalThis.StreamCropSettings = Object.freeze({ create });

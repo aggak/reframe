@@ -30,30 +30,3 @@ test("getChannelProfileKey rejects names with characters Twitch does not allow",
     assert.equal(core.getChannelProfileKey(pathname), null, pathname);
   }
 });
-
-test("getPointsChannelFromUrl accepts only a channel page on www.twitch.tv", () => {
-  assert.equal(core.getPointsChannelFromUrl("https://www.twitch.tv/SomeStreamer"), "somestreamer");
-  assert.equal(core.getPointsChannelFromUrl("https://www.twitch.tv/somestreamer/"), "somestreamer");
-  assert.equal(core.getPointsChannelFromUrl("https://www.twitch.tv/somestreamer?referrer=raid"), "somestreamer");
-  assert.equal(core.getPointsChannelFromUrl("https://www.twitch.tv/somestreamer/videos"), null);
-  assert.equal(core.getPointsChannelFromUrl("https://twitch.tv/somestreamer"), null);
-  assert.equal(core.getPointsChannelFromUrl("http://www.twitch.tv/somestreamer"), null);
-  assert.equal(core.getPointsChannelFromUrl("https://www.twitch.tv.example.com/somestreamer"), null);
-  assert.equal(core.getPointsChannelFromUrl("https://www.twitch.tv/directory"), null);
-  assert.equal(core.getPointsChannelFromUrl(`https://www.twitch.tv/${"a".repeat(26)}`), null);
-  assert.equal(core.getPointsChannelFromUrl(`https://www.twitch.tv/${"a".repeat(25)}`), "a".repeat(25));
-  assert.equal(core.getPointsChannelFromUrl("not a url"), null);
-  assert.equal(core.getPointsChannelFromUrl(undefined), null);
-});
-
-test("getChannelPointsKey normalizes the channel name", () => {
-  const prefix = core.CHANNEL_POINTS_KEY_PREFIX;
-  assert.equal(core.getChannelPointsKey(" @SomeStreamer "), `${prefix}somestreamer`);
-  assert.equal(core.getChannelPointsKey("a".repeat(25)), `${prefix}${"a".repeat(25)}`);
-  assert.equal(core.getChannelPointsKey("a".repeat(26)), null);
-  assert.equal(core.getChannelPointsKey("directory"), null);
-  assert.equal(core.getChannelPointsKey("some-streamer"), null);
-  assert.equal(core.getChannelPointsKey(""), null);
-  assert.equal(core.getChannelPointsKey(42), null);
-  assert.equal(core.getChannelPointsKey(null), null);
-});
