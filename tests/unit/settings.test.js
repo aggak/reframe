@@ -6,6 +6,7 @@ class FakeDocument {
   constructor() {
     this.body = new FakeElement(this);
     this.activeElement = this.body;
+    this.keepsFocusOnHiddenElements = false;
   }
 }
 
@@ -37,6 +38,7 @@ class FakeElement {
     return false;
   }
   blurIfContainsFocus() {
+    if (this.ownerDocument.keepsFocusOnHiddenElements) return;
     if (this.contains(this.ownerDocument.activeElement)) {
       this.ownerDocument.activeElement = this.ownerDocument.body;
     }
@@ -111,13 +113,14 @@ async function waitFor(condition, label) {
   assert.fail(`timed out waiting for ${label}`);
 }
 
-function setup(initial = {}, { failReads = false } = {}) {
+function setup(initial = {}, { failReads = false, keepsFocusOnHiddenElements = false } = {}) {
   const storage = createStorage(initial);
   storage.failReads = failReads;
   const context = createContext({ chrome: { storage } });
   runScript(context, "src/core.js");
   runScript(context, "src/settings.js");
   const document = new FakeDocument();
+  document.keepsFocusOnHiddenElements = keepsFocusOnHiddenElements;
   const names = ["settingsTitle", "dataTitle", "summary", "deleteAll", "retry", "confirmPanel",
     "confirmTitle", "confirmDescription", "cancelDelete", "acceptDelete"];
   const elements = Object.fromEntries(names.map((name) => [name, new FakeElement(document)]));
@@ -125,11 +128,11 @@ function setup(initial = {}, { failReads = false } = {}) {
   for (const name of ["confirmTitle", "confirmDescription", "cancelDelete", "acceptDelete"]) {
     elements[name].parent = elements.confirmPanel;
   }
-  const controller = context.StreamCropSettings.create({
+  context.StreamCropSettings.create({
     elements,
     t: context.StreamCropCore.createTranslator("en")
   });
-  return { storage, elements, controller, document, core: context.StreamCropCore };
+  return { storage, elements, document, core: context.StreamCropCore };
 }
 
 const PROFILE = "__stream_crop_profile:";
@@ -249,13 +252,37 @@ test("changes from other tabs update the summary", async () => {
   assert.equal(elements.summary.textContent, "No saved data.");
 });
 
-test("destroy stops listening to storage and controls", async () => {
-  const { elements, storage, controller } = setup({ [`${PROFILE}a`]: {} });
-  await waitFor(() => elements.summary.dataset.state === "ready", "ready");
-  controller.destroy();
-  assert.equal(storage.onChanged.size, 0);
-  for (const [name, element] of Object.entries(elements)) {
-    const remaining = Object.entries(element.listeners).filter(([, listeners]) => listeners.size);
-    assert.deepEqual(remaining.map(([type]) => type), [], `${name} still has listeners`);
-  }
+test("Try again that finds no saved data moves focus to the summary", async () => {
+  const { elements, storage, document } = setup({}, { failReads: true });
+  await waitFor(() => elements.summary.dataset.state === "error", "error");
+  storage.failReads = false;
+  elements.retry.focus();
+  elements.retry.click();
+  await waitFor(() => elements.summary.dataset.state === "empty", "empty");
+  assert.equal(elements.deleteAll.disabled, true);
+  assert.equal(document.activeElement, elements.summary);
+});
+
+test("cancelling after another tab deleted the data moves focus to the summary", async () => {
+  const { elements, storage, document } = setup({ [`${PROFILE}a`]: {} });
+  await waitFor(() => !elements.deleteAll.disabled, "ready");
+  elements.deleteAll.focus();
+  elements.deleteAll.click();
+  await storage.local.remove([`${PROFILE}a`]);
+  elements.cancelDelete.click();
+  await waitFor(() => elements.confirmPanel.hidden, "closed");
+  assert.equal(elements.summary.dataset.state, "empty");
+  assert.equal(document.activeElement, elements.summary);
+});
+
+test("a failed deletion moves focus to Try again while the hidden button still holds it", async () => {
+  const { elements, storage, document } = setup({ [`${PROFILE}a`]: {} }, { keepsFocusOnHiddenElements: true });
+  await waitFor(() => !elements.deleteAll.disabled, "ready");
+  storage.failRemove = true;
+  elements.deleteAll.focus();
+  elements.deleteAll.click();
+  elements.acceptDelete.focus();
+  elements.acceptDelete.click();
+  await waitFor(() => elements.summary.dataset.state === "error", "error");
+  assert.equal(document.activeElement, elements.retry);
 });

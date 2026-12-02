@@ -3,7 +3,6 @@
 
   function create({ elements, t }) {
     const core = globalThis.StreamCropCore;
-    const events = core.createEventScope();
     const {
       settingsTitle,
       dataTitle,
@@ -23,7 +22,6 @@
     let operation = "";
     let ready = false;
     let confirming = false;
-    let destroyed = false;
     let closeConfirmation = null;
     const pendingReads = new Set();
 
@@ -57,7 +55,6 @@
     }
 
     function setState(state, message) {
-      if (destroyed) return;
       if (state === "loading" && !retry.hidden) {
         summary.style.minBlockSize = `${summary.getBoundingClientRect().height}px`;
       } else if (state !== "loading") {
@@ -71,7 +68,6 @@
     }
 
     function renderSavedData(message) {
-      if (destroyed) return;
       ownedKeys = core.getOwnedStorageKeys(storedData);
       setState(ownedKeys.length ? "ready" : "empty", message ?? describeSavedData(ownedKeys));
     }
@@ -83,11 +79,13 @@
       }
     }
 
-    function restoreOperationFocus(origin, target) {
-      if (!destroyed && origin && target && !target.disabled && !target.hidden
-        && document.activeElement === document.body) {
-        target.focus({ preventScroll: true });
-      }
+    function restoreFocus(origin = null) {
+      const active = document.activeElement;
+      if (active !== document.body && active !== origin && !confirmPanel.contains(active)) return;
+      const target = !retry.hidden && !retry.disabled ? retry
+        : !deleteAll.hidden && !deleteAll.disabled ? deleteAll
+          : summary;
+      target.focus({ preventScroll: true });
     }
 
     async function readSnapshot() {
@@ -104,26 +102,22 @@
     }
 
     async function refresh() {
-      if (destroyed || operation || confirming) return;
+      if (operation || confirming) return;
       const focusedRetry = document.activeElement === retry ? retry : null;
       operation = "loading";
       setState("loading", t("Checking saved data…"));
       try {
-        const snapshot = await readSnapshot();
-        if (destroyed) return;
-        storedData = snapshot;
+        storedData = await readSnapshot();
         ready = true;
         operation = "";
         renderSavedData();
-        restoreOperationFocus(focusedRetry, deleteAll);
       } catch {
-        if (destroyed) return;
         ready = false;
         ownedKeys = [];
         operation = "";
         setState("error", t("Could not load the saved data."));
-        restoreOperationFocus(focusedRetry, retry);
       }
+      if (focusedRetry) restoreFocus(focusedRetry);
     }
 
     function requestConfirmation() {
@@ -160,15 +154,14 @@
     }
 
     async function deleteAllData() {
-      if (destroyed || operation || confirming || deleteAll.disabled) return;
+      if (operation || confirming || deleteAll.disabled) return;
       confirming = true;
       deleteAll.disabled = true;
       const confirmed = await requestConfirmation();
-      if (destroyed) return;
       confirming = false;
       if (!confirmed) {
         renderSavedData();
-        if (!deleteAll.disabled) deleteAll.focus({ preventScroll: true });
+        restoreFocus();
         return;
       }
 
@@ -176,30 +169,24 @@
       setState("loading", t("Deleting…"));
       try {
         const current = await readSnapshot();
-        if (destroyed) return;
         const keys = core.getOwnedStorageKeys(current);
         if (keys.length) await chrome.storage.local.remove(keys);
-        if (destroyed) return;
-        const snapshot = await readSnapshot();
-        if (destroyed) return;
-        storedData = snapshot;
+        storedData = await readSnapshot();
         ready = true;
         operation = "";
         renderSavedData(core.getOwnedStorageKeys(storedData).length
           ? undefined
           : t("Extension data deleted"));
-        (deleteAll.disabled ? summary : deleteAll).focus({ preventScroll: true });
       } catch {
-        if (destroyed) return;
         ready = false;
         operation = "";
         setState("error", t("Could not delete the saved data."));
-        if (document.activeElement === document.body) retry.focus({ preventScroll: true });
       }
+      restoreFocus();
     }
 
     function onStorageChanged(changes, area) {
-      if (destroyed || area !== "local") return;
+      if (area !== "local") return;
       const relevantKeys = core.getOwnedStorageKeys(changes);
       if (!relevantKeys.length) return;
       const relevantChanges = Object.fromEntries(relevantKeys.map((key) => [key, changes[key]]));
@@ -215,23 +202,13 @@
     function onRetryClick() {
       void refresh();
     }
-    function destroy() {
-      if (destroyed) return;
-      destroyed = true;
-      chrome.storage.onChanged.removeListener(onStorageChanged);
-      events.clear();
-      cancelConfirmation();
-      pendingReads.clear();
-    }
-
     chrome.storage.onChanged.addListener(onStorageChanged);
-    events.listen(deleteAll, "click", onDeleteAllClick);
-    events.listen(retry, "click", onRetryClick);
-    events.listen(cancelDelete, "click", onCancelDeleteClick);
-    events.listen(acceptDelete, "click", onAcceptDeleteClick);
-    events.listen(confirmPanel, "keydown", onConfirmationKeyDown);
+    deleteAll.addEventListener("click", onDeleteAllClick);
+    retry.addEventListener("click", onRetryClick);
+    cancelDelete.addEventListener("click", onCancelDeleteClick);
+    acceptDelete.addEventListener("click", onAcceptDeleteClick);
+    confirmPanel.addEventListener("keydown", onConfirmationKeyDown);
     void refresh();
-    return { destroy };
   }
 
   globalThis.StreamCropSettings = Object.freeze({ create });
