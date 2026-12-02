@@ -5,7 +5,7 @@
   const { drawCropFrame, getVideoThumbnailLayout } = globalThis.StreamCropVideo;
 
   function create({ state, elements, video, onLayoutChange }) {
-    const { root, controls, quickActions, thumbnails } = elements;
+    const { root, thumbnails } = elements;
     const contexts = thumbnails.map(({ canvas }) => canvas.getContext("2d"));
     let thumbnailLayoutSize = "";
     let renderedThumbnailLayout = "";
@@ -15,9 +15,8 @@
     }
 
     function getThumbnailLayoutBounds() {
-      const bounds = { width: root.clientWidth, height: root.clientHeight,
-        topRightInset: Math.max(12, controls.offsetTop + quickActions.offsetHeight + 10) };
-      const size = `${bounds.width},${bounds.height},${bounds.topRightInset}`;
+      const bounds = { width: root.clientWidth, height: root.clientHeight };
+      const size = `${bounds.width},${bounds.height}`;
       if (thumbnailLayoutSize && thumbnailLayoutSize !== size) state.thumbnailPlacement = {};
       thumbnailLayoutSize = size;
       return bounds;
@@ -97,7 +96,7 @@
     }
 
     return {
-      getThumbnailLayoutBounds, measureThumbnailLayout, syncThumbnails, getThumbnailMenuState,
+      measureThumbnailLayout, syncThumbnails, getThumbnailMenuState,
       renderThumbnail
     };
   }

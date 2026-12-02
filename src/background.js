@@ -90,48 +90,9 @@ function isPopupSender(sender) {
   return sender.id === chrome.runtime.id && sender.url === POPUP_URL;
 }
 
-function isTrustedTwitchDocumentSender(sender) {
-  if (sender.id !== chrome.runtime.id || sender.frameId !== 0
-      || !Number.isInteger(sender.tab?.id)) return false;
-  try {
-    return new URL(sender.url).origin === "https://www.twitch.tv";
-  } catch {
-    return false;
-  }
-}
-
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) {
     return undefined;
-  }
-
-  if (isRuntimeMessage(message, "get-action-shortcut")) {
-    (async () => {
-      try {
-        const commands = await chrome.commands.getAll();
-        const actionCommand = commands.find(({ name }) => name === "_execute_action");
-        sendResponse({ shortcut: actionCommand?.shortcut ?? "" });
-      } catch {
-        sendResponse({ shortcut: "" });
-      }
-    })();
-    return true;
-  }
-
-  if (isRuntimeMessage(message, "open-menu")) {
-    if (!isTrustedTwitchDocumentSender(sender) || !sender.tab.active) {
-      sendResponse({ ok: false, reason: "invalid-request" });
-      return false;
-    }
-    (async () => {
-      try {
-        await chrome.action.openPopup({ windowId: sender.tab.windowId });
-        sendResponse({ ok: true });
-      } catch {
-        sendResponse({ ok: false, reason: "unavailable" });
-      }
-    })();
-    return true;
   }
 
   if (isRuntimeMessage(message, "open-crop-in-tab")) {

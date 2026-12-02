@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 ROOT = "#__stream_crop_root"
-CROP = f"{ROOT} [data-stream-crop-menu-toggle]"
+CROP = f"{ROOT}[data-stream-crop-stream-visible]"
 EDITOR = f"{ROOT}[data-stream-crop-frame-editor]"
 PROFILE_KEY = "__stream_crop_profile:"
 FAKE_PAGE = (Path(__file__).parent / "fake_twitch.html").read_text(encoding="utf-8")
@@ -204,9 +204,6 @@ class Env:
         menu.click("close-view")
         wait_until(lambda: not self.exists(ROOT), "Reframe did not close")
         menu.wait_closed()
-
-    def menu_toggle_expanded(self):
-        return self.pg.evaluate(f"document.querySelector('{CROP}')?.getAttribute('aria-expanded') ?? null")
 
     def popup_contexts(self):
         return self.sw.evaluate("chrome.runtime.getContexts({contextTypes: ['POPUP']}).then(found => found.length)")

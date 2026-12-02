@@ -35,7 +35,7 @@
       const thumbnails = [activeProfile?.thumbnail, activeProfile?.secondaryThumbnail];
       thumbnails[index] = { ...thumbnails[index], enabled: true, crop };
       return getVideoThumbnailLayout(video, thumbnails,
-        { width: target.width, height: target.height, topRightInset: profileContext?.thumbnailTopInset ?? 12 },
+        { width: target.width, height: target.height },
         profileContext?.thumbnailPlacement)[index];
     }
 

@@ -171,8 +171,7 @@ def shortcut_opens_reframe_with_that_profile(env):
     env.pg.wait_for_selector(CROP, state="attached")
     wait_until(lambda: env.stored()["activeProfileId"] == "p2", "shortcut 2 did not save profile Two")
     check(env.js(f"document.querySelectorAll('{ROOT}').length") == 1, "there should be one Reframe overlay")
-    check(env.popup_contexts() == 0 and env.menu_toggle_expanded() == "false",
-          "a profile shortcut should not open the popup")
+    check(env.popup_contexts() == 0, "a profile shortcut should not open the popup")
 
 
 @e2e

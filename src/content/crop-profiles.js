@@ -19,7 +19,7 @@
 
   function create({
     state, video, crop, profileStore, savedProfileKey, viewNavigation, setStreamVisible,
-    refreshViewControls, hideControls, releaseControls, showFeedback, measureThumbnailLayout,
+    refreshViewControls, showFeedback, measureThumbnailLayout,
     syncThumbnails, renderFrame
   }) {
     let activeProfileId = profileStore.activeProfileId;
@@ -188,10 +188,6 @@
       showPageToast(t("Profile {name} selected", { name: nextProfile.name }), {
         duration: 1800
       });
-      if (!state.menuOpen) {
-        releaseControls();
-        hideControls();
-      }
       return true;
     }
 

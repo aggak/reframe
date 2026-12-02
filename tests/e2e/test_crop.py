@@ -25,7 +25,6 @@ def opens_saved_profile_and_closes(env):
     check(links == ["profiles-link", "display-link"], f"unexpected menu sections {links}")
     check(menu.js("document.querySelector('#popup-context').textContent") == "canala",
           "the popup should name the channel")
-    wait_until(lambda: env.menu_toggle_expanded() == "true", "the Menu button did not follow the open popup")
     menu.click("close-view")
     wait_until(lambda: not env.exists(ROOT), "Reframe did not close")
     menu.wait_closed()
@@ -107,7 +106,7 @@ def watch_stream_pauses_drawing_and_escape_returns(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
     env.open_crop()
-    env.click("[data-stream-crop-watch-stream]")
+    env.pg.get_by_role("button", name="Watch the full stream", exact=True).click()
     wait_until(lambda: env.stream_visible() == "true", "the full stream did not appear")
     env.assert_frozen()
     env.js("document.body.focus()")
@@ -115,6 +114,22 @@ def watch_stream_pauses_drawing_and_escape_returns(env):
     wait_until(lambda: env.stream_visible() == "false", "Escape did not return to the enlarged view")
     env.wait_drawing()
     check(env.js("window.__escapes") == 0, "the Escape that returned to the crop should not reach the page")
+
+
+@e2e
+def cropped_player_keeps_keyboard_controls_without_the_menu_or_guide(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    env.open_crop()
+    watch = env.pg.get_by_role("button", name="Watch the full stream", exact=True)
+    watch.hover()
+    overlays = "[data-stream-crop-menu-toggle], [data-stream-crop-view-corner], [data-stream-crop-view-hint]"
+    check(env.pg.locator(overlays).count() == 0, "the old menu or guide is still mounted over the player")
+    watch.press("Enter")
+    wait_until(lambda: env.stream_visible() == "true", "Enter did not reveal the full stream")
+    env.pg.get_by_role("button", name="Return to crop").click()
+    wait_until(lambda: env.stream_visible() == "false", "the return button did not restore the crop")
+    env.wait_drawing()
 
 
 @e2e

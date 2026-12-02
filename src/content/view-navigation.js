@@ -5,15 +5,6 @@
 
   const core = globalThis.StreamCropCore;
 
-  function appendViewCorners(container) {
-    for (const corner of ["nw", "ne", "sw", "se"]) {
-      const mark = document.createElement("span");
-      mark.dataset.streamCropViewCorner = corner;
-      mark.setAttribute("aria-hidden", "true");
-      container.append(mark);
-    }
-  }
-
   function createStreamReturn({ root, video, t, createButton, getState, returnToCrop }) {
     const events = core.createEventScope();
     const guide = document.createElement("div");
@@ -158,122 +149,27 @@
     button.type = "button";
     button.dataset.streamCropWatchStream = "";
     button.setAttribute("aria-label", t("Watch the full stream"));
-    const hint = document.createElement("span");
-    hint.id = `${core.ROOT_ID}_view_hint`;
-    hint.dataset.streamCropViewHint = "";
-    hint.setAttribute("role", "tooltip");
-    const canHover = matchMedia("(hover: hover) and (pointer: fine)").matches;
-    const pointerHint = canHover
-      ? "Click the video to watch the full stream."
-      : "Tap the video to watch the full stream.";
-    hint.textContent = t(pointerHint);
-    appendViewCorners(button);
-    button.append(hint);
     root.append(button);
 
-    let destroyed = false;
-    let seen = null;
-    let dismissed = false;
     let gesture = null;
-    let hintTimer;
-    let introTimer;
-
-    function canGuide() {
-      const state = getState();
-      return !destroyed && !button.hidden && !state.menuOpen && !state.feedbackVisible
-        && document.visibilityState === "visible";
-    }
-
-    async function remember() {
-      if (seen === true) return;
-      seen = true;
-      clearTimeout(introTimer);
-      introTimer = undefined;
-      try {
-        await chrome.storage.local.set({ [core.VIEW_HINT_SEEN_KEY]: true });
-      } catch {}
-    }
-
-    function hideHint() {
-      clearTimeout(hintTimer);
-      button.dataset.streamCropViewHintVisible = "false";
-      button.removeAttribute("aria-describedby");
-    }
-
-    function showHint({ initial = false } = {}) {
-      if (!canGuide() || dismissed) return;
-      clearTimeout(hintTimer);
-      hint.textContent = t(button.matches(":focus-visible")
-        ? "Press Enter to watch the full stream." : pointerHint);
-      button.dataset.streamCropViewHintVisible = "true";
-      button.setAttribute("aria-describedby", hint.id);
-      void remember();
-      if (initial) hintTimer = setTimeout(() => {
-        if (!hint.matches(":hover") && !button.matches(":focus-visible")) hideHint();
-      }, 5000);
-    }
-
-    function dismissHint() {
-      if (button.dataset.streamCropViewHintVisible !== "true") return false;
-      dismissed = true;
-      hideHint();
-      button.dataset.streamCropViewInterest = "false";
-      return true;
-    }
 
     function sync() {
       streamReturn.sync();
       const state = getState();
       button.hidden = state.streamVisible || state.unavailable;
-      if (!canGuide()) {
-        clearTimeout(introTimer);
-        introTimer = undefined;
-        hideHint();
-        button.dataset.streamCropViewInterest = "false";
-        return;
-      }
-      if (seen === false && introTimer === undefined) {
-        introTimer = setTimeout(() => {
-          introTimer = undefined;
-          if (seen === false) showHint({ initial: true });
-        }, 600);
-      }
     }
 
-    events.listen(button, "pointerenter", () => {
-      if (!canHover) return;
-      dismissed = false;
-      if (canGuide()) button.dataset.streamCropViewInterest = "true";
-    });
     events.listen(button, "pointermove", event => {
-      if (!gesture) {
-        if (canHover && canGuide() && !dismissed) button.dataset.streamCropViewInterest = "true";
-        return;
-      }
-      if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 6) gesture.cancelled = true;
-    });
-    events.listen(button, "pointerleave", () => {
-      button.dataset.streamCropViewInterest = "false";
-      if (!button.matches(":focus-visible")) hideHint();
-      if (gesture) gesture.cancelled = true;
-    });
-    events.listen(hint, "pointerleave", () => {
-      if (!button.matches(":focus-visible")) hideHint();
-    });
-    events.listen(button, "focus", () => {
-      if (button.matches(":focus-visible")) {
-        dismissed = false;
-        showHint();
+      if (gesture && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 6) {
+        gesture.cancelled = true;
       }
     });
-    events.listen(button, "blur", hideHint);
+    events.listen(button, "pointerleave", () => { if (gesture) gesture.cancelled = true; });
     events.listen(button, "pointerdown", event => {
       event.stopPropagation();
       const menuDismissed = dismissMenu();
       gesture = { x: event.clientX, y: event.clientY,
         cancelled: menuDismissed || event.button !== 0 || !event.isPrimary };
-      hideHint();
-      button.dataset.streamCropViewInterest = "false";
     });
     events.listen(button, "pointerup", event => event.stopPropagation());
     events.listen(button, "pointercancel", () => { if (gesture) gesture.cancelled = true; });
@@ -282,30 +178,15 @@
       const cancelled = event.detail > 0 && (!gesture || gesture.cancelled);
       gesture = null;
       if (cancelled || button.hidden || dismissMenu()) return;
-      void remember();
       activateView(event, revealStream);
     });
     events.listen(button, "dblclick", event => event.stopPropagation());
-    events.listen(document, "visibilitychange", sync);
-
-    async function loadHintState() {
-      try {
-        const stored = await chrome.storage.local.get(core.VIEW_HINT_SEEN_KEY);
-        if (destroyed || seen === true) return;
-        seen = stored[core.VIEW_HINT_SEEN_KEY] === true;
-        sync();
-      } catch {}
-    }
-    void loadHintState();
     sync();
 
-    return { button, sync, dismissHint, focusStream: streamReturn.focus,
+    return { button, sync, focusStream: streamReturn.focus,
       destroy() {
-        destroyed = true;
         streamReturn.destroy();
         events.clear();
-        clearTimeout(hintTimer);
-        clearTimeout(introTimer);
       }
     };
   }

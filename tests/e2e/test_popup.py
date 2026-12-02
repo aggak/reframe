@@ -1,6 +1,4 @@
-import time
-
-from harness import CROP, ROOT, Menu, check, e2e, profile_store, wait_until
+from harness import ROOT, Menu, check, e2e, profile_store, wait_until
 
 UNKNOWN_TAB_ID = 2147480000
 
@@ -115,57 +113,18 @@ def popup_waits_while_the_video_reconnects(env):
 
 
 @e2e
-def menu_button_over_the_video_opens_and_closes_the_real_popup(env):
+def extension_action_opens_the_native_popup_on_the_active_stream(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
-    env.open_crop()
-    check(env.popup_contexts() == 0 and env.menu_toggle_expanded() == "false", "no popup should be open yet")
-    env.pg.mouse.move(400, 300)
-    env.pg.click(CROP)
-    wait_until(lambda: env.popup_contexts() == 1, "the Menu button did not open the extension popup")
-    wait_until(lambda: env.menu_toggle_expanded() == "true", "the popup did not connect to the tab under it")
-    check(env.toast() is None, f"unexpected notice {env.toast()!r}")
-    env.pg.click(CROP)
-    wait_until(lambda: env.popup_contexts() == 0, "the Menu button did not close the popup")
-    wait_until(lambda: env.menu_toggle_expanded() == "false", "the Menu button kept showing an open popup")
-    check(env.exists(CROP), "closing the popup should keep the enlarged view")
-
-
-@e2e
-def press_that_dismisses_the_popup_does_not_reopen_it(env):
-    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
-    env.open_twitch()
-    menu = env.open_menu()
-    wait_until(lambda: env.menu_toggle_expanded() == "true", "the Menu button did not follow the open popup")
-    env.js("""selector => { const button = document.querySelector(selector);
-      window.__pressed = new Promise((resolve) => new MutationObserver(() => {
-        if (button.getAttribute('aria-expanded') !== 'false') return;
-        button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-        button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
-        resolve(true);
-      }).observe(button, { attributes: true, attributeFilter: ['aria-expanded'] })); }""", CROP)
-    menu.page.close()
-    check(env.js("window.__pressed"), "the Menu button was not pressed as the popup closed")
-    time.sleep(0.6)
-    check(env.popup_contexts() == 0, "the press that dismissed the popup opened it again")
-    check(env.menu_toggle_expanded() == "false" and env.toast() is None,
-          f"unexpected state after dismissing the popup: {env.toast()!r}")
-    env.pg.mouse.move(400, 300)
-    env.pg.click(CROP)
-    wait_until(lambda: env.popup_contexts() == 1, "a later press on the Menu button did not open the popup")
-
-
-@e2e
-def menu_button_explains_when_the_popup_cannot_open(env):
-    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
-    env.open_twitch()
-    env.open_crop()
-    env.sw.evaluate("() => { chrome.action.openPopup = () => Promise.reject(new Error('blocked')); }")
-    env.pg.mouse.move(400, 300)
-    env.pg.click(CROP)
-    wait_until(lambda: env.toast() == "Click the Reframe icon in the Chrome toolbar to open the menu.",
-               "the page did not explain how to open the menu")
-    check(env.menu_toggle_expanded() == "false", "the Menu button should not look open")
+    check(env.popup_contexts() == 0 and not env.exists(ROOT), "Reframe should start closed")
+    env.sw_tab_call("chrome.action.openPopup({ windowId: tab.windowId })")
+    popup_url = f"chrome-extension://{env.extension_id}/src/popup/popup.html"
+    wait_until(lambda: env.sw.evaluate("""async url => {
+        const contexts = await chrome.runtime.getContexts({ contextTypes: ['POPUP'], documentUrls: [url] });
+        return contexts.length === 1;
+    }""", popup_url), "the extension action did not open Reframe's native popup")
+    wait_until(lambda: env.stream_visible() == "false", "the native popup did not start the saved crop")
+    env.wait_drawing()
 
 
 @e2e
