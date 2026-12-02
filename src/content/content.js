@@ -167,7 +167,7 @@
       return false;
     }
 
-    if (profileKey !== getChannelProfileKey()) return false;
+    if (profileKey !== getChannelProfileKey() || teardown) return false;
     if (requireAutoStart && (result.store?.autoStart !== true || profileKey === autoStartSuppressedKey)) {
       return false;
     }
@@ -204,6 +204,16 @@
     return started;
   }
 
+  async function restartSavedMode(profileKey) {
+    const operation = beginStartOperation();
+    if (!operation) return false;
+    try {
+      return await startSavedMode(profileKey, { openWhenMissing: false, requireAutoStart: true });
+    } finally {
+      endStartOperation(operation);
+    }
+  }
+
   function startModeFromProfileStore(
     video,
     profileKey,
@@ -213,7 +223,7 @@
     const profile = profileStore?.profiles.find(({ id }) => id === profileStore.activeProfileId);
 
     if (profile) {
-      startCrop(video, profile.crop, profile, profileKey, profileStore);
+      startCrop(video, profile.crop, profile, profileKey, profileStore, { persistOnStart: false });
       return true;
     }
 
@@ -244,6 +254,12 @@
     publishProfileState(null);
   }
 
+  function getOverlayHost() {
+    const fullscreenElement = document.fullscreenElement;
+    return fullscreenElement instanceof HTMLElement && !(fullscreenElement instanceof HTMLMediaElement)
+      && !(fullscreenElement instanceof HTMLIFrameElement) ? fullscreenElement : document.documentElement;
+  }
+
   function showPageToast(message, { duration, tone = "neutral" } = {}) {
     const events = core.createEventScope();
     activePageToastController?.remove();
@@ -259,7 +275,7 @@
     closeButton.dataset.streamCropPageToastClose = "";
     setButtonContent(closeButton, t("Dismiss"), "close", { iconOnly: true });
     toast.append(messageElement, closeButton);
-    document.documentElement.appendChild(toast);
+    getOverlayHost().appendChild(toast);
     let dismissTimer = null;
     let removed = false;
     let controller = null;
@@ -493,7 +509,7 @@
     quickActions.append(menuToggle);
     controls.append(quickActions, panel);
     root.append(controls);
-    (document.fullscreenElement || document.documentElement).append(root);
+    getOverlayHost().append(root);
     let positionFrame = null;
     let active = true;
     let panelOpen = false;
@@ -551,6 +567,11 @@
     function onDocumentPointer(event) {
       if (!controlsHidden || !isPointInsideRoot(event.clientX, event.clientY)) return;
       setControlsHidden(false);
+    }
+
+    function onWindowScroll(event) {
+      if (event.target instanceof Node && !event.target.contains(video)) return;
+      queuePosition();
     }
 
     function onSelectFrame() {
@@ -612,6 +633,12 @@
       event.stopImmediatePropagation();
       if (!menuSections?.escape()) setPanelOpen(false, true);
     }
+    function onFullscreenChange() {
+      const host = getOverlayHost();
+      if (root.parentElement !== host) host.append(root);
+      if (panelOpen) setPanelOpen(true);
+      queuePosition();
+    }
     function onStorageChanged(changes, area) {
       if (area !== "local" || !changes[profileKey]) return;
       if (normalizeProfileStore(changes[profileKey].newValue)) {
@@ -630,7 +657,7 @@
         const viewingState = { menuOpen: panelOpen, menuView: menuSections?.view };
         clearCurrentMode();
         if (profileChanged) {
-          await startSavedMode(nextProfileKey, { openWhenMissing: false, requireAutoStart: true });
+          await restartSavedMode(nextProfileKey);
         } else {
           startEmptyControls(nextVideo, profileKey, viewingState);
         }
@@ -645,7 +672,8 @@
     events.listen(document, "pointermove", onDocumentPointer, true);
     events.listen(controls, "focusin", () => setControlsHidden(false));
     events.listen(window, "resize", queuePosition);
-    events.listen(window, "scroll", queuePosition, true);
+    events.listen(window, "scroll", onWindowScroll, true);
+    events.listen(document, "fullscreenchange", onFullscreenChange);
     events.listen(window.visualViewport, "resize", queuePosition);
     events.listen(window.visualViewport, "scroll", queuePosition);
     chrome.storage.onChanged.addListener(onStorageChanged);
@@ -666,6 +694,9 @@
         return { ok: true, selecting: true };
       }
       return { ok: false, reason: "no-profile" };
+    };
+    activateProfileShortcut = (shortcutSlot) => {
+      showPageToast(t("No profile on this channel uses shortcut {number}.", { number: shortcutSlot }));
     };
     revealCurrentMode = ({ expandMenu = true } = {}) => {
       setPanelOpen(expandMenu);
@@ -874,6 +905,8 @@
     let previewFrameCallback = null;
     let previewFrameType = null;
     let selectionSuspended = false;
+    let selectionWaiting = false;
+    let selectionOffChannel = false;
     let saving = false;
     const previewContext = previewCanvas.getContext("2d", { alpha: false });
     const resultContext = resultCanvas.getContext("2d", { alpha: false });
@@ -1224,7 +1257,7 @@
         if (!root.isConnected) return;
         if (getChannelProfileKey() !== selectionProfileKey) {
           clearCurrentMode();
-          await startSavedMode(getChannelProfileKey(), { openWhenMissing: false, requireAutoStart: true });
+          await restartSavedMode(getChannelProfileKey());
         } else {
           returnToCrop(store, editingThumbnail ? thumbnailSavedMessage : "Frame saved");
         }
@@ -1279,12 +1312,24 @@
       }
 
       clearCurrentMode();
-      await startSavedMode(nextProfileKey, { openWhenMissing: false, requireAutoStart: true });
+      await restartSavedMode(nextProfileKey);
     }
 
-    function setSelectionSuspended(suspended) {
+    function setSelectionWaiting(waiting) {
+      selectionWaiting = Boolean(waiting);
+      syncSelectionSuspended();
+    }
+
+    function setSelectionOffChannel(offChannel) {
+      selectionOffChannel = Boolean(offChannel);
+      syncSelectionSuspended();
+    }
+
+    function syncSelectionSuspended() {
+      const suspended = selectionWaiting || selectionOffChannel;
+      if (suspended === selectionSuspended) return;
       finishKeyboardInteraction();
-      selectionSuspended = Boolean(suspended);
+      selectionSuspended = suspended;
       if (selectionSuspended && pointerInteraction) {
         const { pointerId, before } = pointerInteraction;
         pointerInteraction = null;
@@ -1604,8 +1649,8 @@
       video,
       profileKey: selectionProfileKey,
       onReconnect: reconnectSelection,
-      setSuspended: setSelectionSuspended,
-      setOffChannel: setSelectionSuspended
+      setSuspended: setSelectionWaiting,
+      setOffChannel: setSelectionOffChannel
     });
     manageProfilesFromPanel = () => ({ ok: false, reason: "selecting" });
     revealCurrentMode = () => {
@@ -1804,7 +1849,7 @@
     feedbackToast.append(feedbackMessage, feedbackAction);
     suspendedNotice.append(suspendedMessage, closeSuspendedCrop);
     root.append(controls, canvas, thumbnailButton, secondaryThumbnailButton, suspendedNotice);
-    document.documentElement.appendChild(root);
+    getOverlayHost().appendChild(root);
 
     const playerHost = video.parentElement instanceof HTMLElement ? video.parentElement : null;
     const playerHostInlinePosition = playerHost?.style.position ?? "";
@@ -1833,6 +1878,7 @@
     let feedbackVisible = false;
     let feedbackActionHandler = null;
     let profileSaveTimer;
+    let profileSavePending = false;
     let controlsPinned = false;
     let streamVisible = false;
     let menuOpen = false;
@@ -1844,6 +1890,7 @@
     let adBreakWatcher = null;
     let adBreakPlaying = false;
     let restoreCropAfterAd = false;
+    let renderedProfileOptions = "";
     let profileBusyFocusOrigin = null;
     let profileBusyFocusOriginAriaDisabled = null;
     let persistenceEnabled = true;
@@ -1854,7 +1901,7 @@
     const viewNavigation = globalThis.StreamCropViewNavigation.create({
       root, video, t,
       getState: () => ({ streamVisible, menuOpen, feedbackVisible,
-        manualStream: streamVisible && !restoreCropAfterAd && !adBreakPlaying,
+        manualStream: streamVisible && !restoreCropAfterAd && !cropSuspended,
         unavailable: !active || cropSuspended || cropOffChannel || profileActionInProgress }),
       dismissMenu: () => {
         if (!menuOpen) return false;
@@ -2009,6 +2056,7 @@
       const profileKeyToWrite = savedProfileKey;
       const profileStoreToWrite = getSerializableProfileStore();
       const writeEpoch = getProfileWriteEpoch(profileKeyToWrite);
+      profileSavePending = false;
       return await enqueueProfileWrite(profileKeyToWrite, async () => {
         if (
           !persistenceEnabled
@@ -2020,6 +2068,7 @@
           await writeProfileValue(profileKeyToWrite, profileStoreToWrite);
           return true;
         } catch {
+          profileSavePending = true;
           return false;
         }
       });
@@ -2040,6 +2089,7 @@
     }
 
     function scheduleProfileSave() {
+      profileSavePending = true;
       clearTimeout(profileSaveTimer);
       profileSaveTimer = setTimeout(() => {
         void persistProfileWithFeedback();
@@ -2140,7 +2190,7 @@
       }
       pinControls();
       if (shouldRestoreFocus) restoreFocusAfterFeedback();
-      if (duration > 0 && !actionLabel) feedbackTimer = setTimeout(hideFeedback, duration);
+      if (duration > 0) feedbackTimer = setTimeout(hideFeedback, duration);
     }
 
     function syncFeedbackPlacement() {
@@ -2209,11 +2259,17 @@
       viewNavigation.sync();
       playerLayoutDirty = true;
       applyLayout();
+      if (shouldShowStream) {
+        cancelScheduledFrame();
+      } else {
+        renderFrame();
+        scheduleFrame();
+      }
       releaseControls();
     }
 
     function syncAdBreakView() {
-      if (!active || cropSuspended) return;
+      if (!active || cropSuspended || cropOffChannel) return;
       if (adBreakPlaying) {
         if (streamVisible || restoreCropAfterAd || menuOpen) return;
         restoreCropAfterAd = true;
@@ -2331,8 +2387,8 @@
     }
 
     function onDocumentPointerMove(event) {
-      if (!pointerCanHover || controlsPinned || !isPointInsideRoot(event.clientX, event.clientY)) return;
-      if (controlsRevealFrame !== undefined) return;
+      if (!pointerCanHover || controlsPinned || cropOffChannel || controlsRevealFrame !== undefined) return;
+      if (!isPointInsideRoot(event.clientX, event.clientY)) return;
       controlsRevealFrame = requestAnimationFrame(() => {
         controlsRevealFrame = undefined;
         if (active) showControls();
@@ -2357,6 +2413,12 @@
     }
 
     function renderProfileOptions() {
+      const signature = JSON.stringify(profileStore.profiles.map(({ id, name }) => [id, name]));
+      if (signature === renderedProfileOptions) {
+        markActiveProfileChoice();
+        return;
+      }
+      renderedProfileOptions = signature;
       const options = document.createDocumentFragment();
       for (const profile of profileStore.profiles) {
         const option = document.createElement("label");
@@ -2503,7 +2565,7 @@
       { persistActiveSelection = false } = {}
     ) {
       if (!active) return false;
-      if (profileActionInProgress || cropSuspended) {
+      if (profileActionInProgress || cropSuspended || savedProfileKey !== getChannelProfileKey()) {
         showPageToast(t("Finish the current task before switching profiles."));
         return false;
       }
@@ -2646,6 +2708,7 @@
         }
         if (saved && active) {
           showFeedback(t("Profile deleted"), "success", {
+            duration: 8000,
             actionLabel: "Undo",
             onAction: () => { void restoreDeletedProfile(deletedProfile, deletedIndex); }
           });
@@ -2658,7 +2721,10 @@
 
     async function restoreDeletedProfile(deletedProfile, deletedIndex) {
       if (!active || profileActionInProgress || getProfileById(deletedProfile.id)) return;
-      if (profileStore.profiles.length >= MAX_PROFILES_PER_CHANNEL) {
+      if (
+        profileStore.profiles.length >= MAX_PROFILES_PER_CHANNEL
+        || isProfileNameTaken(deletedProfile.name)
+      ) {
         showFeedback(t("Could not restore the profile."), "error");
         return;
       }
@@ -2715,6 +2781,7 @@
     }
 
     function handleProfileManagementMessage(message) {
+      if (savedProfileKey !== getChannelProfileKey()) return { ok: false, reason: "not-ready" };
       if (isRuntimeMessage(message, "get-profile-state")) {
         return { ok: true, state: getProfileState() };
       }
@@ -2760,10 +2827,11 @@
       await persistProfile();
       if (!active) return;
       clearCurrentMode();
-      await startSavedMode(nextProfileKey, { openWhenMissing: false, requireAutoStart: true });
+      await restartSavedMode(nextProfileKey);
     }
 
     function setCropSuspended(suspended) {
+      if (Boolean(suspended) === cropSuspended) return;
       cropSuspended = Boolean(suspended);
       viewNavigation.sync();
       syncThumbnailControls();
@@ -2773,8 +2841,10 @@
       suspendedNotice.hidden = !cropSuspended;
       if (!cropSuspended) {
         syncAdBreakView();
+        scheduleFrame();
         return;
       }
+      cancelScheduledFrame();
       if (root.isConnected) closeSuspendedCrop.focus({ preventScroll: true });
     }
 
@@ -2793,6 +2863,7 @@
       }
       root.hidden = false;
       playerLayoutDirty = true;
+      syncAdBreakView();
       applyLayout();
       renderFrame();
       scheduleFrame();
@@ -2832,7 +2903,8 @@
     }
 
     function attachRootToViewport() {
-      if (root.parentElement !== document.documentElement) document.documentElement.appendChild(root);
+      const host = getOverlayHost();
+      if (root.parentElement !== host) host.appendChild(root);
       restorePlayerHostStyles();
       root.style.position = "fixed";
     }
@@ -2842,9 +2914,13 @@
     }
 
     function applyLayout() {
+      if (cropOffChannel) return;
       const rootViewMode = getRootViewMode();
       const attachedToPlayer = rootViewMode === "player" && attachRootToPlayer();
       if (!attachedToPlayer) attachRootToViewport();
+      const box = rootViewMode === "player" ? video.getBoundingClientRect() : null;
+      const hostBox = box && playerHost?.getBoundingClientRect();
+      const borderRadius = box && (getComputedStyle(video).borderRadius || "0");
 
       root.style.inset = "auto";
       root.style.left = "auto";
@@ -2871,14 +2947,12 @@
       }
 
       if (rootViewMode === "player") {
-        const box = video.getBoundingClientRect();
-        const hostBox = playerHost?.getBoundingClientRect();
         Object.assign(root.style, {
           left: `${hostBox ? box.left - hostBox.left + (playerHost?.scrollLeft ?? 0) : box.left}px`,
           top: `${hostBox ? box.top - hostBox.top + (playerHost?.scrollTop ?? 0) : box.top}px`,
           width: `${box.width}px`,
           height: `${box.height}px`,
-          borderRadius: getComputedStyle(video).borderRadius || "0"
+          borderRadius
         });
         playerLayoutDirty = false;
         lastPlayerLayoutCheck = performance.now();
@@ -2955,9 +3029,9 @@
     }
 
     function renderFrame() {
-      if (!active) return;
+      if (!active || cropOffChannel) return;
       if (getRootViewMode() === "player" && playerLayoutDirty) applyLayout();
-      canvas.removeAttribute("style");
+      if (streamVisible) return;
       renderCanvasFrame(canvas, context, root.clientWidth, root.clientHeight, window.devicePixelRatio || 1);
       renderThumbnail();
     }
@@ -3020,7 +3094,7 @@
 
     function scheduleFrame() {
       if (!active || frameCallback !== undefined || animationFrame !== undefined) return;
-      if (document.hidden || !renderingVisible) return;
+      if (document.hidden || !renderingVisible || streamVisible || cropSuspended || cropOffChannel) return;
       requestNextVideoFrame();
     }
 
@@ -3055,7 +3129,7 @@
     }
 
     function onKeyDown(event) {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || cropOffChannel) return;
       if (menuOpen && getComputedStyle(expandWindowDescription).visibility === "visible") {
         expandWindowLabel.dataset.streamCropHintDismissed = "true";
         event.preventDefault();
@@ -3067,7 +3141,7 @@
         event.stopImmediatePropagation();
         return;
       }
-      if (streamVisible) {
+      if (streamVisible && !restoreCropAfterAd && !cropSuspended) {
         event.preventDefault();
         event.stopImmediatePropagation();
         setStreamVisible(false);
@@ -3107,9 +3181,19 @@
       });
     }
 
-    function onWindowScroll() {
+    function onWindowScroll(event) {
+      if (event.target instanceof Node && !event.target.contains(video)) return;
       schedulePlayerLayoutUpdate();
       if (menuOpen) requestControlPanelReposition({ reanchor: true });
+    }
+
+    function onFullscreenChange() {
+      playerLayoutDirty = true;
+      applyLayout();
+      renderFrame();
+      if (!menuOpen) return;
+      setMenuOpen(true);
+      requestControlPanelReposition({ reanchor: true });
     }
 
     function onWatchStreamClick(event) {
@@ -3236,6 +3320,7 @@
     events.listen(window, "keydown", onKeyDown, true);
     events.listen(window, "resize", onWindowResize);
     events.listen(window, "scroll", onWindowScroll, true);
+    events.listen(document, "fullscreenchange", onFullscreenChange);
     events.listen(document, "pointerdown", onDocumentPointerDown, true);
     events.listen(document, "pointermove", onDocumentPointerMove, true);
     events.listen(document, "visibilitychange", onDocumentVisibilityChange);
@@ -3288,7 +3373,7 @@
       clearTimeout(profileSaveTimer);
       adBreakWatcher?.destroy();
       adBreakWatcher = null;
-      if (!profileActionInProgress) void persistProfile();
+      if (!profileActionInProgress && profileSavePending) void persistProfile();
       playerResizeObserver?.disconnect();
       renderVisibilityObserver?.disconnect();
       restorePlayerHostStyles();
@@ -3333,6 +3418,7 @@
         viewNavigation.sync();
       }
     });
+    syncAdBreakView();
   }
 
   createAutoStartMonitor();
