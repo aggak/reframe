@@ -16,13 +16,18 @@ folder.
 
 ## End-to-end tests
 
-The extension loaded in headless Chromium against a fake Twitch page (video, chat and in-page
-navigation), with each test in a fresh browser profile. It needs a Python with Playwright and its full
-Chromium (the headless shell cannot load extensions). With uv:
+The extension loaded in headless Chromium against a fake Twitch page (video, audio controls, chat and
+in-page navigation), with each test in a fresh browser profile. It needs a Python with Playwright and its
+full Chromium (the headless shell cannot load extensions). With uv:
 
 ```sh
 "$(uv python find --system --no-managed-python)" tests/e2e/run.py
 ```
+
+Playwright cannot reach the popup that Chrome anchors to the toolbar icon, so the tests open the same
+popup page in a window of its own and tell it which tab is the Twitch one. That leaves the Twitch tab
+active, as it is under the real popup. One test opens the real popup through the Menu button over the
+video and follows it from the page.
 
 Pass words to run only the tests whose names contain them, for example
 `tests/e2e/run.py shortcut popup`, or `--extension <folder>` to test another copy of the extension.

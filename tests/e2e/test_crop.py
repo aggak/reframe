@@ -1,9 +1,7 @@
 import time
 
-from harness import ROOT, check, e2e, profile_store, wait_until
+from harness import CROP, EDITOR, ROOT, check, e2e, profile_store, wait_until
 
-STREAM_VISIBLE = f"document.querySelector('{ROOT}').dataset.streamCropStreamVisible"
-EDITOR = f"{ROOT}[data-stream-crop-frame-editor]"
 SAVE_IN_EDITOR = f"{EDITOR} [data-stream-crop-button=\"primary\"]"
 
 
@@ -21,28 +19,28 @@ def drag(env, start, end):
 def opens_saved_profile_and_closes(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
-    env.open_crop()
+    menu = env.open_menu()
     check(env.stream_visible() == "false", "the enlarged view should replace the stream")
-    check(env.menu_open(), "opening from the toolbar should show the menu")
-    tabs = env.js("[...document.querySelectorAll('[data-stream-crop-menu-part=\"navigation\"] button')]"
-                  ".map(b => b.dataset.streamCropMenuAction)")
-    check(tabs == ["profiles", "display"], f"unexpected menu tabs {tabs}")
-    env.close_menu()
-    env.click(f"{ROOT} [data-stream-crop-close]")
+    links = menu.js("[...document.querySelectorAll('#popup-menu [data-menu-link]')].map(b => b.dataset.menu)")
+    check(links == ["profiles-link", "display-link"], f"unexpected menu sections {links}")
+    check(menu.js("document.querySelector('#popup-context').textContent") == "canala",
+          "the popup should name the channel")
+    wait_until(lambda: env.menu_toggle_expanded() == "true", "the Menu button did not follow the open popup")
+    menu.click("close-view")
     wait_until(lambda: not env.exists(ROOT), "Reframe did not close")
+    menu.wait_closed()
 
 
 @e2e
-def opens_menu_to_choose_crop_without_profile(env):
+def popup_asks_for_a_frame_without_profile(env):
     env.open_twitch()
-    env.open_crop(expect="empty")
-    wait_until(env.menu_open, "the menu should open when there is no profile")
-    check(not env.exists(f"{ROOT} [data-stream-crop-menu-part=\"navigation\"]"),
-          "empty controls should not show section navigation")
-    focused = env.active_element()
-    check("streamCropSelectFrame" in focused["data"], f"focus should be on the crop button, got {focused}")
-    env.click(f"{ROOT} [data-stream-crop-close]")
-    wait_until(lambda: not env.exists(ROOT), "Reframe did not close")
+    menu = env.open_menu(expect="empty")
+    check(not env.exists(ROOT), "nothing should cover the video before a frame is chosen")
+    check(menu.hidden("back"), "the first screen should not offer a way back")
+    focused = menu.js("document.activeElement?.dataset.menu ?? null")
+    check(focused == "select-frame", f"focus should be on Select frame, got {focused}")
+    menu.page.close()
+    wait_until(lambda: env.menu_state() == {"view": "closed"}, "closing the popup left the page waiting")
 
 
 @e2e
@@ -52,9 +50,7 @@ def opening_saved_profile_does_not_write_storage(env):
     env.sw.evaluate("""() => { self.__writes = 0; chrome.storage.onChanged.addListener((changes) => {
       if (changes['__stream_crop_profile:canala']) self.__writes++; }); }""")
     env.open_crop()
-    env.close_menu()
-    env.click(f"{ROOT} [data-stream-crop-close]")
-    wait_until(lambda: not env.exists(ROOT), "Reframe did not close")
+    env.close_crop()
     time.sleep(0.5)
     writes = env.sw.evaluate("self.__writes")
     check(writes == 0, f"opening and closing wrote the profile {writes} times")
@@ -63,14 +59,15 @@ def opening_saved_profile_does_not_write_storage(env):
 @e2e
 def draws_crop_and_saves_first_profile(env):
     env.open_twitch()
-    env.open_crop(expect="empty")
-    env.click(f"{ROOT} [data-stream-crop-select-frame]")
+    menu = env.open_menu(expect="empty")
+    menu.click("select-frame")
+    menu.wait_closed("the popup stayed open over the frame editor")
     env.pg.wait_for_selector(EDITOR)
     drag(env, (0.25, 0.25), (0.75, 0.75))
     wait_until(lambda: env.js(f"document.querySelector('{SAVE_IN_EDITOR}')?.disabled === false"),
                "Save stayed disabled after drawing a crop")
     env.click(SAVE_IN_EDITOR)
-    env.pg.wait_for_selector(f"{ROOT} [data-stream-crop-layout-toggle]", state="attached")
+    env.pg.wait_for_selector(CROP, state="attached")
     env.wait_drawing()
     store = wait_until(env.stored, "the profile was not saved")
     crop = store["profiles"][0]["crop"]
@@ -83,9 +80,7 @@ def draws_crop_and_saves_first_profile(env):
 def editor_keeps_focus_on_save_when_window_resizes(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
-    env.open_crop()
-    env.click(f"{ROOT} [data-stream-crop-layout-toggle]")
-    env.pg.wait_for_selector(EDITOR)
+    env.open_frame_editor()
     wait_until(lambda: env.js(f"document.querySelector('{SAVE_IN_EDITOR}')?.disabled === false"),
                "Save is not ready in the editor")
     env.js(f"document.querySelector('{SAVE_IN_EDITOR}').focus()")
@@ -101,9 +96,7 @@ def editor_keeps_focus_on_save_when_window_resizes(env):
 def editor_shows_reconnect_notice_when_video_disappears(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
-    env.open_crop()
-    env.click(f"{ROOT} [data-stream-crop-layout-toggle]")
-    env.pg.wait_for_selector(EDITOR)
+    env.open_frame_editor()
     env.js("document.getElementById('v').remove(); document.body.appendChild(document.createElement('i'))")
     wait_until(lambda: env.js(f"!document.querySelector('{EDITOR} [data-stream-crop-suspended]').hidden"),
                "the reconnect notice did not appear")
@@ -114,7 +107,6 @@ def watch_stream_pauses_drawing_and_escape_returns(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
     env.open_crop()
-    env.close_menu()
     env.click("[data-stream-crop-watch-stream]")
     wait_until(lambda: env.stream_visible() == "true", "the full stream did not appear")
     env.assert_frozen()
@@ -132,7 +124,6 @@ def thumbnail_keeps_drawing(env):
     env.seed({"__stream_crop_profile:canala": store})
     env.open_twitch()
     env.open_crop()
-    env.close_menu()
     env.wait_drawing(f"{ROOT} button:not([hidden]) canvas", "the thumbnail is not drawing")
 
 
@@ -144,7 +135,6 @@ def thumbnail_follows_resize_while_video_is_paused(env):
     env.seed({"__stream_crop_profile:canala": store})
     env.open_twitch()
     env.open_crop()
-    env.close_menu()
     env.js("document.getElementById('v').pause()")
     position = (f"(() => {{ const r = document.querySelector('{ROOT} button:not([hidden]) canvas')"
                 ".parentElement.getBoundingClientRect(); return [r.right, r.bottom, r.width]; })()")
@@ -164,11 +154,29 @@ def thumbnail_follows_resize_while_video_is_paused(env):
 def full_window_choice_is_saved_when_closing_right_away(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
-    env.open_crop()
-    env.js("""() => { document.querySelector('[data-stream-crop-expand-window]').click();
-      document.querySelector('[data-stream-crop-close]').click(); }""")
+    menu = env.open_menu()
+    menu.js("() => { sendCommand('set-view-mode', { viewMode: 'fullscreen' }); sendCommand('close'); }")
+    wait_until(lambda: not env.exists(ROOT), "Reframe did not close")
     wait_until(lambda: env.stored()["profiles"][0]["viewMode"] == "fullscreen",
                "Use the entire window was not saved")
+
+
+@e2e
+def full_window_choice_follows_the_popup(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    menu = env.open_menu()
+    menu.show("display")
+    in_player = f"document.querySelector('{ROOT}').parentElement.id === 'player'"
+    check(env.js(in_player), "the enlarged view should start inside the player")
+    menu.click("expand-window")
+    wait_until(lambda: env.stored()["profiles"][0]["viewMode"] == "fullscreen",
+               "Use the entire window was not saved")
+    check(not env.js(in_player), "the enlarged view did not leave the player")
+    menu.click("expand-window")
+    wait_until(lambda: env.stored()["profiles"][0]["viewMode"] == "player",
+               "going back to the player was not saved")
+    check(env.js(in_player), "the enlarged view did not return to the player")
 
 
 @e2e
@@ -176,7 +184,6 @@ def ad_shows_full_stream_and_returns_after(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
     env.open_crop()
-    env.close_menu()
     env.js("window.__showAd()")
     wait_until(lambda: env.stream_visible() == "true", "the ad did not show the full stream")
     env.js("window.__hideAd()")
@@ -189,7 +196,6 @@ def ad_with_new_video_returns_to_crop(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
     env.open_crop()
-    env.close_menu()
     env.js("window.__showAd()")
     wait_until(lambda: env.stream_visible() == "true", "the ad did not show the full stream")
     env.js("() => { window.__hideAd(); window.__goto('/canala', true); }")
@@ -204,7 +210,6 @@ def escape_during_ad_passes_to_the_page(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
     env.open_crop()
-    env.close_menu()
     env.js("window.__showAd()")
     wait_until(lambda: env.stream_visible() == "true", "the ad did not show the full stream")
     env.js("document.body.focus()")
@@ -218,7 +223,6 @@ def escape_returns_to_crop_when_ad_starts_on_full_stream(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
     env.open_crop()
-    env.close_menu()
     env.click("[data-stream-crop-watch-stream]")
     wait_until(lambda: env.stream_visible() == "true", "the full stream did not appear")
     env.js("window.__showAd()")

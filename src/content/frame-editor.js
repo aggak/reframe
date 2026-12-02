@@ -14,8 +14,8 @@
     getExternalProfileChange, getProfileWriteEpoch, enqueueProfileWrite, writeProfileValue,
     beginProfileConflictRecovery
   } = globalThis.StreamCropProfileStorage;
-  const startEmptyControls = (...args) => globalThis.StreamCropEmptyControls.start(...args);
   const startCrop = (...args) => globalThis.StreamCropCrop.start(...args);
+  const EDITOR_MENU_STATE = Object.freeze({ view: "editor" });
 
   function startSelection(video, profileContext = null) {
     const thumbnailTarget = ["thumbnail", "secondaryThumbnail"].includes(profileContext?.target)
@@ -273,8 +273,7 @@
       clearCurrentMode();
       startCrop(findMainVideo() || video, profile.crop, profile, selectionProfileKey, store,
         { persistOnStart: false, focusAfterEdit: true, message,
-          thumbnailPlacement: profileContext?.thumbnailPlacement,
-          menuOpen: Boolean(profileContext?.returnMenuView), menuView: profileContext?.returnMenuView });
+          thumbnailPlacement: profileContext?.thumbnailPlacement });
     }
 
     function setSaving(value) {
@@ -340,9 +339,6 @@
       const profileStoreToRestore = cancelProfileStore ?? selectionProfileStore;
       if (profileContext?.restoreOnCancel && profileStoreToRestore) {
         returnToCrop(profileStoreToRestore, "Changes discarded");
-      } else if (profileContext?.returnToControls && getChannelProfileKey() === selectionProfileKey) {
-        clearCurrentMode();
-        startEmptyControls(findMainVideo() || video, selectionProfileKey);
       } else {
         dismissCurrentMode();
       }
@@ -705,7 +701,7 @@
       setOffChannel: setSelectionOffChannel
     });
     setCurrentMode({
-      manageProfiles: () => ({ ok: false, reason: "selecting" }),
+      getMenuState: () => EDITOR_MENU_STATE,
       reveal() {
         queueToolbarPosition();
         (selectionSuspended

@@ -4,6 +4,8 @@ import time
 from pathlib import Path
 
 ROOT = "#__stream_crop_root"
+CROP = f"{ROOT} [data-stream-crop-menu-toggle]"
+EDITOR = f"{ROOT}[data-stream-crop-frame-editor]"
 PROFILE_KEY = "__stream_crop_profile:"
 FAKE_PAGE = (Path(__file__).parent / "fake_twitch.html").read_text(encoding="utf-8")
 
@@ -50,6 +52,59 @@ FRAME_HASH = """selector => { const c = document.querySelector(selector);
   if (!c || !c.width || !c.height) return null;
   const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
   let h = 0; for (let i = 0; i < d.length; i += 4093) h = (h * 31 + d[i]) >>> 0; return h; }"""
+
+
+class Menu:
+    VIEW = """(() => { const popup = document.querySelector('.popup');
+      return popup.dataset.phase === 'menu' ? document.querySelector('#popup-menu').dataset.view
+        : popup.dataset.phase; })()"""
+
+    def __init__(self, page):
+        self.page = page
+
+    def js(self, expression, arg=None):
+        return self.page.evaluate(expression, arg)
+
+    def view(self):
+        return self.js(self.VIEW)
+
+    def wait_view(self, view, message=None):
+        wait_until(lambda: self.view() == view, message or f"the popup did not show the {view} view")
+
+    def control(self, hook, target=None):
+        row = f".menu-thumbnail[data-target=\"{target}\"] " if target else ""
+        return f".popup {row}[data-menu=\"{hook}\"]"
+
+    def click(self, hook, target=None):
+        self.page.click(self.control(hook, target), timeout=5000)
+
+    def show(self, view):
+        self.click(f"{view}-link")
+        self.wait_view(view)
+
+    def text(self, hook):
+        return self.js("s => document.querySelector(s)?.textContent ?? ''", self.control(hook))
+
+    def hidden(self, hook, target=None):
+        return self.js("s => { const e = document.querySelector(s); return !e || e.hidden || !!e.closest('[hidden]'); }",
+                       self.control(hook, target))
+
+    def send(self, command, payload=None):
+        return self.js("([command, payload]) => sendCommand(command, payload)", [command, payload or {}])
+
+    def feedback(self):
+        return self.js("""() => { const e = document.querySelector('#popup-menu [data-menu="feedback"]');
+          return e.hidden ? null : e.querySelector('.menu-feedback-message').textContent; }""")
+
+    def closed(self):
+        try:
+            self.page.evaluate("0")
+        except Exception:
+            return True
+        return self.page.is_closed()
+
+    def wait_closed(self, message="the popup did not close"):
+        wait_until(self.closed, message)
 
 
 class Env:
@@ -103,9 +158,16 @@ class Env:
             "(async () => { const [tab] = await chrome.tabs.query({url: 'https://www.twitch.tv/*'});"
             f" return await ({expression}); }})()")
 
-    def content_script_ready(self):
+    def in_content_script(self, function):
         return self.sw_tab_call(
-            "chrome.tabs.sendMessage(tab.id, {type: 'get-profile-state'}).then(() => true, () => false)")
+            f"chrome.scripting.executeScript({{target: {{tabId: tab.id}}, func: {function}}})"
+            ".then(([frame]) => frame.result, () => null)")
+
+    def content_script_ready(self):
+        return self.in_content_script("() => globalThis.__streamCropLoaded === true")
+
+    def menu_state(self):
+        return self.in_content_script("() => globalThis.StreamCropSession.getMenuState()")
 
     def send(self, message):
         return self.sw_tab_call(f"chrome.tabs.sendMessage(tab.id, {json.dumps(message)})")
@@ -113,14 +175,41 @@ class Env:
     def command(self, message):
         return self.sw_tab_call(f"sendCropMessageToTab(tab.id, {json.dumps(message)})")
 
-    def open_crop(self, expect="crop"):
+    def open_crop(self):
         result = self.sw_tab_call("openCropInTab(tab.id)")
         check(result == {"ok": True}, f"openCropInTab returned {result}")
-        selector = {"crop": f"{ROOT} [data-stream-crop-layout-toggle]", "empty": f"{ROOT}[data-stream-crop-empty]"}[expect]
-        self.pg.wait_for_selector(selector, state="attached")
-        if expect == "crop":
-            self.wait_drawing()
+        self.pg.wait_for_selector(CROP, state="attached")
+        self.wait_drawing()
         return result
+
+    def open_menu(self, expect="crop"):
+        tab = self.sw_tab_call("({id: tab.id, url: tab.url})")
+        menu = Menu(self.popup(tab, own_window=True))
+        if expect == "loading":
+            return menu
+        menu.wait_view({"crop": "home"}.get(expect, expect))
+        if expect == "crop":
+            self.pg.wait_for_selector(CROP, state="attached")
+            self.wait_drawing()
+        return menu
+
+    def open_frame_editor(self):
+        menu = self.open_menu()
+        menu.click("edit-frame")
+        menu.wait_closed("the popup stayed open over the frame editor")
+        self.pg.wait_for_selector(EDITOR)
+
+    def close_crop(self):
+        menu = self.open_menu()
+        menu.click("close-view")
+        wait_until(lambda: not self.exists(ROOT), "Reframe did not close")
+        menu.wait_closed()
+
+    def menu_toggle_expanded(self):
+        return self.pg.evaluate(f"document.querySelector('{CROP}')?.getAttribute('aria-expanded') ?? null")
+
+    def popup_contexts(self):
+        return self.sw.evaluate("chrome.runtime.getContexts({contextTypes: ['POPUP']}).then(found => found.length)")
 
     def js(self, expression, arg=None):
         return self.pg.evaluate(expression, arg)
@@ -134,24 +223,6 @@ class Env:
 
     def stream_visible(self):
         return self.pg.evaluate(f"document.querySelector('{ROOT}')?.dataset.streamCropStreamVisible ?? null")
-
-    def menu_open(self):
-        return self.pg.evaluate(
-            f"!!document.querySelector('{ROOT} [data-stream-crop-control-panel]')?.matches(':popover-open')")
-
-    def close_menu(self):
-        if self.menu_open():
-            self.pg.keyboard.press("Escape")
-            wait_until(lambda: not self.menu_open(), "menu did not close with Escape")
-
-    def open_menu_view(self, view):
-        if not self.menu_open():
-            self.click(f"{ROOT} [data-stream-crop-menu-toggle]")
-            wait_until(self.menu_open, "menu did not open")
-        self.click(f"{ROOT} [data-stream-crop-menu-action=\"{view}\"]")
-        wait_until(lambda: self.pg.evaluate(
-            f"document.querySelector('{ROOT} [data-stream-crop-control-panel]').dataset.streamCropMenuPage") == view,
-            f"menu did not show the {view} view")
 
     def frame_hash(self, selector=f"{ROOT} > canvas"):
         return self.pg.evaluate(FRAME_HASH, selector)
@@ -181,8 +252,19 @@ class Env:
           return a ? { tag: a.tagName, data: Object.keys(a.dataset), value: a.value ?? null,
             label: a.getAttribute('aria-label') || a.textContent.trim().slice(0, 40) } : null; }""")
 
-    def popup(self, tab=None):
-        page = self.watch(self.ctx.new_page())
+    def page_feedback(self):
+        return self.pg.evaluate("""() => { const e = document.querySelector('[data-stream-crop-feedback]');
+          return e?.dataset.streamCropVisible === 'true'
+            ? e.querySelector('[data-stream-crop-feedback-message]').textContent : null; }""")
+
+    def popup(self, tab=None, own_window=False):
+        if own_window:
+            with self.ctx.expect_page() as created:
+                self.sw.evaluate("chrome.windows.create({url: 'about:blank', type: 'popup', focused: false})"
+                                 ".then(() => true)")
+            page = self.watch(created.value)
+        else:
+            page = self.watch(self.ctx.new_page())
         if tab is not None:
             page.add_init_script(
                 "const fakeTab = " + json.dumps(tab) + ";"

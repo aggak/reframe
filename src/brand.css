@@ -30,7 +30,6 @@
   --sc-hover-surface: var(--sc-raised-hover);
   --sc-inset-surface: rgb(0 0 0 / 22%);
   --sc-frame-border: color-mix(in oklab, var(--sc-frame) 45%, transparent);
-  --sc-frame-surface: color-mix(in oklab, var(--sc-frame) 14%, transparent);
   --sc-feedback-bg: var(--sc-panel);
   --sc-success-border: color-mix(in oklab, var(--sc-success) 55%, var(--sc-panel));
   --sc-error-border: color-mix(in oklab, var(--sc-danger) 70%, var(--sc-panel));
@@ -137,7 +136,6 @@
     --sc-error-bg: Canvas;
     --sc-success-border: CanvasText;
     --sc-frame-border: Highlight;
-    --sc-frame-surface: Canvas;
     --sc-hover-surface: ButtonFace;
     --sc-inset-surface: Canvas;
     --sc-scrim: Canvas;

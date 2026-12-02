@@ -29,18 +29,14 @@ function sourceFiles(directory = path.join(ROOT, "src")) {
 }
 
 const STRING = String.raw`"((?:[^"\\]|\\.)*)"`;
-const ARGUMENT = String.raw`(?:"[^"]*"|` + "`[^`]*`" + String.raw`|[\w.]+)`;
 const TEXT_PATTERNS = [
   String.raw`\bt\(\s*${STRING}`,
   String.raw`\bt\([^()"]*\?\s*${STRING}\s*:\s*${STRING}`,
-  String.raw`\b(?:createButton|action|field)\(\s*${STRING}`,
-  String.raw`\baddView\(\s*${ARGUMENT}\s*,\s*${STRING}`,
-  String.raw`\belement\(\s*${ARGUMENT}\s*,\s*${ARGUMENT}\s*,\s*${STRING}`,
+  String.raw`\bcreateButton\(\s*${STRING}`,
   String.raw`\b(?:failureMessage|successMessage|successText|actionLabel|cropLabel|resetLabel)\s*[:=]\s*${STRING}`,
   String.raw`\bname\s*:\s*${STRING}`,
   String.raw`\b\w*(?:Message|Hint)\s*[:=]\s*[^;"\n]*\?\s*${STRING}\s*:\s*${STRING}`,
   String.raw`\breturnToCrop\([^;"]*${STRING}`,
-  String.raw`\brun\([^;]*?\?\s*${STRING}\s*:\s*${STRING}\s*\)`,
   String.raw`\?\s*${STRING}\s*:\s*pointerHint`
 ].map((pattern) => new RegExp(pattern, "g"));
 const TABLE = /const \w+_(?:LABELS|SUMMARIES) = Object\.freeze\(\{([\s\S]*?)\}\)/g;

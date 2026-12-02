@@ -1,6 +1,5 @@
-from harness import ROOT, check, e2e, profile_store, wait_until
+from harness import CROP, EDITOR, check, e2e, profile_store, wait_until
 
-EDITOR = f"{ROOT}[data-stream-crop-frame-editor]"
 SELECTION = f"{EDITOR} [data-stream-crop-selection-frame]"
 SURFACE = f"{EDITOR} [data-stream-crop-selection-surface]"
 VIDEO_WIDTH = 640
@@ -11,9 +10,7 @@ START = {"x": 0.1, "y": 0.2, "width": 0.4, "height": 0.4}
 def open_editor(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
-    env.open_crop()
-    env.click(f"{ROOT} [data-stream-crop-layout-toggle]")
-    env.pg.wait_for_selector(EDITOR)
+    env.open_frame_editor()
     wait_until(lambda: env.js(f"document.querySelector('{SELECTION}')?.dataset.streamCropSelectionReady") == "true",
                "the saved crop was not selected in the editor")
     env.js(f"document.querySelector('{SELECTION}').focus()")
@@ -21,7 +18,7 @@ def open_editor(env):
 
 def save_with_keyboard(env):
     env.pg.keyboard.press("Control+Enter")
-    env.pg.wait_for_selector(f"{ROOT} [data-stream-crop-layout-toggle]", state="attached")
+    env.pg.wait_for_selector(CROP, state="attached")
 
 
 def wait_crop(env, expected, message):
@@ -75,8 +72,7 @@ def editor_undo_button_reverts_last_change(env):
 @e2e
 def editor_enter_suggests_a_crop_without_profile(env):
     env.open_twitch()
-    env.open_crop(expect="empty")
-    env.click(f"{ROOT} [data-stream-crop-select-frame]")
+    env.open_menu(expect="empty").click("select-frame")
     env.pg.wait_for_selector(EDITOR)
     check(env.js(f"document.querySelector('{SELECTION}').dataset.streamCropSelectionReady") != "true",
           "a new editor should start without a selection")

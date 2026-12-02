@@ -9,10 +9,11 @@
     <link rel="stylesheet" href="popup.css">
   </head>
   <body>
-    <main class="popup" aria-labelledby="popup-title" aria-busy="true">
-      <header class="brand">
-        <img src="../../assets/branding/mark.svg" width="20" height="20" alt="">
-        <span id="extension-name" translate="no">Reframe</span>
+    <main class="popup" data-phase="loading" aria-labelledby="popup-heading" aria-busy="true">
+      <header class="popup-header">
+        <img src="../../assets/branding/mark.svg" width="20" height="20" alt="" id="popup-mark">
+        <h1 id="popup-heading" translate="no">Reframe</h1>
+        <span class="popup-context" id="popup-context"></span>
       </header>
 
       <section
@@ -32,8 +33,8 @@
           </svg>
         </div>
         <div class="status-copy">
-          <h1 id="popup-title">Opening Reframe</h1>
-          <p id="popup-description">Opening the menu over the video.</p>
+          <h2 id="popup-title">Opening Reframe</h2>
+          <p id="popup-description"></p>
         </div>
       </section>
 
@@ -45,9 +46,12 @@
         <button class="button secondary" id="retry-open" type="button" hidden>Try again</button>
       </div>
 
+      <div class="menu" id="popup-menu" hidden></div>
     </main>
 
     <script src="../core.js"></script>
+    <script src="../ui.js"></script>
+    <script src="menu.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

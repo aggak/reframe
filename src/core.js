@@ -4,6 +4,7 @@
   const ROOT_ID = "__stream_crop_root";
   const PROFILE_KEY_PREFIX = "__stream_crop_profile:";
   const VIEW_HINT_SEEN_KEY = "__stream_crop_view_hint_seen";
+  const MENU_PORT_NAME = "reframe-menu";
   const ONBOARDING_COMPLETE_KEY = "__stream_crop_onboarding_complete";
   const PROFILE_STORE_VERSION = 3;
   const DEFAULT_PROFILE_ID = "default";
@@ -139,7 +140,6 @@
     "Profile restored": "Perfil restaurado",
     "Could not restore the profile.": "Não foi possível restaurar o perfil.",
     "Opening Reframe": "Abrindo o Reframe",
-    "Opening the menu over the video.": "Abrindo o menu sobre o vídeo.",
     "Open a Twitch stream": "Abra uma transmissão da Twitch",
     "Reframe works on live Twitch channels.": "O Reframe funciona em canais ao vivo da Twitch.",
     "Open Twitch": "Abrir a Twitch",
@@ -148,6 +148,9 @@
     "Could not start on this tab": "Não foi possível iniciar nesta aba",
     "Reload the page and try again.": "Recarregue a página e tente novamente.",
     "Reload page": "Recarregar a página",
+    "Could not find the video": "Não foi possível encontrar o vídeo",
+    "Could not load your profiles": "Não foi possível carregar os perfis",
+    "Click the Reframe icon in the Chrome toolbar to open the menu.": "Clique no ícone do Reframe na barra do Chrome para abrir o menu.",
     "Could not update the profiles.": "Não foi possível atualizar os perfis.",
     "{percent}% · muted": "{percent}% · sem som",
     "Thumbnails": "Miniaturas",
@@ -503,6 +506,7 @@
     PROFILE_KEY_PREFIX,
     ONBOARDING_COMPLETE_KEY,
     VIEW_HINT_SEEN_KEY,
+    MENU_PORT_NAME,
     PROFILE_STORE_VERSION,
     DEFAULT_PROFILE_ID,
     MAX_PROFILES_PER_CHANNEL,
