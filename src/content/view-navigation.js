@@ -63,7 +63,6 @@
         if (!bounds.width || !bounds.height || bounds.height > box.height / 2
           || bounds.right <= box.left || bounds.left >= box.right
           || bounds.bottom <= box.top || bounds.top >= box.bottom) continue;
-        // Keep each occupied strip reserved while the native controls fade or unmount.
         if (bounds.bottom <= box.top + box.height / 2) {
           reservedTop = Math.max(reservedTop, bounds.bottom - box.top + 12);
         } else if (bounds.top >= box.top + box.height / 2) {
@@ -142,7 +141,6 @@
       if (event.detail > 0) lastAction = { x: event.clientX, y: event.clientY, time: performance.now() };
       action(event);
     }
-    // Consume only the continuation of a double click that started on our own action.
     function stopActionContinuation(event) {
       if (event.detail < 2 || !lastAction || performance.now() - lastAction.time > 600
         || Math.hypot(event.clientX - lastAction.x, event.clientY - lastAction.y) > 8) return;
@@ -207,7 +205,6 @@
       button.dataset.streamCropViewHintVisible = "true";
       button.setAttribute("aria-describedby", hint.id);
       void remember();
-      // Only reading the hint itself or keyboard focus extends the one-time introduction.
       if (initial) hintTimer = setTimeout(() => {
         if (!hint.matches(":hover") && !button.matches(":focus-visible")) hideHint();
       }, 5000);

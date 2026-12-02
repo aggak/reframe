@@ -2,7 +2,6 @@
   if (globalThis.StreamCropProfileStorage) return;
   const { stringifyCanonicalStorageValue } = globalThis.StreamCropCore;
 
-  // Shared across viewing and editing modes in this document.
   const REMOVED_PROFILE_FINGERPRINT = "\u0000stream-crop-removed";
   const pendingOwnProfileWrites = new Map();
   const profileWriteQueues = new Map();
@@ -83,7 +82,6 @@
       try {
         await write;
       } catch {
-        // Failure belongs to the caller; the next queued write can still run.
       } finally {
         if (profileWriteQueues.get(profileKey) === tail) profileWriteQueues.delete(profileKey);
       }

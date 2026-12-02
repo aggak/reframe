@@ -35,7 +35,6 @@
     let savingFeedbackTimer = null;
     const pendingReads = new Set();
 
-    // Preserve icon and label slots when translating buttons.
     function setLabel(button, text) {
       const slot = button.querySelector("[data-stream-crop-button-label]");
       if (slot) slot.textContent = text;
@@ -92,7 +91,6 @@
       if (destroyed) return;
       clearSavingFeedback();
       autoClaim.checked = ready && storedData[autoClaimKey] === true;
-      // Keep the mixed state until storage confirms whether collection is enabled.
       autoClaim.indeterminate = !ready && (error || autoClaim.indeterminate === true);
       autoClaim.disabled = !ready || Boolean(operation) || confirming;
       autoClaim.setAttribute("aria-disabled", String(autoClaim.disabled));
@@ -113,14 +111,12 @@
     }
 
     function restoreOperationFocus(origin, target) {
-      // Restore lost focus only if the user has not moved to another control.
       if (!destroyed && origin && document.activeElement === document.body) {
         target.focus({ preventScroll: true });
       }
     }
 
     async function readSnapshot() {
-      // Overlay changes received during get() so a stale read cannot re-enable collection.
       const changesDuringRead = {};
       pendingReads.add(changesDuringRead);
       try {
@@ -172,7 +168,6 @@
       operation = "saving";
       pendingPreference = enabled;
       const savedKey = autoClaimKey;
-      // Keep native focus and hover while blocking repeat activation.
       autoClaim.setAttribute("aria-disabled", "true");
       autoClaimStatus.dataset.state = "saving";
       autoClaimStatus.style.minBlockSize = `${autoClaimStatus.getBoundingClientRect().height}px`;
@@ -189,7 +184,6 @@
         await chrome.storage.local.set({ [savedKey]: enabled });
         if (destroyed) return;
         written = true;
-        // Read back writes that another options page may have already replaced.
         const snapshot = await readSnapshot();
         if (destroyed) return;
         storedData = snapshot;
@@ -287,7 +281,6 @@
       setState("loading", t("Deleting…"));
       try {
         onDeletingChange?.(true);
-        // Include concurrent additions while deleting only extension-owned keys.
         const current = await readSnapshot();
         if (destroyed) return;
         const keys = core.getOwnedStorageKeys(current);

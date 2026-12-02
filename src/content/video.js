@@ -101,8 +101,6 @@
       if (stopped || reconnecting) return;
 
       const nextProfileKey = getChannelProfileKey();
-      // Leaving the channel is deliberate navigation, not a dropped stream: Twitch keeps playing
-      // the same video inside its own mini player, so each mode steps aside on its own terms.
       if (!nextProfileKey) {
         setOffChannel?.(true);
         return;
@@ -126,7 +124,6 @@
       setSuspended?.(true);
       try {
         const reconnected = await onReconnect(nextVideo, nextProfileKey, { profileChanged, videoChanged });
-        // A pending save can defer reconnection without abandoning its draft.
         if (reconnected === false && !stopped) {
           reconnecting = false;
           scheduleCheck(180, false);
@@ -244,7 +241,6 @@
         targetWidth, targetHeight
       );
     } catch {
-      // Twitch may replace the video source before this frame is drawn.
     }
   }
 

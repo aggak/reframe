@@ -143,12 +143,10 @@
     settingsView.append(settingsTitle, autoClaim.label, retrySettings, data);
     addView("settings", "Settings", settingsView);
 
-    // The home switcher appears only when there is more than one profile.
     function syncProfileSwitcher() {
       if (!profileRow) return;
       const switchable = !creating && (state?.profiles?.length ?? 0) > 1;
       profileRow.hidden = !switchable || Boolean(view);
-      // The active name is shown either by the switcher or by the Profiles link, never both.
       const active = state?.profiles?.find(({ id }) => id === state.activeProfileId);
       activeSummary.textContent = switchable ? "" : (active?.name ?? "");
     }
