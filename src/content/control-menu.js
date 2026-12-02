@@ -157,6 +157,7 @@
       if (previous === "settings" && next !== previous) settings?.cancelConfirmation({ restoreFocus: false });
       settings?.resetConfirmationView();
       view = next;
+      if (profileRow && view === "profiles" && previous !== "profiles" && shortcuts !== null) void loadShortcuts();
       panel.dataset.streamCropMenuPage = view || "home";
       title.textContent = t(views.get(view)?.label ?? "Reframe");
       title.dataset.streamCropStatusKind = view || "controls";
@@ -295,15 +296,17 @@
         if (!destroyed) setMessage(t("Could not open Chrome shortcut settings."), true);
       }
     });
-    if (profileRow) {
-      (async () => {
-        try {
-          const response = await chrome.runtime.sendMessage({ type: "get-profile-shortcuts" });
-          shortcuts = response?.shortcuts ?? [];
-        } catch { shortcuts = []; }
-        update();
-      })();
+    async function loadShortcuts() {
+      try {
+        const response = await chrome.runtime.sendMessage({ type: "get-profile-shortcuts" });
+        shortcuts = response?.shortcuts ?? [];
+      } catch { shortcuts = []; }
+      update();
     }
+    if (profileRow) void loadShortcuts();
+    events.listen(document, "visibilitychange", () => {
+      if (!document.hidden && profileRow && view === "profiles" && shortcuts !== null) void loadShortcuts();
+    });
     settings = globalThis.StreamCropSettings.create({
       elements: { settingsTitle, autoClaim: autoClaim.input, autoClaimLabel: autoClaim.caption,
         autoClaimStatus, retrySettings, dataTitle, summary, deleteAll, retry, confirmPanel,

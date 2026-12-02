@@ -267,7 +267,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (isRuntimeMessage(message, "open-shortcut-settings")) {
-    if (!isTrustedTwitchContentSender(sender) && !isPopupSender(sender)) {
+    if (!isTrustedTwitchDocumentSender(sender) && !isPopupSender(sender)) {
       sendResponse({ ok: false, reason: "invalid-request" });
       return false;
     }

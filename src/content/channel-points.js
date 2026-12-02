@@ -182,7 +182,7 @@
   }
 
   function start() {
-    if (suspended || pollTimer !== null) return;
+    if (!enabled || suspended || pollTimer !== null) return;
     pollTimer = setInterval(scan, POLL_MS);
     scheduleScan();
   }
