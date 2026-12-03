@@ -1,6 +1,6 @@
 # Reframe Privacy Policy
 
-Last updated: December 2, 2026
+Last updated: December 3, 2026
 
 Reframe enlarges a region you select in a Twitch stream.
 
@@ -8,8 +8,7 @@ Reframe enlarges a region you select in a Twitch stream.
 
 Reframe saves profiles and preferences in the extension’s local storage on your device.
 These include profile names, crop coordinates, display modes, thumbnail settings,
-the active profile, per-channel automatic start and whether the initial viewing hint has
-been shown.
+the active profile and per-channel automatic start.
 The channel identifier from the open Twitch page keeps profiles separate by channel.
 
 Saved data is not synchronized to other devices and stays until you remove it or uninstall
@@ -19,7 +18,7 @@ options page to remove all profiles and preferences.
 ## Video processing
 
 Reframe processes video frames temporarily in your browser to display the selected crop
-and thumbnails, without recording or saving the video.
+and thumbnail, without recording or saving the video.
 
 ## Data sharing
 
