@@ -166,6 +166,8 @@
     volumeLabel.append(element("span", "visually-hidden", t("Volume")), volumeInput, volumeValue);
     stream.append(playPause, mute, volumeLabel);
     const list = element("div", "menu-list");
+    const returnToCrop = createButton("Return to crop", "undo", { kind: "tertiary" });
+    returnToCrop.dataset.menu = "return-to-crop";
     const editFrame = createButton("Edit frame", "crop", { kind: "tertiary" });
     editFrame.dataset.menu = "edit-frame";
     const profilesLink = createButton("Profiles", "profiles", { kind: "tertiary" });
@@ -178,7 +180,7 @@
     const closeView = createButton("Close enlarged view", "close", { kind: "tertiary" });
     closeView.dataset.menu = "close-view";
     for (const link of [profilesLink, displayLink]) link.dataset.menuLink = "";
-    list.append(editFrame, profilesLink, displayLink);
+    list.append(returnToCrop, editFrame, profilesLink, displayLink);
     const closeList = element("div", "menu-list");
     closeList.append(closeView);
 
@@ -361,6 +363,7 @@
 
     function renderHome(controlState) {
       const { profiles, stream: playback } = state;
+      returnToCrop.hidden = !state.manualStream;
       const switchable = profiles.profiles.length > 1;
       homeSwitcher.element.hidden = !switchable;
       homeSwitcher.render(profiles, controlState);
@@ -385,7 +388,7 @@
       for (const control of [playPause, mute, volumeInput]) {
         setControlState(control, { unavailable: controlState.unavailable });
       }
-      for (const control of [editFrame, profilesLink, displayLink]) {
+      for (const control of [returnToCrop, editFrame, profilesLink, displayLink]) {
         setControlState(control, controlState);
       }
       setControlState(closeView, { busy: pending });
@@ -519,6 +522,13 @@
     onActivate(back, () => show("home", { focus: true }));
     onActivate(profilesLink, () => show("profiles", { focus: true }));
     onActivate(displayLink, () => show("display", { focus: true }));
+    onActivate(returnToCrop, async () => {
+      const hadFocus = document.activeElement === returnToCrop;
+      await run("return-to-crop");
+      if (hadFocus && returnToCrop.hidden && document.activeElement === document.body) {
+        editFrame.focus({ preventScroll: true });
+      }
+    });
     onActivate(editFrame, () => { void run("edit-frame"); });
     onActivate(closeView, () => { void run("close"); });
     onActivate(playPause, () => { void send("toggle-playback"); });

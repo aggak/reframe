@@ -108,12 +108,14 @@ def watch_stream_pauses_drawing_and_escape_returns(env):
     env.open_crop()
     env.pg.get_by_role("button", name="Watch the full stream", exact=True).click()
     wait_until(lambda: env.stream_visible() == "true", "the full stream did not appear")
+    check(env.return_hint() == "Press Esc to return to the crop", "clicking the crop did not show the Escape hint")
     env.assert_frozen()
     env.js("document.body.focus()")
     env.pg.keyboard.press("Escape")
     wait_until(lambda: env.stream_visible() == "false", "Escape did not return to the enlarged view")
     env.wait_drawing()
     check(env.js("window.__escapes") == 0, "the Escape that returned to the crop should not reach the page")
+    check(env.return_hint() is None, "the Escape hint stayed after returning to the crop")
 
 
 @e2e
@@ -127,8 +129,18 @@ def cropped_player_keeps_keyboard_controls_without_the_menu_or_guide(env):
     check(env.pg.locator(overlays).count() == 0, "the old menu or guide is still mounted over the player")
     watch.press("Enter")
     wait_until(lambda: env.stream_visible() == "true", "Enter did not reveal the full stream")
-    env.pg.get_by_role("button", name="Return to crop").click()
-    wait_until(lambda: env.stream_visible() == "false", "the return button did not restore the crop")
+    check(env.js(f"document.activeElement === document.querySelector('{ROOT}')"),
+          "revealing the full stream moved keyboard focus away from Reframe")
+    return_overlay = "[data-stream-crop-return-guide], [data-stream-crop-return-button]"
+    check(env.pg.locator(return_overlay).count() == 0, "the old return button is still mounted")
+    hint = env.pg.get_by_text("Press Esc to return to the crop", exact=True)
+    hint.wait_for(state="visible", timeout=1000)
+    hint.wait_for(state="hidden", timeout=4500)
+    check(env.stream_visible() == "true", "the full stream closed when the hint disappeared")
+    env.pg.keyboard.press("Escape")
+    wait_until(lambda: env.stream_visible() == "false", "Escape did not restore the crop")
+    check(env.js("document.activeElement.matches('[data-stream-crop-watch-stream]')"),
+          "returning to the crop did not restore keyboard focus to the watch button")
     env.wait_drawing()
 
 
@@ -201,6 +213,7 @@ def ad_shows_full_stream_and_returns_after(env):
     env.open_crop()
     env.js("window.__showAd()")
     wait_until(lambda: env.stream_visible() == "true", "the ad did not show the full stream")
+    check(env.return_hint() is None, "the Escape hint should not appear for an ad")
     env.js("window.__hideAd()")
     wait_until(lambda: env.stream_visible() == "false", "the enlarged view did not return after the ad")
     env.wait_drawing()

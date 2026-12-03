@@ -20,8 +20,7 @@
         || target.hidden
         || target.closest("[hidden], [inert]")
       ) return;
-      if (state.streamVisible) viewNavigation.focusStream(true);
-      else target.focus({ preventScroll: true });
+      target.focus({ preventScroll: true });
     }
 
     function renderFeedback() {
@@ -85,7 +84,6 @@
       if (open === state.menuOpen) return;
       state.menuOpen = open;
       renderFeedback();
-      viewNavigation.sync();
       if (!open) syncAdBreakView();
     }
 
