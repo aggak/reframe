@@ -27,10 +27,12 @@ def popup_outside_twitch_offers_to_open_twitch(env):
 
 @e2e
 def popup_outside_channel_explains_live_only(env):
-    page = env.popup({"id": UNKNOWN_TAB_ID, "url": "https://www.twitch.tv/directory"})
-    state = wait_error(page)
-    check(state["title"] == "Open a live channel", f"unexpected title {state['title']!r}")
-    check(state["actions"] == [], f"there should be no actions, got {state['actions']}")
+    for path in ("/directory", "/login", "/popout/gaules/chat", "/gaules/about", "/gaules/clip/abc"):
+        page = env.popup({"id": UNKNOWN_TAB_ID, "url": f"https://www.twitch.tv{path}"})
+        state = wait_error(page)
+        check(state["title"] == "Open a live channel", f"unexpected title {state['title']!r} for {path}")
+        check(state["actions"] == [], f"there should be no actions for {path}, got {state['actions']}")
+        page.close()
 
 
 @e2e
@@ -159,13 +161,24 @@ def extension_action_opens_the_native_popup_on_the_active_stream(env):
 def options_page_deletes_all_saved_data(env):
     env.seed({
         "__stream_crop_profile:canala": profile_store(["One"]),
-        "__stream_crop_view_hint_seen": True,
+        "__twitch_facecam_old_setting": True,
         "unrelated_key": 1
     })
     page = env.watch(env.ctx.new_page())
     page.goto(f"chrome-extension://{env.extension_id}/src/options/options.html")
     wait_until(lambda: page.evaluate("document.querySelector('#data-summary').textContent") == "Profiles for 1 channel",
                "options page did not load saved data")
+    delete_button = page.evaluate("""() => {
+      const button = document.querySelector('#delete-all');
+      const label = button.querySelector('[data-stream-crop-button-label]');
+      return {
+        iconOnly: button.hasAttribute('data-stream-crop-icon-only'),
+        labelHidden: label.hidden,
+        labelText: label.textContent
+      };
+    }""")
+    check(delete_button == {"iconOnly": False, "labelHidden": False, "labelText": "Delete all data"},
+          f"delete all button should show its label next to the trash icon, got {delete_button}")
     page.click("#delete-all")
     wait_until(lambda: page.evaluate("!document.querySelector('#confirm').hidden"),
                "delete confirmation did not appear")

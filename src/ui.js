@@ -148,6 +148,7 @@
     }
     button.setAttribute("aria-label", label);
     if (iconOnly) button.title = label;
+    else button.removeAttribute("title");
   }
 
   function getOverlayHost() {

@@ -356,6 +356,7 @@
       const result = await run(command, payload);
       if (!result || result.ok || !state || state.view !== "crop") return;
       const { reason } = result;
+      if (reason === "storage" && state.feedback?.tone === "error") return;
       setMessage(reason === "duplicate-name" ? t("That profile name is already in use.")
         : reason === "empty-name" ? t("Enter a profile name.")
           : t("Could not update the profiles."), true);
@@ -394,6 +395,16 @@
       setControlState(closeView, { busy: pending });
     }
 
+    function isProfileNameUnchanged() {
+      return !creating && core.normalizeProfileName(nameInput.value, "") === renderedName;
+    }
+
+    function updateSaveState(controlState = state
+      ? { unavailable: state.suspended, busy: pending || state.busy }
+      : { unavailable: true, busy: false }) {
+      setControlState(save, { ...controlState, busy: controlState.busy || isProfileNameUnchanged() });
+    }
+
     function renderProfiles(controlState) {
       const { profiles } = state;
       const active = getActiveProfile();
@@ -426,9 +437,10 @@
         number: active.shortcutSlot, shortcut: shortcutText
       }));
       shortcut.title = shortcut.getAttribute("aria-label");
-      for (const control of [nameInput, save, createProfile, remove, cancel, shortcut, autoStart.input]) {
+      for (const control of [nameInput, createProfile, remove, cancel, shortcut, autoStart.input]) {
         setControlState(control, controlState);
       }
+      updateSaveState(controlState);
     }
 
     function renderDisplay(controlState) {
@@ -470,7 +482,8 @@
       if (feedbackMessage.textContent !== current.message) feedbackMessage.textContent = current.message;
       feedbackAction.hidden = !current.action;
       if (current.action) {
-        setButtonContent(feedbackAction, current.action.label, current.action.icon, { iconOnly: true });
+        setButtonContent(feedbackAction, current.action.label, current.action.icon,
+          { iconOnly: current.action.icon === "close" });
       }
     }
 
@@ -542,7 +555,10 @@
     for (const eventName of ["pointerup", "pointercancel", "blur"]) {
       volumeInput.addEventListener(eventName, () => { volumeDragging = false; });
     }
-    nameInput.addEventListener("input", () => setMessage());
+    nameInput.addEventListener("input", () => {
+      setMessage();
+      updateSaveState();
+    });
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       if (isBlocked(save)) return;
@@ -562,6 +578,7 @@
       void runProfileCommand(creating ? "create-profile" : "rename-profile",
         creating ? { name } : { profileId: activeId, name });
     });
+    save.addEventListener("blur", () => updateSaveState());
     onActivate(createProfile, () => {
       creating = true;
       nameInput.value = "";
@@ -570,8 +587,14 @@
       nameInput.focus({ preventScroll: true });
     });
     onActivate(cancel, cancelCreation);
-    onActivate(remove, () => {
-      void runProfileCommand("delete-profile", { profileId: state.profiles.activeProfileId });
+    onActivate(remove, async () => {
+      const hadFocus = document.activeElement === remove;
+      await runProfileCommand("delete-profile", { profileId: state.profiles.activeProfileId });
+      if (hadFocus && remove.hidden && document.activeElement === document.body) {
+        const target = !feedback.hidden && !feedbackAction.hidden ? feedbackAction
+          : !createProfile.hidden ? createProfile : nameInput;
+        target.focus({ preventScroll: true });
+      }
     });
     autoStart.input.addEventListener("change", () => {
       void runProfileCommand("set-auto-start", { enabled: autoStart.input.checked });

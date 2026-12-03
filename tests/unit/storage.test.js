@@ -26,18 +26,20 @@ test("stringifyCanonicalStorageValue ignores key order but keeps array order", (
 });
 
 test("getOwnedStorageKeys returns only keys that belong to the extension", () => {
+  assert.equal(core.VIEW_HINT_SEEN_KEY, undefined);
+  assert.equal(core.ONBOARDING_COMPLETE_KEY, undefined);
   const storage = {
     [`${core.PROFILE_KEY_PREFIX}streamer`]: {},
-    [core.VIEW_HINT_SEEN_KEY]: true,
-    [core.ONBOARDING_COMPLETE_KEY]: true,
     [`${core.LEGACY_PROFILE_KEY_PREFIX}streamer`]: {},
     [`${core.LEGACY_KEY_PREFIX}old_setting`]: true,
     __stream_crop_channel_points_auto_claim: true,
     "__stream_crop_channel_points:streamer": 1,
+    __stream_crop_view_hint_seen: true,
+    __stream_crop_onboarding_complete: true,
     other_extension_key: 1,
     __stream_crop_other: {}
   };
-  assert.deepEqual(plain(core.getOwnedStorageKeys(storage)).sort(), Object.keys(storage).slice(0, 7).sort());
+  assert.deepEqual(plain(core.getOwnedStorageKeys(storage)).sort(), Object.keys(storage).slice(0, 5).sort());
   assert.deepEqual(plain(core.getOwnedStorageKeys()), []);
 });
 
@@ -50,7 +52,8 @@ test("onInstalled migrates legacy profiles and deletes retired keys", async () =
     [`${core.LEGACY_KEY_PREFIX}channel_points_auto_claim`]: true,
     __stream_crop_channel_points_auto_claim: true,
     "__stream_crop_channel_points:streamer": 1,
-    [core.VIEW_HINT_SEEN_KEY]: true,
+    __stream_crop_view_hint_seen: true,
+    __stream_crop_onboarding_complete: true,
     unrelated: 1
   };
   let onInstalled = null;
@@ -77,15 +80,16 @@ test("onInstalled migrates legacy profiles and deletes retired keys", async () =
   assert.deepEqual(data, {
     [`${core.PROFILE_KEY_PREFIX}migrated`]: { crop: { x: 0, y: 0, width: 0.5, height: 0.5 } },
     [`${core.PROFILE_KEY_PREFIX}existing`]: { crop: { x: 0.2, y: 0.2, width: 0.4, height: 0.4 } },
-    [core.VIEW_HINT_SEEN_KEY]: true,
     unrelated: 1
   });
 });
 
-test("onInstalled removes retired preference key even without legacy keys", async () => {
+test("onInstalled removes retired keys even without legacy keys", async () => {
   const { createContext, runScript } = require("./load");
   const data = {
     __stream_crop_channel_points_auto_claim: true,
+    __stream_crop_view_hint_seen: true,
+    __stream_crop_onboarding_complete: true,
     [`${core.PROFILE_KEY_PREFIX}streamer`]: { version: 3 }
   };
   let onInstalled = null;

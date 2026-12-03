@@ -9,6 +9,10 @@ const {
   isRuntimeMessage
 } = globalThis.StreamCropCore;
 const POPUP_URL = chrome.runtime.getURL("src/popup/popup.html");
+const RETIRED_STORAGE_KEYS = new Set([
+  "__stream_crop_view_hint_seen",
+  "__stream_crop_onboarding_complete"
+]);
 const PROFILE_SHORTCUT_COMMANDS = Object.freeze({
   "activate-profile-1": 1,
   "activate-profile-2": 2,
@@ -21,6 +25,7 @@ chrome.runtime.onInstalled.addListener(async () => {
     const removedKeys = Object.keys(stored).filter((key) => (
       key.startsWith(LEGACY_KEY_PREFIX)
       || key.startsWith(RETIRED_CHANNEL_POINTS_KEY_PREFIX)
+      || RETIRED_STORAGE_KEYS.has(key)
     ));
     if (!removedKeys.length) return;
     const carried = {};

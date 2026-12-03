@@ -136,15 +136,16 @@ function setup(initial = {}, { failReads = false, keepsFocusOnHiddenElements = f
 }
 
 const PROFILE = "__stream_crop_profile:";
-const VIEW_HINT_SEEN = "__stream_crop_view_hint_seen";
+const LEGACY_PREFERENCE = "__twitch_facecam_old_setting";
 
 test("settings describe what is saved, ignoring other extensions' data", async (t) => {
   const cases = [
     [{}, "No saved data.", "empty"],
     [{ unrelated: 1 }, "No saved data.", "empty"],
-    [{ [VIEW_HINT_SEEN]: true }, "Saved preferences", "ready"],
+    [{ __stream_crop_view_hint_seen: true, __stream_crop_onboarding_complete: true }, "No saved data.", "empty"],
+    [{ [LEGACY_PREFERENCE]: true }, "Saved preferences", "ready"],
     [{ [`${PROFILE}a`]: {} }, "Profiles for 1 channel", "ready"],
-    [{ [`${PROFILE}a`]: {}, [`${PROFILE}b`]: {}, [VIEW_HINT_SEEN]: true }, "Profiles for 2 channels", "ready"]
+    [{ [`${PROFILE}a`]: {}, [`${PROFILE}b`]: {}, [LEGACY_PREFERENCE]: true }, "Profiles for 2 channels", "ready"]
   ];
   for (const [data, message, state] of cases) {
     await t.test(message, async () => {
@@ -157,7 +158,7 @@ test("settings describe what is saved, ignoring other extensions' data", async (
 });
 
 test("delete all asks for confirmation and removes only the extension's keys", async () => {
-  const { elements, storage, document } = setup({ [`${PROFILE}a`]: {}, [VIEW_HINT_SEEN]: true, unrelated: 1 });
+  const { elements, storage, document } = setup({ [`${PROFILE}a`]: {}, [LEGACY_PREFERENCE]: true, unrelated: 1 });
   await waitFor(() => !elements.deleteAll.disabled, "ready");
   elements.deleteAll.focus();
   elements.deleteAll.click();
@@ -244,11 +245,11 @@ test("changes from other tabs update the summary", async () => {
   await waitFor(() => elements.summary.dataset.state === "ready", "ready");
   await storage.local.set({ [`${PROFILE}b`]: {}, unrelated: 1 });
   assert.equal(elements.summary.textContent, "Profiles for 2 channels");
-  await storage.local.set({ [VIEW_HINT_SEEN]: true });
+  await storage.local.set({ [LEGACY_PREFERENCE]: true });
   assert.equal(elements.summary.textContent, "Profiles for 2 channels");
   await storage.local.remove([`${PROFILE}a`, `${PROFILE}b`]);
   assert.equal(elements.summary.textContent, "Saved preferences");
-  await storage.local.remove([VIEW_HINT_SEEN]);
+  await storage.local.remove([LEGACY_PREFERENCE]);
   assert.equal(elements.summary.textContent, "No saved data.");
 });
 
@@ -263,16 +264,19 @@ test("Try again that finds no saved data moves focus to the summary", async () =
   assert.equal(document.activeElement, elements.summary);
 });
 
-test("cancelling after another tab deleted the data moves focus to the summary", async () => {
+test("confirmation closes itself and moves focus to summary when another tab deletes all data", async () => {
   const { elements, storage, document } = setup({ [`${PROFILE}a`]: {} });
   await waitFor(() => !elements.deleteAll.disabled, "ready");
   elements.deleteAll.focus();
   elements.deleteAll.click();
+  assert.equal(elements.confirmPanel.hidden, false);
   await storage.local.remove([`${PROFILE}a`]);
-  elements.cancelDelete.click();
   await waitFor(() => elements.confirmPanel.hidden, "closed");
+  await waitFor(() => document.activeElement === elements.summary, "focus on summary");
+  assert.equal(elements.deleteAll.hidden, false);
+  assert.equal(elements.deleteAll.disabled, true);
   assert.equal(elements.summary.dataset.state, "empty");
-  assert.equal(document.activeElement, elements.summary);
+  assert.equal(elements.summary.textContent, "No saved data.");
 });
 
 test("a failed deletion moves focus to Try again while the hidden button still holds it", async () => {

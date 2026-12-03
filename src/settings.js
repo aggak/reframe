@@ -194,6 +194,7 @@
       applyChanges(storedData, relevantChanges);
       if (!ready || operation) return;
       renderSavedData();
+      if (confirming && ownedKeys.length === 0) cancelConfirmation();
     }
 
     function onDeleteAllClick() {

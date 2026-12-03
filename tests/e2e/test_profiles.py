@@ -262,3 +262,97 @@ def profile_name_draft_and_error_are_reset_on_channel_change(env):
           "the validation error carried over to the new channel")
     name_input.press("Enter")
     check(profile_names(env.stored("canalb")) == ["Bee"], "Enter saved the previous channel's draft")
+
+
+@e2e
+def storage_failure_on_profile_action_shows_only_the_page_feedback(env):
+    menu = open_profiles(env, ["One", "Two"])
+    env.in_content_script("""() => {
+      chrome.storage.local.set = () => Promise.reject(new Error("storage failed"));
+    }""")
+    menu.click("auto-start")
+    wait_until(lambda: menu.feedback() == "Could not save the automatic start setting.",
+               "the page error banner did not appear for auto-start")
+    check(menu.text("profile-message") == "",
+          f"expected no duplicate form error for auto-start, got {menu.text('profile-message')!r}")
+    menu.click("delete-profile")
+    wait_until(lambda: menu.feedback() == "Could not save the profile changes.",
+               "the page error banner did not appear for delete-profile")
+    check(menu.text("profile-message") == "",
+          f"expected no duplicate form error for delete-profile, got {menu.text('profile-message')!r}")
+
+
+@e2e
+def deleting_profile_from_keyboard_moves_focus_to_undo(env):
+    menu = open_profiles(env, ["One", "Two"])
+    delete_button = menu.page.locator(menu.control("delete-profile"))
+    delete_button.focus()
+    delete_button.press("Enter")
+    wait_until(lambda: profile_names(env.stored()) == ["Two"], "the active profile was not deleted")
+    wait_until(lambda: menu.feedback() == "Profile deleted", "the deletion notice did not appear")
+    check(menu.hidden("delete-profile"), "the delete button should be hidden with one profile left")
+    check(menu.js("document.activeElement === document.querySelector('[data-menu=feedback-action]')"),
+          "focus did not move to the Undo button")
+
+
+@e2e
+def feedback_shows_undo_label_and_keeps_dismiss_icon_only(env):
+    menu = open_profiles(env, ["One", "Two"])
+    action_state = """() => {
+      const button = document.querySelector('#popup-menu [data-menu="feedback-action"]');
+      const label = button.querySelector('[data-stream-crop-button-label]');
+      return {
+        iconOnly: button.hasAttribute('data-stream-crop-icon-only'),
+        labelHidden: label.hidden,
+        labelText: label.textContent,
+        title: button.getAttribute('title')
+      };
+    }"""
+    menu.click("delete-profile")
+    wait_until(lambda: menu.feedback() == "Profile deleted", "the deletion notice did not appear")
+    undo_state = menu.js(action_state)
+    check(undo_state == {"iconOnly": False, "labelHidden": False, "labelText": "Undo", "title": None},
+          f"Undo button should show its label next to the icon, got {undo_state}")
+    env.in_content_script("""() => {
+      chrome.storage.local.set = () => Promise.reject(new Error("storage failed"));
+    }""")
+    menu.click("auto-start")
+    wait_until(lambda: menu.feedback() == "Could not save the automatic start setting.",
+               "the error notice did not appear")
+    dismiss_state = menu.js(action_state)
+    check(dismiss_state == {"iconOnly": True, "labelHidden": True, "labelText": "Dismiss", "title": "Dismiss"},
+          f"Dismiss button should stay icon-only, got {dismiss_state}")
+
+
+@e2e
+def save_button_stays_disabled_until_profile_name_changes(env):
+    menu = open_profiles(env, ["One", "Two"])
+    save_disabled = ("document.querySelector('#popup-menu [data-menu=\"save-profile\"]')"
+                     ".getAttribute('aria-disabled') === 'true'")
+    check(menu.js(save_disabled) is True, "Save should start disabled when the name has not changed")
+    menu.page.fill(NAME_INPUT, "  One  ")
+    check(menu.js(save_disabled) is True, "Save should stay disabled for the same normalized name")
+    menu.page.fill(NAME_INPUT, "Main cam")
+    check(menu.js(save_disabled) is False, "Save should enable once the profile name changes")
+    menu.page.fill(NAME_INPUT, "One")
+    check(menu.js(save_disabled) is True, "Save should disable again when reverted to the current name")
+    menu.page.fill(NAME_INPUT, "Main cam")
+    menu.click("save-profile")
+    wait_until(lambda: profile_names(env.stored()) == ["Main cam", "Two"], "the renamed profile was not saved")
+    wait_until(lambda: menu.js(save_disabled) is True, "Save should disable again after saving the new name")
+    env.in_content_script("""() => { const set = chrome.storage.local.set.bind(chrome.storage.local);
+      chrome.storage.local.set = items => new Promise((resolve, reject) =>
+        setTimeout(() => set(items).then(resolve, reject), 50)); }""")
+    menu.page.fill(NAME_INPUT, "Main view")
+    menu.page.focus('#popup-menu [data-menu="save-profile"]')
+    menu.page.keyboard.press("Enter")
+    wait_until(lambda: profile_names(env.stored()) == ["Main view", "Two"], "the keyboard rename was not saved")
+    wait_until(lambda: menu.js(save_disabled) is True, "Save should be blocked after the keyboard rename")
+    check(menu.js("document.activeElement.matches('#popup-menu [data-menu=\"save-profile\"]')"),
+          "keyboard focus left Save after it became blocked")
+    check(menu.js("getComputedStyle(document.activeElement).opacity") != "1", "blocked Save still looks enabled")
+    menu.page.keyboard.press("Tab")
+    wait_until(lambda: menu.js("document.querySelector('#popup-menu [data-menu=\"save-profile\"]').disabled"),
+               "Save did not become disabled after losing focus")
+    menu.click("new-profile")
+    check(menu.js(save_disabled) is False, "Create should be enabled when creating a new profile")
