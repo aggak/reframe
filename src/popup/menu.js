@@ -2,6 +2,7 @@
   if (globalThis.StreamCropPopupMenu) return;
 
   const core = globalThis.StreamCropCore;
+  const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
   const SHORTCUT_SETTINGS_URL = "chrome://extensions/shortcuts";
   const DEFAULT_ACTION_SHORTCUT = "Alt+Shift+F";
   const PROFILE_SHORTCUT_COMMAND = /^activate-profile-(\d+)$/;
@@ -40,6 +41,7 @@
     let renderedName = "";
     let volumeDragging = false;
     let shown = false;
+    let announcedFeedbackId = 0;
 
     function element(tag, className = "", text = "") {
       const node = document.createElement(tag);
@@ -60,6 +62,20 @@
       input.type = "checkbox";
       label.append(input, element("span", "", text));
       return { label, input };
+    }
+
+    function createUndoRing() {
+      const svg = document.createElementNS(SVG_NAMESPACE, "svg");
+      svg.classList.add("menu-undo-ring");
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("focusable", "false");
+      const track = document.createElementNS(SVG_NAMESPACE, "rect");
+      track.classList.add("menu-undo-ring-track");
+      const progress = document.createElementNS(SVG_NAMESPACE, "rect");
+      progress.classList.add("menu-undo-ring-progress");
+      progress.setAttribute("pathLength", "100");
+      svg.append(track, progress);
+      return svg;
     }
 
     function isBlocked(control) {
@@ -244,8 +260,10 @@
       const iconAction = { kind: "tertiary", iconOnly: true };
       const edit = createButton(cropLabel, "crop", iconAction);
       edit.dataset.menu = "crop-thumbnail";
-      const reset = createButton(resetLabel, "refresh", iconAction);
+      const reset = createButton(resetLabel, "refresh",
+        { ...iconAction, iconVariants: ["refresh", "undo"] });
       reset.dataset.menu = "reset-thumbnail-crop";
+      reset.append(createUndoRing());
       const position = createButton(name, "cornerBottomRight",
         { ...iconAction, iconVariants: Object.values(THUMBNAIL_CORNER_ICONS) });
       position.dataset.menu = "move-thumbnail";
@@ -257,13 +275,22 @@
       tools.append(edit, reset, position, size);
       row.append(toggle.label, tools, summary);
       thumbnailsGroup.append(row);
+      const entry = {
+        key, letter, resetLabel, toggle: toggle.input, edit, reset, undoId: 0, roleGuardUntil: 0,
+        position, size, summary
+      };
       toggle.input.addEventListener("change", () => {
         void run(toggle.input.checked ? "show-thumbnail" : "hide-thumbnail", { target: key });
       });
-      for (const action of [edit, reset, position, size]) {
+      for (const action of [edit, position, size]) {
         onActivate(action, () => { void run(action.dataset.menu, { target: key }); });
       }
-      return { key, letter, toggle: toggle.input, edit, reset, position, size, summary };
+      onActivate(reset, (event) => {
+        if (event.detail > 1 || performance.now() < entry.roleGuardUntil) return;
+        if (reset.dataset.undo === "true") void send("feedback-action");
+        else void run("reset-thumbnail-crop", { target: key });
+      });
+      return entry;
     });
 
     const emptyText = element("p", "menu-empty-text", t("Select an area of the stream to enlarge."));
@@ -279,10 +306,14 @@
     feedback.dataset.menu = "feedback";
     feedback.hidden = true;
     const feedbackMessage = element("span", "menu-feedback-message");
-    const feedbackAction = createButton("Dismiss", "close",
-      { iconOnly: true, iconVariants: ["undo", "close"] });
+    const feedbackAction = createButton("Dismiss", "close", { kind: "tertiary", iconOnly: true });
     feedbackAction.dataset.menu = "feedback-action";
     feedback.append(feedbackMessage, feedbackAction);
+    const liveStatus = element("span", "visually-hidden");
+    liveStatus.dataset.menu = "live-status";
+    liveStatus.setAttribute("role", "status");
+    liveStatus.setAttribute("aria-live", "polite");
+    liveStatus.setAttribute("aria-atomic", "true");
 
     const views = {
       home: element("div", "menu-view"),
@@ -299,7 +330,7 @@
       node.dataset.view = key;
       node.hidden = true;
     }
-    container.append(notice, ...Object.values(views), feedback);
+    container.append(notice, ...Object.values(views), feedback, liveStatus);
 
     function setMessage(text = "", error = false) {
       message.textContent = text;
@@ -450,10 +481,33 @@
         const item = state.thumbnails.find(({ key }) => key === row.key);
         if (!item) continue;
         const hidden = { ...controlState, unavailable: controlState.unavailable || !item.enabled };
+        const undo = state.feedback?.target === row.key ? state.feedback : null;
+        const resetHadFocus = document.activeElement === row.reset;
         row.toggle.checked = item.enabled;
         setControlState(row.toggle, controlState);
         for (const action of [row.edit, row.position, row.size]) setControlState(action, hidden);
-        setControlState(row.reset, { ...hidden, unavailable: hidden.unavailable || !item.cropped });
+        setControlState(row.reset, undo ? hidden : { ...hidden, unavailable: hidden.unavailable || !item.cropped });
+        const nextUndo = String(Boolean(undo));
+        if (row.reset.dataset.undo && row.reset.dataset.undo !== nextUndo) {
+          row.roleGuardUntil = performance.now() + 400;
+        }
+        row.reset.dataset.undo = nextUndo;
+        if (undo) {
+          setButtonContent(row.reset, undo.action.label, undo.action.icon, { iconOnly: true });
+          if (row.undoId !== undo.id) {
+            row.undoId = undo.id;
+            const elapsed = Math.max(0, undo.duration - (undo.expiresAt - Date.now()));
+            row.reset.style.setProperty("--sc-undo-duration", `${undo.duration}ms`);
+            row.reset.style.setProperty("--sc-undo-delay", `-${elapsed}ms`);
+          }
+        } else {
+          row.undoId = 0;
+          setButtonContent(row.reset, t(row.resetLabel), "refresh", { iconOnly: true });
+          if (resetHadFocus && row.reset.disabled) {
+            const fallback = !row.edit.disabled ? row.edit : row.toggle;
+            if (!fallback.disabled) fallback.focus({ preventScroll: true });
+          }
+        }
         setButtonContent(row.position, t("Move thumbnail {letter} from the {corner} to the {next}.", {
           letter: row.letter,
           corner: t(THUMBNAIL_CORNER_LABELS[item.corner]),
@@ -472,18 +526,29 @@
 
     function renderFeedback() {
       const current = state.view === "crop" ? state.feedback : null;
-      feedback.hidden = !current;
-      if (!current) {
+      const inline = Boolean(current?.target);
+      if (inline) {
+        if (announcedFeedbackId !== current.id) {
+          announcedFeedbackId = current.id;
+          if (shown) liveStatus.textContent = current.message;
+        }
+      } else if (announcedFeedbackId) {
+        announcedFeedbackId = 0;
+        liveStatus.textContent = "";
+      }
+      const bar = inline ? null : current;
+      feedback.hidden = !bar;
+      if (!bar) {
         feedbackMessage.textContent = "";
         return;
       }
-      feedback.dataset.tone = current.tone;
-      feedbackMessage.setAttribute("role", current.tone === "error" ? "alert" : "status");
-      if (feedbackMessage.textContent !== current.message) feedbackMessage.textContent = current.message;
-      feedbackAction.hidden = !current.action;
-      if (current.action) {
-        setButtonContent(feedbackAction, current.action.label, current.action.icon,
-          { iconOnly: current.action.icon === "close" });
+      feedback.dataset.tone = bar.tone;
+      feedbackMessage.setAttribute("role", bar.tone === "error" ? "alert" : "status");
+      if (feedbackMessage.textContent !== bar.message) feedbackMessage.textContent = bar.message;
+      feedbackAction.hidden = !bar.action;
+      if (bar.action) {
+        setButtonContent(feedbackAction, bar.action.label, bar.action.icon,
+          { iconOnly: bar.action.icon === "close" });
       }
     }
 

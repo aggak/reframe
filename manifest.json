@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extensionStoreName__",
   "short_name": "__MSG_extensionName__",
-  "version": "2.1.86",
+  "version": "2.1.89",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "permissions": ["scripting", "storage"],

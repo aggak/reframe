@@ -503,6 +503,72 @@
   gap: var(--sc-space-1);
 }
 
+[data-menu="reset-thumbnail-crop"] {
+  position: relative;
+  transition-property: color, opacity, scale;
+}
+
+[data-menu="reset-thumbnail-crop"] [data-stream-crop-icon-swap] > svg {
+  transition: opacity var(--sc-motion-icon) var(--sc-ease), transform var(--sc-motion-icon) var(--sc-ease);
+}
+
+[data-menu="reset-thumbnail-crop"] [data-stream-crop-icon="refresh"][data-stream-crop-icon-active="false"] {
+  transform: rotate(-45deg) scale(0.85);
+}
+
+[data-menu="reset-thumbnail-crop"] [data-stream-crop-icon="undo"][data-stream-crop-icon-active="false"] {
+  transform: rotate(45deg) scale(0.85);
+}
+
+[data-menu="reset-thumbnail-crop"][data-undo="true"] {
+  color: var(--sc-frame);
+}
+
+.button .menu-undo-ring {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--sc-motion-fast) var(--sc-ease);
+}
+
+[data-menu="reset-thumbnail-crop"][data-undo="true"] .menu-undo-ring {
+  opacity: 1;
+}
+
+.button .menu-undo-ring rect {
+  x: 0.75px;
+  y: 0.75px;
+  width: calc(100% - 1.5px);
+  height: calc(100% - 1.5px);
+  rx: calc(var(--sc-radius-control) - 0.75px);
+  fill: none;
+  stroke-width: 1.5px;
+}
+
+.button .menu-undo-ring-track {
+  stroke: var(--sc-frame-border);
+}
+
+.button .menu-undo-ring-progress {
+  stroke: var(--sc-frame);
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+  stroke-linecap: round;
+}
+
+[data-menu="reset-thumbnail-crop"][data-undo="true"] .menu-undo-ring-progress {
+  animation: undo-ring-drain var(--sc-undo-duration) linear var(--sc-undo-delay, 0ms) forwards;
+}
+
+@keyframes undo-ring-drain {
+  to {
+    stroke-dashoffset: 100;
+  }
+}
+
 .menu-thumbnail-summary {
   grid-column: 1 / -1;
   padding-inline-start: calc(13px + var(--sc-space-3));
@@ -537,19 +603,13 @@
 }
 
 .menu-feedback {
-  --sc-feedback-marker: var(--sc-muted);
-  display: grid;
-  grid-template-columns: 0.667em minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--sc-space-3);
-  min-block-size: calc(var(--sc-control-size) + 2 * var(--sc-space-2));
-  padding: var(--sc-space-2) var(--sc-space-2) var(--sc-space-2) var(--sc-space-4);
-  border: 1px solid var(--sc-border-subtle);
-  border-radius: var(--sc-radius-control);
-  color: var(--sc-text);
-  background: var(--sc-feedback-bg);
-  font-size: var(--sc-font-small);
-  font-weight: var(--sc-weight-label);
+  padding-inline: var(--sc-space-1);
+  color: var(--sc-muted);
+  font-size: var(--sc-font-caption);
   line-height: var(--sc-line-tight);
   overflow-wrap: anywhere;
   transition: opacity var(--sc-motion-fast) var(--sc-ease);
@@ -561,29 +621,30 @@
   }
 }
 
-.menu-feedback::before {
-  inline-size: 0.533em;
-  block-size: 0.533em;
-  border-radius: 50%;
-  background: var(--sc-feedback-marker);
-  content: "";
-}
-
-.menu-feedback[data-tone="success"] {
-  --sc-feedback-marker: var(--sc-success);
-  border-color: var(--sc-success-border);
-}
-
 .menu-feedback[data-tone="error"] {
-  --sc-feedback-marker: var(--sc-danger);
-  border-color: var(--sc-error-border);
-  background: var(--sc-error-bg);
+  color: var(--sc-danger);
+}
+
+.menu-feedback .button:not([data-stream-crop-icon-only]) {
+  min-height: 0;
+  padding: var(--sc-space-1) var(--sc-space-2);
+  color: var(--sc-frame);
+  font-size: inherit;
+}
+
+.menu-feedback .button:not([data-stream-crop-icon-only]) [data-stream-crop-icon-slot] {
+  display: none;
 }
 
 @media (hover: hover) {
   .button.tertiary:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--sc-text);
     background: var(--sc-hover-surface);
+  }
+
+  [data-menu="reset-thumbnail-crop"][data-undo="true"]:hover:not(:disabled, [aria-disabled="true"]),
+  .menu-feedback .button:not([data-stream-crop-icon-only]):hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--sc-frame);
   }
 
   .menu-list .button:hover:not(:disabled, [aria-disabled="true"]) svg {
@@ -627,7 +688,16 @@
     border-color: ButtonText;
   }
 
-  .menu-feedback::before {
-    background: CanvasText;
+  .menu-feedback .button:not([data-stream-crop-icon-only]),
+  [data-menu="reset-thumbnail-crop"][data-undo="true"] {
+    color: LinkText;
+  }
+
+  .button .menu-undo-ring-track {
+    stroke: CanvasText;
+  }
+
+  .button .menu-undo-ring-progress {
+    stroke: Highlight;
   }
 }

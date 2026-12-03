@@ -102,6 +102,7 @@
     "That profile name is already in use.": "Esse nome de perfil já está em uso.",
     "Profile renamed": "Perfil renomeado",
     "Profile deleted": "Perfil excluído",
+    "Thumbnail crop removed": "Recorte da miniatura removido",
     "Extension settings": "Configurações da extensão",
     "Settings": "Configurações",
     "Local data": "Dados locais",
