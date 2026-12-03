@@ -3,9 +3,7 @@
 
   const ROOT_ID = "__stream_crop_root";
   const PROFILE_KEY_PREFIX = "__stream_crop_profile:";
-  const VIEW_HINT_SEEN_KEY = "__stream_crop_view_hint_seen";
   const MENU_PORT_NAME = "reframe-menu";
-  const ONBOARDING_COMPLETE_KEY = "__stream_crop_onboarding_complete";
   const PROFILE_STORE_VERSION = 3;
   const DEFAULT_PROFILE_ID = "default";
   const THUMBNAIL_CORNERS = Object.freeze(["bottom-right", "bottom-left", "top-left", "top-right"]);
@@ -24,10 +22,11 @@
   const LEGACY_PROFILE_KEY_PREFIX = `${LEGACY_KEY_PREFIX}profile:`;
   const RETIRED_CHANNEL_POINTS_KEY_PREFIX = "__stream_crop_channel_points";
   const RESERVED_TWITCH_PATHS = new Set([
-    "browse", "clip", "collections", "communities", "community", "creatorcamp",
-    "dashboard", "directory", "downloads", "drops", "event", "following",
-    "friends", "inventory", "jobs", "messages", "p", "prime", "products",
-    "search", "settings", "subscriptions", "team", "teams", "turbo", "u",
+    "bits", "browse", "clip", "collections", "communities", "community",
+    "creatorcamp", "dashboard", "directory", "downloads", "drops", "embed",
+    "event", "following", "friends", "inventory", "jobs", "login", "messages",
+    "moderator", "p", "popout", "prime", "products", "search", "settings",
+    "signup", "store", "subscriptions", "team", "teams", "turbo", "u",
     "videos", "wallet"
   ]);
 
@@ -125,7 +124,7 @@
     "Select an area of the stream to enlarge.": "Selecione uma área da transmissão para ampliar.",
     "Open menu:": "Abrir menu:",
     "Default menu shortcut:": "Atalho padrão do menu:",
-    "Menu shortcut: Not assigned": "Atalho do menu: não atribuído",
+    "Menu shortcut: Not assigned": "Atalho do menu: não configurado",
     "Default": "Padrão",
     "Profile {number}": "Perfil {number}",
     "Delete profile": "Excluir perfil",
@@ -210,8 +209,10 @@
   }
 
   function getChannelProfileKey(pathname = "") {
-    const channel = String(pathname).split("/").filter(Boolean)[0]?.toLowerCase();
-    if (!channel || RESERVED_TWITCH_PATHS.has(channel) || !/^[a-z0-9_]+$/.test(channel)) {
+    const segments = String(pathname).split("/").filter(Boolean);
+    if (segments.length !== 1) return null;
+    const channel = segments[0].toLowerCase();
+    if (RESERVED_TWITCH_PATHS.has(channel) || !/^[a-z0-9_]+$/.test(channel)) {
       return null;
     }
     return `${PROFILE_KEY_PREFIX}${channel}`;
@@ -479,8 +480,6 @@
   function getOwnedStorageKeys(storage = {}) {
     return Object.keys(storage).filter((key) => (
       key.startsWith(PROFILE_KEY_PREFIX)
-      || key === VIEW_HINT_SEEN_KEY
-      || key === ONBOARDING_COMPLETE_KEY
       || key.startsWith(LEGACY_KEY_PREFIX)
       || key.startsWith(RETIRED_CHANNEL_POINTS_KEY_PREFIX)
     ));
@@ -498,8 +497,6 @@
   globalThis.StreamCropCore = Object.freeze({
     ROOT_ID,
     PROFILE_KEY_PREFIX,
-    ONBOARDING_COMPLETE_KEY,
-    VIEW_HINT_SEEN_KEY,
     MENU_PORT_NAME,
     PROFILE_STORE_VERSION,
     DEFAULT_PROFILE_ID,

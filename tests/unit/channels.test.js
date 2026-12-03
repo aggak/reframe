@@ -5,11 +5,16 @@ const { loadCore } = require("./load");
 const core = loadCore();
 const key = (channel) => `${core.PROFILE_KEY_PREFIX}${channel}`;
 
-test("getChannelProfileKey uses the first path segment in lower case", () => {
+test("getChannelProfileKey accepts a single path segment in lower case", () => {
   assert.equal(core.getChannelProfileKey("/SomeStreamer"), key("somestreamer"));
   assert.equal(core.getChannelProfileKey("/some_streamer_1/"), key("some_streamer_1"));
-  assert.equal(core.getChannelProfileKey("/streamer/videos"), key("streamer"));
   assert.equal(core.getChannelProfileKey("//streamer"), key("streamer"));
+});
+
+test("getChannelProfileKey rejects multi-segment channel subpages", () => {
+  for (const pathname of ["/streamer/videos", "/gaules/about", "/gaules/clip/abc", "/gaules/schedule", "/popout/gaules/chat"]) {
+    assert.equal(core.getChannelProfileKey(pathname), null, pathname);
+  }
 });
 
 test("getChannelProfileKey rejects the home page and empty input", () => {
@@ -19,7 +24,11 @@ test("getChannelProfileKey rejects the home page and empty input", () => {
 });
 
 test("getChannelProfileKey rejects reserved Twitch paths in any case", () => {
-  for (const reserved of ["directory", "settings", "videos", "search", "following", "drops", "p", "u", "wallet"]) {
+  for (const reserved of [
+    "directory", "settings", "videos", "search", "following", "drops", "p", "u", "wallet",
+    "popout", "moderator", "embed", "login", "signup", "store", "bits", "subscriptions",
+    "inventory", "turbo"
+  ]) {
     assert.equal(core.getChannelProfileKey(`/${reserved}`), null, reserved);
     assert.equal(core.getChannelProfileKey(`/${reserved.toUpperCase()}/extra`), null, reserved);
   }

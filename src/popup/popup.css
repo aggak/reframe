@@ -185,6 +185,10 @@
   opacity: var(--sc-opacity-disabled);
 }
 
+.menu .button[aria-disabled="true"] {
+  opacity: var(--sc-opacity-disabled);
+}
+
 .menu[aria-busy="true"] :is(button, input):is(:disabled, [aria-disabled="true"]):not([data-unavailable]) {
   opacity: 1;
   cursor: progress;

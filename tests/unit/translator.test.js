@@ -119,3 +119,9 @@ test("both _locales catalogs have the same keys", () => {
   const ptBR = JSON.parse(readSource("_locales/pt_BR/messages.json"));
   assert.deepEqual(Object.keys(ptBR).sort(), Object.keys(en).sort());
 });
+
+test("pt-BR uses consistent wording for unassigned shortcuts", () => {
+  const t = core.createTranslator("pt-BR");
+  assert.equal(t("Not assigned"), "Não configurado");
+  assert.equal(t("Menu shortcut: Not assigned"), "Atalho do menu: não configurado");
+});
