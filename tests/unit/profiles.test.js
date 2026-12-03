@@ -58,6 +58,23 @@ test("normalizeProfileName trims, collapses spaces and limits the length", () =>
   assert.equal(core.normalizeProfileName("x".repeat(40)).length, core.MAX_PROFILE_NAME_LENGTH);
 });
 
+test("the typing limit is shorter than the stored limit, so older long names are kept", () => {
+  assert.ok(core.PROFILE_NAME_INPUT_LENGTH < core.MAX_PROFILE_NAME_LENGTH);
+  const name = "A name saved before the limit";
+  assert.ok(name.length > core.PROFILE_NAME_INPUT_LENGTH);
+  const store = core.normalizeProfileStore({ version: 3, profiles: [storedProfile("a", { name })] });
+  assert.equal(store.profiles[0].name, name);
+});
+
+test("shortenProfileName cuts only names longer than the typing limit", () => {
+  const exact = "x".repeat(core.PROFILE_NAME_INPUT_LENGTH);
+  assert.equal(core.shortenProfileName("Face cam"), "Face cam");
+  assert.equal(core.shortenProfileName(exact), exact);
+  assert.equal(core.shortenProfileName(`${exact}y`), `${"x".repeat(core.PROFILE_NAME_INPUT_LENGTH - 1)}…`);
+  assert.equal(core.shortenProfileName("Eighteen characters and more"), "Eighteen characters…");
+  assert.equal(core.shortenProfileName(null), "");
+});
+
 test("createProfileId returns unique ids, with or without crypto.randomUUID", () => {
   const ids = new Set(Array.from({ length: 50 }, () => core.createProfileId()));
   assert.equal(ids.size, 50);

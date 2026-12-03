@@ -180,7 +180,7 @@
         if (!saved || !state.active) return false;
       }
       syncShortcutView();
-      showPageToast(t("Profile {name} selected", { name: nextProfile.name }), {
+      showPageToast(t("Profile {name} selected", { name: core.shortenProfileName(nextProfile.name) }), {
         duration: 1800
       });
       return true;

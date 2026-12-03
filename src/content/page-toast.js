@@ -6,6 +6,11 @@
     const { getOverlayHost } = globalThis.StreamCropUI;
     let activePageToastController = null;
 
+    function getEnlargedView() {
+      const root = document.getElementById(core.ROOT_ID);
+      return root?.matches("[data-stream-crop-stream-visible]:not([hidden])") ? root : null;
+    }
+
     function showPageToast(message, { duration, tone = "neutral" } = {}) {
       const events = core.createEventScope();
       activePageToastController?.remove();
@@ -21,15 +26,29 @@
       closeButton.dataset.streamCropPageToastClose = "";
       setButtonContent(closeButton, t("Dismiss"), "close", { iconOnly: true });
       toast.append(messageElement, closeButton);
-      getOverlayHost().appendChild(toast);
+      const view = getEnlargedView();
+      (view ?? getOverlayHost()).appendChild(toast);
       let dismissTimer = null;
       let removed = false;
       let controller = null;
+      const viewObserver = new MutationObserver(() => {
+        if (view.isConnected && !view.hidden) {
+          viewObserver.observe(view.parentNode, { childList: true });
+          return;
+        }
+        viewObserver.disconnect();
+        getOverlayHost().appendChild(toast);
+      });
+      if (view) {
+        viewObserver.observe(view, { attributes: true, attributeFilter: ["hidden"] });
+        viewObserver.observe(view.parentNode, { childList: true });
+      }
 
       function remove() {
         if (removed) return;
         removed = true;
         clearTimeout(dismissTimer);
+        viewObserver.disconnect();
         events.clear();
         toast.remove();
         if (activePageToastController === controller) activePageToastController = null;

@@ -26,10 +26,6 @@
       ["rect", { x: "3", y: "7", width: "11", height: "10", rx: "1" }],
       ["path", { d: "M7 3h9a1 1 0 0 1 1 1v9" }]
     ],
-    keyboard: [
-      ["rect", { x: "2", y: "5", width: "16", height: "10", rx: "2" }],
-      ["path", { d: "M5.5 8.5h1M9.5 8.5h1M13.5 8.5h1M6.5 11.5h7" }]
-    ],
     play: [
       ["path", { d: "m7 5 8 5-8 5Z", fill: "currentColor", stroke: "none" }]
     ],

@@ -801,6 +801,15 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   transform: translateX(-50%) !important;
 }
 
+#__stream_crop_root > [data-stream-crop-page-toast] {
+  position: absolute !important;
+  inset: auto 0 var(--sc-space-6) !important;
+  z-index: 31 !important;
+  max-width: min(30rem, calc(100% - 2 * var(--sc-space-6))) !important;
+  margin-inline: auto !important;
+  transform: none !important;
+}
+
 [data-stream-crop-page-toast][data-stream-crop-tone="error"] {
   border-color: var(--sc-error-border) !important;
   background: var(--sc-error-bg) !important;
