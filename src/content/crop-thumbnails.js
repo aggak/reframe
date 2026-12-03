@@ -67,7 +67,6 @@
       const signature = JSON.stringify(layout);
       if (signature !== renderedThumbnailLayout) {
         renderedThumbnailLayout = signature;
-        state.lastThumbnailFrame = -Infinity;
         for (const [index, { button }] of thumbnails.entries()) {
           const box = layout[index];
           if (!box) continue;
@@ -77,9 +76,6 @@
         syncThumbnails(layout);
         onLayoutChange();
       }
-      const now = performance.now();
-      if (now - state.lastThumbnailFrame < 1000 / 15) return;
-      state.lastThumbnailFrame = now;
       for (const [index, settings] of getSettings().entries()) {
         const { button, canvas } = thumbnails[index];
         const context = contexts[index];
