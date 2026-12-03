@@ -51,7 +51,6 @@
       thumbnail: structuredClone(activeStoredProfile.thumbnail ?? createDefaultThumbnail()),
       secondaryThumbnail: structuredClone(normalizeProfile(activeStoredProfile).secondaryThumbnail),
       thumbnailPlacement: modeOptions.thumbnailPlacement ?? {},
-      lastThumbnailFrame: -Infinity,
       active: true,
       viewMode: activeStoredProfile.viewMode,
       streamVisible: false,
@@ -121,7 +120,6 @@
       if (shouldShowStream === state.streamVisible) return;
       state.streamVisible = shouldShowStream;
       syncThumbnails();
-      state.lastThumbnailFrame = -Infinity;
       root.dataset.streamCropStreamVisible = String(shouldShowStream);
       canvas.setAttribute("aria-hidden", String(shouldShowStream));
       state.playerLayoutDirty = true;

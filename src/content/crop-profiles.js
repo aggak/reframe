@@ -135,7 +135,6 @@
       state.thumbnail = structuredClone(profile.thumbnail ?? createDefaultThumbnail());
       state.secondaryThumbnail = structuredClone(normalizeProfile(profile).secondaryThumbnail);
       state.thumbnailPlacement = {};
-      state.lastThumbnailFrame = -Infinity;
       state.playerLayoutDirty = true;
       refreshViewControls();
     }
@@ -211,7 +210,6 @@
       }
       if (secondary) state.secondaryThumbnail = next;
       else state.thumbnail = next;
-      state.lastThumbnailFrame = -Infinity;
       setProfileEditorBusy(true);
       syncThumbnails();
       renderFrame();
@@ -229,7 +227,6 @@
       } finally {
         if (state.active) {
           syncThumbnails();
-          state.lastThumbnailFrame = -Infinity;
           renderFrame();
           setProfileEditorBusy(false);
         }
