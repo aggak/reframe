@@ -1,23 +1,13 @@
 # Reframe
 
-A Chrome extension that enlarges a selected region of a Twitch stream.
+A Chrome extension that enlarges any part of a Twitch stream.
 
 [Install from the Chrome Web Store](https://chromewebstore.google.com/detail/elebkcbkpdkmpoicmnfhlapdgpjbebmm)
 
-![Original stream next to the enlarged region with a thumbnail in Reframe](assets/screenshot.png)
+![Reframe enlarging part of a stream, with a thumbnail of the full view](assets/screenshot.png)
 
-## Features
+Open a Twitch channel, click the Reframe icon and select the area you want to see up close. Each channel keeps
+up to three profiles, which you can switch with Alt+Shift+1, 2 and 3. Everything stays on your device
+([privacy policy](PRIVACY.md)).
 
-- Select any part of the player and watch it enlarged, adjusting the crop with the mouse or keyboard.
-- Save up to three profiles per channel, with optional automatic start.
-- Add a thumbnail with its own crop, corner and size.
-- See the full stream during commercial breaks, with the crop restored afterward.
-
-## Privacy
-
-Profiles and preferences are stored only on your device. Reframe has no server, analytics or
-telemetry. See the [privacy policy](PRIVACY.md).
-
-## License
-
-[MIT](LICENSE). Reframe is not affiliated with Twitch.
+[MIT](LICENSE). Not affiliated with Twitch.
