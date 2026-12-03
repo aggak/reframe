@@ -5,7 +5,7 @@
 
   function create({
     video, root, stage, previewCanvas, selectionSurface, resultCanvas, resultViewport,
-    activeProfile, thumbnailTarget, profileContext, getCurrentSelectionCrop, getState
+    activeProfile, editingThumbnail, getCurrentSelectionCrop, getState
   }) {
     let previewFrameCallback = null;
     let previewFrameType = null;
@@ -29,21 +29,17 @@
         : video.getBoundingClientRect();
     }
 
-    function getThumbnailPreviewDimensions(crop = activeProfile?.[thumbnailTarget]?.crop) {
+    function getThumbnailPreviewDimensions(crop = activeProfile?.thumbnail?.crop) {
       const target = getPreviewTargetRect();
-      const index = thumbnailTarget === "secondaryThumbnail" ? 1 : 0;
-      const thumbnails = [activeProfile?.thumbnail, activeProfile?.secondaryThumbnail];
-      thumbnails[index] = { ...thumbnails[index], enabled: true, crop };
-      return getVideoThumbnailLayout(video, thumbnails,
-        { width: target.width, height: target.height },
-        profileContext?.thumbnailPlacement)[index];
+      return getVideoThumbnailLayout(video, { ...activeProfile?.thumbnail, enabled: true, crop },
+        { width: target.width, height: target.height });
     }
 
     function syncResultPreviewBounds() {
       const target = getPreviewTargetRect();
       const bounds = resultViewport.getBoundingClientRect();
       const aspect = target.width / target.height || 16 / 9;
-      const thumbnail = thumbnailTarget ? getThumbnailPreviewDimensions(getCurrentSelectionCrop()) : null;
+      const thumbnail = editingThumbnail ? getThumbnailPreviewDimensions(getCurrentSelectionCrop()) : null;
       const displayWidth = thumbnail?.width ?? Math.min(bounds.width, bounds.height * aspect);
       const displayHeight = thumbnail?.height ?? displayWidth / aspect;
       resultCanvas.style.width = `${displayWidth}px`;

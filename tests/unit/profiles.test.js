@@ -19,8 +19,7 @@ test("normalizeProfile fills defaults for missing or invalid settings", () => {
   const profile = plain(core.normalizeProfile({ crop: crop(), zoom: "big", viewMode: "tv", fitMode: "stretch" }));
   assert.deepEqual(profile, {
     crop: crop(),
-    viewMode: "player",
-    secondaryThumbnail: { enabled: false, crop: null, corner: "bottom-left", size: "small" }
+    viewMode: "player"
   });
 });
 
@@ -31,30 +30,25 @@ test("normalizeProfile keeps valid settings and ignores legacy zoom and fitMode"
   assert.equal("fitMode" in profile, false);
 });
 
-test("normalizeProfile includes thumbnail A only when the profile has one", () => {
+test("normalizeProfile includes thumbnail only when the profile has one", () => {
   assert.equal("thumbnail" in core.normalizeProfile({ crop: crop() }), false);
   const profile = plain(core.normalizeProfile({
     crop: crop(),
-    thumbnail: { enabled: 1, crop: crop(0, 0, 2, 2), corner: "middle", size: "huge" },
-    secondaryThumbnail: { enabled: true, crop: crop(), corner: "top-left", size: "large" }
+    thumbnail: { enabled: 1, crop: crop(0, 0, 2, 2), corner: "middle", size: "huge" }
   }));
   assert.deepEqual(profile.thumbnail, {
     enabled: false, crop: { x: 0, y: 0, width: 1, height: 1 }, corner: "bottom-right", size: "small"
   });
-  assert.deepEqual(profile.secondaryThumbnail, { enabled: true, crop: crop(), corner: "top-left", size: "large" });
 });
 
-test("updateProfileThumbnailCrop enables the chosen thumbnail with the new crop", () => {
+test("updateProfileThumbnailCrop enables the thumbnail with the new crop", () => {
   const profile = core.normalizeProfile({ crop: crop() });
-  const updated = plain(core.updateProfileThumbnailCrop(profile, "thumbnail", crop(0.5, 0.5, 0.2, 0.2)));
+  const updated = plain(core.updateProfileThumbnailCrop(profile, crop(0.5, 0.5, 0.2, 0.2)));
   assert.deepEqual(updated.thumbnail, {
     enabled: true, crop: crop(0.5, 0.5, 0.2, 0.2), corner: "bottom-right", size: "small"
   });
-  const secondary = core.updateProfileThumbnailCrop(profile, "secondaryThumbnail", crop());
-  assert.equal(secondary.secondaryThumbnail.enabled, true);
-  assert.equal(core.updateProfileThumbnailCrop(profile, "crop", crop()), null);
-  assert.equal(core.updateProfileThumbnailCrop(profile, "thumbnail", null), null);
-  assert.equal(core.updateProfileThumbnailCrop({}, "thumbnail", crop()), null);
+  assert.equal(core.updateProfileThumbnailCrop(profile, null), null);
+  assert.equal(core.updateProfileThumbnailCrop({}, crop()), null);
 });
 
 test("normalizeProfileName trims, collapses spaces and limits the length", () => {
@@ -156,4 +150,43 @@ test("normalizeProfileStore names unnamed profiles and falls back to the first a
 test("normalizeProfileStore limits stored ids to 80 characters", () => {
   const store = core.normalizeProfileStore({ version: 3, profiles: [storedProfile("x".repeat(100))] });
   assert.equal(store.profiles[0].id, "x".repeat(80));
+});
+
+test("normalizeProfile keeps one thumbnail from a profile saved with two", () => {
+  const first = { crop: crop(0.1, 0.1, 0.3, 0.3), corner: "top-right", size: "medium" };
+  const second = { crop: crop(0.6, 0.1, 0.2, 0.4), corner: "top-left", size: "large" };
+  const cases = [
+    { firstOn: true, secondOn: false, kept: first },
+    { firstOn: false, secondOn: true, kept: second },
+    { firstOn: true, secondOn: true, kept: first },
+    { firstOn: false, secondOn: false, kept: first }
+  ];
+  for (const { firstOn, secondOn, kept } of cases) {
+    const saved = {
+      crop: crop(),
+      thumbnail: { ...first, enabled: firstOn },
+      secondaryThumbnail: { ...second, enabled: secondOn }
+    };
+    const expected = { ...kept, enabled: firstOn || secondOn };
+    const profile = plain(core.normalizeProfile(saved));
+    assert.deepEqual(profile.thumbnail, expected, `first ${firstOn}, second ${secondOn}`);
+    assert.equal("secondaryThumbnail" in profile, false);
+    assert.deepEqual(plain(core.normalizeProfile(profile)), profile);
+    const [stored] = plain(core.normalizeProfileStore({ version: 3, profiles: [storedProfile("a", saved)] })).profiles;
+    assert.deepEqual(stored.thumbnail, expected);
+    assert.equal("secondaryThumbnail" in stored, false);
+  }
+});
+
+test("normalizeProfile keeps the second thumbnail of a profile that only had that one", () => {
+  const profile = plain(core.normalizeProfile({ crop: crop(), secondaryThumbnail: { enabled: true } }));
+  assert.deepEqual(profile.thumbnail, { enabled: true, crop: null, corner: "bottom-left", size: "small" });
+  assert.equal("secondaryThumbnail" in profile, false);
+});
+
+test("normalizeProfile keeps a hidden second thumbnail when there is no first one", () => {
+  const area = { x: 0.1, y: 0.1, width: 0.2, height: 0.2 };
+  const profile = plain(core.normalizeProfile({ crop: crop(),
+    secondaryThumbnail: { enabled: false, corner: "top-left", crop: area } }));
+  assert.deepEqual(profile.thumbnail, { enabled: false, crop: area, corner: "top-left", size: "small" });
 });

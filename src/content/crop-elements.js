@@ -5,26 +5,17 @@
   const { t, resolvedUILanguage, ui } = globalThis.StreamCropSession;
   const { createButton } = ui;
 
-  const THUMBNAILS = Object.freeze([
-    { key: "thumbnail", marker: "A", name: "Thumbnail A", prefix: "streamCropThumbnail" },
-    { key: "secondaryThumbnail", marker: "B", name: "Thumbnail B", prefix: "streamCropSecondaryThumbnail" }
-  ]);
-
-  function createThumbnail({ key, marker, name, prefix }) {
+  function createThumbnail() {
     const button = document.createElement("button");
     const canvas = document.createElement("canvas");
-    const markerElement = document.createElement("span");
     button.type = "button";
-    button.id = `${ROOT_ID}_${key}_image`;
-    button.dataset[prefix] = "";
-    button.setAttribute("aria-label", t("{thumbnail}: watch the full stream", { thumbnail: t(name) }));
+    button.id = `${ROOT_ID}_thumbnail_image`;
+    button.dataset.streamCropThumbnail = "";
+    button.setAttribute("aria-label", t("Thumbnail: watch the full stream"));
     button.title = t("Watch the full stream");
     canvas.setAttribute("aria-hidden", "true");
-    markerElement.dataset.streamCropThumbnailMarker = "";
-    markerElement.textContent = marker;
-    markerElement.setAttribute("aria-hidden", "true");
-    button.append(canvas, markerElement);
-    return { key, button, canvas };
+    button.append(canvas);
+    return { button, canvas };
   }
 
   function create() {
@@ -35,7 +26,7 @@
     const feedbackToast = document.createElement("div");
     const feedbackMessage = document.createElement("span");
     const feedbackAction = document.createElement("button");
-    const thumbnails = THUMBNAILS.map(createThumbnail);
+    const thumbnail = createThumbnail();
     const suspendedNotice = document.createElement("div");
     const suspendedMessage = document.createElement("p");
     const closeSuspendedCrop = createButton("Close", "close");
@@ -73,11 +64,11 @@
     feedbackToast.append(feedbackMessage, feedbackAction);
     controls.append(feedbackToast, layoutResultStatus);
     suspendedNotice.append(suspendedMessage, closeSuspendedCrop);
-    root.append(controls, canvas, ...thumbnails.map(({ button }) => button), suspendedNotice);
+    root.append(controls, canvas, thumbnail.button, suspendedNotice);
 
     return {
       root, canvas, controls, layoutResultStatus, feedbackToast,
-      feedbackMessage, feedbackAction, thumbnails, suspendedNotice, closeSuspendedCrop
+      feedbackMessage, feedbackAction, thumbnail, suspendedNotice, closeSuspendedCrop
     };
   }
 

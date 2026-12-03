@@ -3,7 +3,7 @@
 
   const core = globalThis.StreamCropCore;
   const {
-    PROFILE_STORE_VERSION, MAX_PROFILES_PER_CHANNEL, normalizeProfile, createProfileId,
+    PROFILE_STORE_VERSION, MAX_PROFILES_PER_CHANNEL, createProfileId,
     getAvailableProfileShortcutSlot, createDefaultThumbnail
   } = core;
   const {
@@ -19,8 +19,7 @@
 
   function create({
     state, video, crop, profileStore, savedProfileKey, viewNavigation, syncShortcutView,
-    refreshViewControls, showFeedback, measureThumbnailLayout,
-    syncThumbnails, renderFrame
+    refreshViewControls, showFeedback, syncThumbnail, renderFrame
   }) {
     let activeProfileId = profileStore.activeProfileId;
     let persistenceEnabled = true;
@@ -37,8 +36,7 @@
       Object.assign(activeProfile, {
         crop: { ...crop },
         viewMode: state.viewMode,
-        thumbnail: structuredClone(state.thumbnail),
-        secondaryThumbnail: structuredClone(state.secondaryThumbnail)
+        thumbnail: structuredClone(state.thumbnail)
       });
       profileStore.activeProfileId = activeProfileId;
     }
@@ -55,8 +53,7 @@
           shortcutSlot: profile.shortcutSlot,
           crop: { ...profile.crop },
           viewMode: profile.viewMode,
-          ...(profile.thumbnail ? { thumbnail: structuredClone(profile.thumbnail) } : {}),
-          secondaryThumbnail: structuredClone(profile.secondaryThumbnail)
+          ...(profile.thumbnail ? { thumbnail: structuredClone(profile.thumbnail) } : {})
         }))
       };
     }
@@ -133,8 +130,6 @@
       Object.assign(crop, profile.crop);
       state.viewMode = profile.viewMode;
       state.thumbnail = structuredClone(profile.thumbnail ?? createDefaultThumbnail());
-      state.secondaryThumbnail = structuredClone(normalizeProfile(profile).secondaryThumbnail);
-      state.thumbnailPlacement = {};
       state.playerLayoutDirty = true;
       refreshViewControls();
     }
@@ -191,42 +186,22 @@
       return true;
     }
 
-    async function updateThumbnail(next, target = "thumbnail", { advance = false } = {}) {
+    async function updateThumbnail(next) {
       if (state.cropSuspended || state.profileActionInProgress) return false;
-      const secondary = target === "secondaryThumbnail";
-      const index = secondary ? 1 : 0;
-      const previous = secondary ? state.secondaryThumbnail : state.thumbnail;
-      const layout = measureThumbnailLayout();
-      const previousPlacement = state.thumbnailPlacement;
-      const settings = [state.thumbnail, state.secondaryThumbnail];
-      const currentCorner = layout[index]?.corner ?? previous.corner;
-      settings[index] = advance ? { ...next, corner: core.getNextThumbnailCorner(currentCorner) } : next;
-      state.thumbnailPlacement = next.enabled
-        ? { anchor: 1 - index, anchorCorner: layout[1 - index]?.corner } : {};
-      if (next.enabled) {
-        const resolved = measureThumbnailLayout(settings,
-          { ...state.thumbnailPlacement, ...(advance ? { skipCorner: currentCorner } : {}) });
-        next = { ...next, corner: resolved[index]?.corner ?? settings[index].corner };
-      }
-      if (secondary) state.secondaryThumbnail = next;
-      else state.thumbnail = next;
+      const previous = state.thumbnail;
+      state.thumbnail = next;
       setProfileEditorBusy(true);
-      syncThumbnails();
+      syncThumbnail();
       renderFrame();
       try {
         const saved = await persistProfileWithFeedback({
-          failureMessage: secondary ? "Could not save thumbnail B."
-            : "Could not save thumbnail A."
+          failureMessage: "Could not save the thumbnail."
         });
-        if (!saved && state.active) {
-          if (secondary) state.secondaryThumbnail = previous;
-          else state.thumbnail = previous;
-          state.thumbnailPlacement = previousPlacement;
-        }
+        if (!saved && state.active) state.thumbnail = previous;
         return saved;
       } finally {
         if (state.active) {
-          syncThumbnails();
+          syncThumbnail();
           renderFrame();
           setProfileEditorBusy(false);
         }

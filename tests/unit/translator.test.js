@@ -36,7 +36,7 @@ const TEXT_PATTERNS = [
   String.raw`\b(?:failureMessage|successMessage|successText|actionLabel|cropLabel|resetLabel)\s*[:=]\s*${STRING}`,
   String.raw`\bname\s*:\s*${STRING}`,
   String.raw`\b\w*(?:Message|Hint)\s*[:=]\s*[^;"\n]*\?\s*${STRING}\s*:\s*${STRING}`,
-  String.raw`\breturnToCrop\([^;"]*${STRING}`,
+  String.raw`\breturnToCrop\([^;"]*${STRING}(?:\s*:\s*${STRING})?`,
   String.raw`\?\s*${STRING}\s*:\s*pointerHint`
 ].map((pattern) => new RegExp(pattern, "g"));
 const TABLE = /const \w+_(?:LABELS|SUMMARIES) = Object\.freeze\(\{([\s\S]*?)\}\)/g;
@@ -107,8 +107,8 @@ test("interface texts passed to the translator in src have a pt-BR translation",
     checked.add(size);
     if (!Object.hasOwn(catalog, size)) missing.push(`thumbnail size: ${size}`);
   }
-  for (const sample of ["New profile", "Could not restore the profile.", "Thumbnail B", "top left corner",
-    "Medium · {corner}", "Undo", "Frame saved", "Thumbnail A saved", "Profile renamed", "Settings"]) {
+  for (const sample of ["New profile", "Could not restore the profile.", "Thumbnail", "top left corner",
+    "Medium · {corner}", "Undo", "Frame saved", "Thumbnail saved", "Profile renamed", "Settings"]) {
     assert.ok(checked.has(sample), `the scan no longer finds ${JSON.stringify(sample)}`);
   }
   assert.deepEqual(missing, []);

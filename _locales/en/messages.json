@@ -4,7 +4,7 @@
     "description": "Product name used in menus and compact browser surfaces."
   },
   "extensionDescription": {
-    "message": "Enlarge any part of a Twitch stream with saved crops and up to two thumbnails."
+    "message": "Enlarge any part of a Twitch stream with saved crops and a thumbnail."
   },
   "openExtension": {
     "message": "Open Reframe"

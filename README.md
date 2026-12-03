@@ -4,13 +4,13 @@ A Chrome extension that enlarges a selected region of a Twitch stream.
 
 [Install from the Chrome Web Store](https://chromewebstore.google.com/detail/elebkcbkpdkmpoicmnfhlapdgpjbebmm)
 
-![Original stream alongside the enlarged region and two thumbnails in Reframe](assets/screenshot-v3.png)
+![Original stream alongside the enlarged region and a thumbnail in Reframe](assets/screenshot-v3.png)
 
 ## Features
 
 - Select any part of the player and watch it enlarged, adjusting the crop with the mouse or keyboard.
 - Save up to three profiles per channel, with optional automatic start.
-- Add up to two thumbnails, each with its own crop, corner and size.
+- Add a thumbnail with its own crop, corner and size.
 - See the full stream during commercial breaks, with the crop restored afterward.
 
 ## Privacy

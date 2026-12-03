@@ -18,14 +18,7 @@
   const EDITOR_MENU_STATE = Object.freeze({ view: "editor" });
 
   function startSelection(video, profileContext = null) {
-    const thumbnailTarget = ["thumbnail", "secondaryThumbnail"].includes(profileContext?.target)
-      ? profileContext.target : null;
-    const editingThumbnail = Boolean(thumbnailTarget);
-    const editingSecondaryThumbnail = thumbnailTarget === "secondaryThumbnail";
-    const cropTitle = editingSecondaryThumbnail ? "Crop thumbnail B" : "Crop thumbnail A";
-    const thumbnailTitle = editingSecondaryThumbnail ? "Thumbnail B" : "Thumbnail A";
-    const thumbnailPreviewTitle = editingSecondaryThumbnail ? "Thumbnail B preview" : "Thumbnail A preview";
-    const thumbnailSavedMessage = editingSecondaryThumbnail ? "Thumbnail B saved" : "Thumbnail A saved";
+    const editingThumbnail = profileContext?.target === "thumbnail";
     const events = core.createEventScope();
     let videoRect = getVisibleVideoRect(video);
     const selectionProfileStore = normalizeProfileStore(profileContext?.profileStore);
@@ -44,9 +37,7 @@
       saveSelectionButton, previewButton, instructions, editorTitle, resultCanvas, resultViewport,
       historyTools, undoButton, editorMessage, selectionGeometry, suspendedNotice,
       closeSuspendedSelection
-    } = globalThis.StreamCropFrameEditorElements.create({
-      editingThumbnail, thumbnailTarget, cropTitle, thumbnailTitle, activeProfile
-    });
+    } = globalThis.StreamCropFrameEditorElements.create({ editingThumbnail, activeProfile });
     document.documentElement.appendChild(root);
     root.showModal();
 
@@ -63,7 +54,7 @@
       drawSelectionPreview, cancelSelectionPreview
     } = globalThis.StreamCropFrameEditorPreview.create({
       video, root, stage, previewCanvas, selectionSurface, resultCanvas, resultViewport,
-      activeProfile, thumbnailTarget, profileContext, getCurrentSelectionCrop,
+      activeProfile, editingThumbnail, getCurrentSelectionCrop,
       getState: () => ({ previewing, videoRect })
     });
 
@@ -95,7 +86,7 @@
       previewButton.setAttribute("aria-expanded", String(previewing));
       setButtonContent(previewButton, t(previewing ? "Adjust crop" : "Preview frame"), previewing ? "crop" : "eye", { iconOnly: true });
       editorTitle.textContent = t(editingThumbnail
-        ? (previewing ? thumbnailPreviewTitle : cropTitle)
+        ? (previewing ? "Thumbnail preview" : "Crop thumbnail")
         : (previewing ? "Frame preview" : "Frame"));
       setSelectionReady(Boolean(currentBox));
       onViewportChange();
@@ -218,7 +209,7 @@
     function setSuggestedSelectionBox() {
       const minimum = getMinimumSelectionDimensions();
       const target = editingThumbnail ? getThumbnailPreviewDimensions() : getPreviewTargetRect();
-      const aspect = target.width / target.height || 16 / 9;
+      const aspect = target?.width / target?.height || 16 / 9;
       const width = Math.min(videoRect.width, videoRect.height * aspect,
         Math.max(minimum.width, videoRect.width * 0.22, minimum.height * aspect));
       const height = width / aspect;
@@ -272,8 +263,7 @@
       if (!profile) return;
       clearCurrentMode();
       startCrop(findMainVideo() || video, profile.crop, profile, selectionProfileKey, store,
-        { persistOnStart: false, focusTarget: "root", message, streamVisible,
-          thumbnailPlacement: profileContext?.thumbnailPlacement });
+        { persistOnStart: false, focusTarget: "root", message, streamVisible });
     }
 
     function setSaving(value) {
@@ -291,7 +281,7 @@
       const crop = getCurrentSelectionCrop();
       if (!crop || saving || selectionSuspended || pointerInteraction) return;
       const profile = editingThumbnail
-        ? core.updateProfileThumbnailCrop(activeProfile, thumbnailTarget, crop)
+        ? core.updateProfileThumbnailCrop(activeProfile, crop)
         : normalizeProfile({ ...activeProfile, crop });
       const store = selectionProfileStore ? structuredClone(selectionProfileStore) : createProfileStore(profile);
       Object.assign(store.profiles.find(({ id }) => id === store.activeProfileId), profile);
@@ -313,14 +303,13 @@
           clearCurrentMode();
           await restartSavedMode(getChannelProfileKey());
         } else {
-          returnToCrop(store, editingThumbnail ? thumbnailSavedMessage : "Frame saved");
+          returnToCrop(store, editingThumbnail ? "Thumbnail saved" : "Frame saved");
         }
       } catch {
         if (!root.isConnected) return;
         setSaving(false);
-        editorMessage.textContent = t(editingSecondaryThumbnail
-          ? "Could not save thumbnail B." : editingThumbnail
-            ? "Could not save thumbnail A." : "Could not save the frame.");
+        editorMessage.textContent = t(editingThumbnail
+          ? "Could not save the thumbnail." : "Could not save the frame.");
         editorMessage.dataset.streamCropTone = "error";
         saveSelectionButton.focus({ preventScroll: true });
       }

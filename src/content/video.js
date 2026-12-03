@@ -242,11 +242,11 @@
     }
   }
 
-  function getVideoThumbnailLayout(video, thumbnails, bounds, options) {
-    return core.getThumbnailLayout(thumbnails.map(settings => ({ ...settings,
-      aspect: (video.videoWidth * (settings?.crop?.width ?? 1))
-        / (video.videoHeight * (settings?.crop?.height ?? 1)) || 16 / 9
-    })), bounds, options);
+  function getVideoThumbnailLayout(video, thumbnail, bounds) {
+    return core.getThumbnailLayout({ ...thumbnail,
+      aspect: (video.videoWidth * (thumbnail.crop?.width ?? 1))
+        / (video.videoHeight * (thumbnail.crop?.height ?? 1)) || 16 / 9
+    }, bounds);
   }
 
   globalThis.StreamCropVideo = Object.freeze({

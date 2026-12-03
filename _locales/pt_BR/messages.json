@@ -4,7 +4,7 @@
     "description": "Product name used in menus and compact browser surfaces."
   },
   "extensionDescription": {
-    "message": "Amplie uma região da transmissão da Twitch com recortes salvos e até duas miniaturas."
+    "message": "Amplie uma região da transmissão da Twitch com recortes salvos e uma miniatura."
   },
   "openExtension": {
     "message": "Abrir Reframe"

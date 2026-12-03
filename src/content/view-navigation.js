@@ -5,7 +5,7 @@
 
   const core = globalThis.StreamCropCore;
 
-  function create({ root, thumbnails, t, getState, dismissMenu, revealStream }) {
+  function create({ root, thumbnail, t, getState, dismissMenu, revealStream }) {
     const events = core.createEventScope();
     let lastAction = null;
     function stopActionContinuation(event) {
@@ -75,7 +75,7 @@
     }
 
     bindWatchButton(button);
-    for (const thumbnail of thumbnails) bindWatchButton(thumbnail.button);
+    bindWatchButton(thumbnail.button);
     sync();
 
     return { button, sync, showHint, hideHint, destroy() {
