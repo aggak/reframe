@@ -83,7 +83,7 @@
       feedbackSequence += 1;
       feedback = {
         id: feedbackSequence, message, tone, target,
-        ...(target ? { duration, expiresAt: Date.now() + duration } : {}),
+        ...(duration > 0 ? { duration, expiresAt: Date.now() + duration } : {}),
         action: actionLabel
           ? { label: t(actionLabel), icon: actionLabel === "Undo" ? "undo" : "close" }
           : null

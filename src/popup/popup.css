@@ -223,9 +223,7 @@
 }
 
 .menu-profiles {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
+  display: flex;
   gap: var(--sc-space-1);
   padding: 0.2em;
   border: 1px solid var(--sc-border-subtle);
@@ -233,13 +231,23 @@
   background: var(--sc-inset-surface);
 }
 
+.menu-profile-options {
+  display: grid;
+  flex: 1 1 auto;
+  grid-auto-columns: minmax(0, auto);
+  grid-auto-flow: column;
+  gap: var(--sc-space-1);
+  min-width: 0;
+}
+
 .menu-profile {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  min-width: 0;
   min-height: 2em;
-  padding-inline: var(--sc-space-4);
+  padding-inline: var(--sc-space-3);
   border-radius: var(--sc-radius-small);
   color: var(--sc-muted);
   font-size: var(--sc-font-small);
@@ -276,6 +284,14 @@
 .menu-profile:has(> input[data-unavailable]) {
   opacity: var(--sc-opacity-disabled);
   cursor: not-allowed;
+}
+
+.menu-profiles > .button {
+  --sc-control-size: 2em;
+  --sc-radius-control: var(--sc-radius-small);
+  flex: 0 0 auto;
+  padding-block: 0;
+  font-size: var(--sc-font-small);
 }
 
 .menu-stream {
@@ -384,26 +400,47 @@
   gap: var(--sc-space-4);
 }
 
-.menu-name-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
+.menu-name-head {
+  display: flex;
+  align-items: center;
   gap: var(--sc-space-3);
-}
-
-.menu-field {
-  display: grid;
-  gap: var(--sc-space-1);
-  min-width: 0;
+  min-height: 1.6em;
+  margin-block-end: calc(-1 * var(--sc-space-2));
   color: var(--sc-muted);
   font-size: var(--sc-font-small);
 }
 
-.menu-field input {
+.menu-name-head > label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.menu-name-head > .button {
+  --sc-icon-size: 1em;
+  position: relative;
+  flex: 0 0 auto;
+  gap: var(--sc-space-1);
+  min-height: 1.6em;
+  margin-inline-end: calc(-1 * var(--sc-space-2));
+  padding: 0 var(--sc-space-2);
+  font-size: inherit;
+  font-weight: var(--sc-weight-medium);
+}
+
+.menu-name-head > .button[data-undo="true"] {
+  margin-inline-end: 0;
+}
+
+.menu-name-field {
+  --sc-field-size: var(--sc-control-size);
+  position: relative;
+}
+
+.menu-name-field input {
   width: 100%;
   min-width: 0;
-  min-height: var(--sc-control-size);
-  padding: var(--sc-space-2) var(--sc-space-3);
+  min-height: var(--sc-field-size);
+  padding: var(--sc-space-2) var(--sc-field-size) var(--sc-space-2) var(--sc-space-3);
   border: 1px solid var(--sc-border);
   border-radius: var(--sc-radius-control);
   color: var(--sc-text);
@@ -413,8 +450,24 @@
   font-size: var(--sc-font-control);
 }
 
-.menu-field input[aria-invalid="true"] {
+.menu-name-field input[aria-invalid="true"] {
   border-color: var(--sc-danger);
+}
+
+.menu-name-field > .button {
+  --sc-control-size: calc(var(--sc-field-size) - 2 * var(--sc-space-1));
+  --sc-radius-control: var(--sc-radius-small);
+  position: absolute;
+  inset-block-start: var(--sc-space-1);
+  inset-inline-end: var(--sc-space-1);
+  color: var(--sc-frame);
+}
+
+@starting-style {
+  .menu-name-field > .button {
+    opacity: 0;
+    scale: 0.9;
+  }
 }
 
 .menu-message {
@@ -431,16 +484,27 @@
   color: var(--sc-danger);
 }
 
-.menu-actions {
+.menu-shortcut-line {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sc-space-3);
+  align-items: center;
+  gap: 0 var(--sc-space-2);
+  overflow-wrap: anywhere;
 }
 
-.menu-view > [data-menu="profile-shortcut"] {
-  justify-content: start;
-  width: 100%;
-  font-weight: var(--sc-weight-medium);
+.button.menu-text-action {
+  min-height: 0;
+  padding: var(--sc-space-1) var(--sc-space-2);
+  color: var(--sc-frame);
+  font-size: inherit;
+}
+
+.menu-text-action [data-stream-crop-icon-slot] {
+  display: none;
+}
+
+.menu-shortcut-line > .button {
+  margin-inline-start: calc(-1 * var(--sc-space-2));
 }
 
 .menu-check {
@@ -496,7 +560,7 @@
   transform: rotate(45deg) scale(0.85);
 }
 
-[data-menu="reset-thumbnail-crop"][data-undo="true"] {
+.button[data-undo="true"] {
   color: var(--sc-frame);
 }
 
@@ -510,7 +574,7 @@
   transition: opacity var(--sc-motion-fast) var(--sc-ease);
 }
 
-[data-menu="reset-thumbnail-crop"][data-undo="true"] .menu-undo-ring {
+.button[data-undo="true"] .menu-undo-ring {
   opacity: 1;
 }
 
@@ -535,7 +599,7 @@
   stroke-linecap: round;
 }
 
-[data-menu="reset-thumbnail-crop"][data-undo="true"] .menu-undo-ring-progress {
+.button[data-undo="true"] .menu-undo-ring-progress {
   animation: undo-ring-drain var(--sc-undo-duration) linear var(--sc-undo-delay, 0ms) forwards;
 }
 
@@ -609,25 +673,19 @@
   color: var(--sc-danger);
 }
 
-.menu-feedback .button:not([data-stream-crop-icon-only]) {
-  min-height: 0;
-  padding: var(--sc-space-1) var(--sc-space-2);
-  color: var(--sc-frame);
-  font-size: inherit;
-}
-
-.menu-feedback .button:not([data-stream-crop-icon-only]) [data-stream-crop-icon-slot] {
-  display: none;
-}
-
 @media (hover: hover) {
   .button.tertiary:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--sc-text);
     background: var(--sc-hover-surface);
   }
 
-  [data-menu="reset-thumbnail-crop"][data-undo="true"]:hover:not(:disabled, [aria-disabled="true"]),
-  .menu-feedback .button:not([data-stream-crop-icon-only]):hover:not(:disabled, [aria-disabled="true"]) {
+  .button[data-menu="delete-profile"]:hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--sc-danger);
+  }
+
+  .button[data-undo="true"]:hover:not(:disabled, [aria-disabled="true"]),
+  .menu-name-field > .button:hover:not(:disabled, [aria-disabled="true"]),
+  .button.menu-text-action:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--sc-frame);
   }
 
@@ -641,10 +699,9 @@
 
   .menu-profile:hover:not(:has(> input:checked, > input[aria-disabled="true"])) {
     color: var(--sc-text);
-    background: var(--sc-hover-surface);
   }
 
-  .menu-field input:hover:not(:disabled) {
+  .menu-name-field input:hover:not(:disabled) {
     background: var(--sc-hover-surface);
   }
 }
@@ -672,8 +729,9 @@
     border-color: ButtonText;
   }
 
-  .menu-feedback .button:not([data-stream-crop-icon-only]),
-  [data-menu="reset-thumbnail-crop"][data-undo="true"] {
+  .button.menu-text-action,
+  .menu-name-field > .button,
+  .button[data-undo="true"] {
     color: LinkText;
   }
 

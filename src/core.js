@@ -17,6 +17,7 @@
   });
   const MAX_PROFILES_PER_CHANNEL = 3;
   const MAX_PROFILE_NAME_LENGTH = 32;
+  const PROFILE_NAME_INPUT_LENGTH = 20;
   const LEGACY_KEY_PREFIX = "__twitch_facecam_";
   const LEGACY_PROFILE_KEY_PREFIX = `${LEGACY_KEY_PREFIX}profile:`;
   const RETIRED_CHANNEL_POINTS_KEY_PREFIX = "__stream_crop_channel_points";
@@ -171,10 +172,12 @@
     "Twitch audio controls are temporarily unavailable.": "Os controles de áudio da Twitch estão indisponíveis no momento.",
     "Waiting for the Twitch video to reconnect…": "Aguardando a reconexão do vídeo da Twitch…",
     "Reopen Reframe to load the profiles changed in another tab.": "Reabra o Reframe para carregar os perfis alterados em outra aba.",
-    "Keyboard shortcut": "Atalho de teclado",
     "Shortcut {number}": "Atalho {number}",
-    "Checking shortcut…": "Verificando atalho…",
-    "Not assigned": "Não configurado",
+    "checking…": "verificando…",
+    "not assigned": "não configurado",
+    "Set up": "Configurar",
+    "Change": "Alterar",
+    "Set up shortcut {number} in Chrome.": "Configurar o atalho {number} no Chrome.",
     "Change shortcut {number} ({shortcut}) in Chrome.": "Alterar o atalho {number} ({shortcut}) no Chrome.",
     "No profile on this channel uses shortcut {number}.": "Nenhum perfil deste canal usa o atalho {number}.",
     "Finish the current task before switching profiles.": "Conclua a tarefa atual antes de trocar de perfil.",
@@ -338,6 +341,13 @@
     return (normalized || fallback).slice(0, MAX_PROFILE_NAME_LENGTH);
   }
 
+  function shortenProfileName(name) {
+    const text = String(name ?? "");
+    return text.length > PROFILE_NAME_INPUT_LENGTH
+      ? `${text.slice(0, PROFILE_NAME_INPUT_LENGTH - 1).trimEnd()}…`
+      : text;
+  }
+
   function createProfileId() {
     return globalThis.crypto?.randomUUID?.()
       ?? `profile_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
@@ -463,6 +473,7 @@
     DEFAULT_PROFILE_ID,
     MAX_PROFILES_PER_CHANNEL,
     MAX_PROFILE_NAME_LENGTH,
+    PROFILE_NAME_INPUT_LENGTH,
     THUMBNAIL_CORNERS,
     DEFAULT_THUMBNAIL_CORNER,
     THUMBNAIL_SIZES,
@@ -487,6 +498,7 @@
     normalizeProfile,
     updateProfileThumbnailCrop,
     normalizeProfileName,
+    shortenProfileName,
     createProfileId,
     getAvailableProfileShortcutSlot,
     createProfileStore,
