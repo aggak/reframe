@@ -258,3 +258,184 @@ def escape_returns_to_crop_when_ad_starts_on_full_stream(env):
     env.js("document.body.focus()")
     env.pg.keyboard.press("Escape")
     wait_until(lambda: env.stream_visible() == "false", "Escape did not return to the enlarged view")
+
+
+@e2e
+def thumbnail_double_click_stays_out_of_player(env):
+    store = profile_store(["One"])
+    store["profiles"][0]["thumbnail"] = {"enabled": True}
+    env.seed({"__stream_crop_profile:canala": store})
+    env.open_twitch()
+    env.open_crop()
+    env.js("""window.playerClicks = [];
+      for (const type of ['click', 'dblclick']) {
+        document.querySelector('#player').addEventListener(type, event => playerClicks.push(event.type));
+      }""")
+    env.pg.locator("[data-stream-crop-thumbnail]").dblclick()
+    check(env.stream_visible() == "true", "the thumbnail did not reveal the stream")
+    check(env.js("playerClicks") == [], "a thumbnail click reached the player")
+
+
+@e2e
+def shortcut_wait_ends_when_leaving_channel(env):
+    env.open_twitch()
+    env.js("document.querySelector('#v').remove()")
+    env.send({"type": "activate-profile-shortcut", "shortcutSlot": 1})
+    wait_until(lambda: env.toast() == "Waiting for the Twitch video to load…", "missing waiting notice")
+    env.js("window.__goto('/directory', false)")
+    wait_until(lambda: env.toast() is None, "the abandoned shortcut left a notice in the directory")
+
+
+@e2e
+def escape_reaches_chat_and_page_menus(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    env.open_crop()
+    env.click("[data-stream-crop-watch-stream]")
+    for control in ["<input>", "<textarea></textarea>", "<div contenteditable></div>",
+                    '<div role="menu"><button></button></div>', '<div role="dialog"><button></button></div>',
+                    '<div role="listbox"><button></button></div>']:
+        env.pg.evaluate("""html => {
+          const chat = document.querySelector('#chat');
+          chat.innerHTML = html;
+          const field = chat.querySelector('button') || chat.firstElementChild;
+          field.focus();
+        }""", control)
+        before = env.js("window.__escapes")
+        env.pg.keyboard.press("Escape")
+        check(env.js("window.__escapes") == before + 1 and env.stream_visible() == "true",
+              f"Escape did not reach {control} in the full stream")
+
+    env.js("document.querySelector('#volume').style.display = ''")
+    env.pg.locator("#volume").focus()
+    env.pg.keyboard.press("Escape")
+    check(env.stream_visible() == "false", "Escape on the volume slider did not restore the crop")
+
+
+@e2e
+def same_video_restores_keyboard_focus(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    env.open_crop()
+    watch = env.pg.locator("[data-stream-crop-watch-stream]")
+    watch.focus()
+    env.js("window.savedVideo = document.querySelector('#v'); savedVideo.remove()")
+    env.pg.locator(f'{ROOT}[data-stream-crop-suspended-state="true"]').wait_for(state="attached")
+    env.js("document.querySelector('#player').prepend(savedVideo)")
+    watch.wait_for()
+    check(watch.evaluate("button => button === document.activeElement"), "the returning video lost focus")
+
+
+@e2e
+def reconnect_restores_keyboard_focus(env):
+    store = profile_store(["One"])
+    store["profiles"][0]["thumbnail"] = {"enabled": True}
+    env.seed({"__stream_crop_profile:canala": store})
+    env.open_twitch()
+    env.open_crop()
+    env.js("document.querySelector('#chat').appendChild(document.createElement('textarea'))")
+    watch = "[data-stream-crop-watch-stream]"
+    for selector in [watch, "[data-stream-crop-thumbnail]", "#chat textarea", ROOT]:
+        if selector == ROOT:
+            env.click(watch)
+        env.pg.locator(selector).focus()
+        env.js(f"window.previousCrop = document.querySelector('{ROOT}'); window.__goto('/canala', true)")
+        wait_until(lambda: env.js(f"!previousCrop.isConnected && !!document.querySelector('{ROOT}')"),
+                   "the crop was not recreated")
+        check(env.js(f"document.activeElement.matches('{selector}')"), f"reconnection lost focus on {selector}")
+
+
+@e2e
+def escape_collapses_full_window_and_saves(env):
+    store = profile_store(["One"])
+    store["profiles"][0]["viewMode"] = "fullscreen"
+    env.seed({"__stream_crop_profile:canala": store})
+    env.open_twitch()
+    env.open_crop()
+    env.js("document.querySelector('#chat').appendChild(document.createElement('textarea')).focus()")
+    env.pg.keyboard.press("Escape")
+    check(env.js("window.__escapes") == 1 and env.menu_state()["viewMode"] == "fullscreen",
+          "Escape in chat collapsed the enlarged view")
+    env.js("""const dialog = document.createElement('dialog');
+        dialog.innerHTML = '<button>Close</button>';
+        document.body.append(dialog);
+        dialog.showModal();""")
+    env.pg.keyboard.press("Escape")
+    env.pg.locator("dialog[open]").wait_for(state="hidden", timeout=5000)
+    check(env.menu_state()["viewMode"] == "fullscreen", "closing the dialog collapsed the crop")
+    env.pg.locator("[data-stream-crop-watch-stream]").focus()
+    env.pg.keyboard.press("Escape")
+    check(env.js(f"document.querySelector('{ROOT}').parentElement.id === 'player'"), "crop stayed expanded")
+    check(env.js("window.__escapes") == 2, "Escape also reached the page")
+    wait_until(lambda: env.stored()["profiles"][0]["viewMode"] == "player", "player choice was not saved")
+
+
+@e2e
+def cancelling_frame_editor_restores_full_stream(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    env.open_crop()
+    env.click("[data-stream-crop-watch-stream]")
+    env.in_content_script("() => StreamCropSession.getCurrentMode().runMenuCommand({command: 'edit-frame'})")
+    env.pg.wait_for_selector(EDITOR)
+    env.pg.keyboard.press("Escape")
+    wait_until(lambda: env.stream_visible() == "true", "cancel did not restore the manual full stream")
+    env.pg.keyboard.press("Escape")
+    check(env.stream_visible() == "false", "restored full stream did not respond to Escape")
+
+
+@e2e
+def profile_shortcut_waits_for_end_of_ad(env):
+    store = profile_store(["One", "Two"])
+    env.seed({"__stream_crop_profile:canala": store})
+    env.open_twitch()
+    env.open_crop()
+    for slot in [2, 1]:
+        if slot == 1:
+            env.click("[data-stream-crop-watch-stream]")
+        env.js("window.__showAd()")
+        wait_until(lambda: env.stream_visible() == "true", "the full stream did not appear")
+        env.send({"type": "activate-profile-shortcut", "shortcutSlot": slot})
+        profile = store["profiles"][slot - 1]
+        wait_until(lambda: env.toast() == f"Profile {profile['name']} selected", "shortcut was not applied")
+        check(env.stream_visible() == "true", "the shortcut covered the ad")
+        env.js("window.__hideAd()")
+        wait_until(lambda: env.stream_visible() == "false", "the crop did not return after the ad")
+        check(env.stored()["activeProfileId"] == profile["id"], "the selected profile was lost")
+
+
+@e2e
+def shortcut_shows_ad_before_applying_profile(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two"])})
+    env.open_twitch()
+    env.open_crop()
+    visible = env.in_content_script("""() => {
+        const marker = document.createElement('div');
+        marker.dataset.aTarget = 'video-ad-label';
+        document.querySelector('#player').append(marker);
+        void StreamCropSession.getCurrentMode().activateProfileShortcut(2);
+        return document.querySelector('#__stream_crop_root').dataset.streamCropStreamVisible;
+    }""")
+    check(visible == "true", "the shortcut applied the profile before showing the ad")
+
+
+@e2e
+def shortcut_restores_crop_after_video_changes_during_save(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two"])})
+    env.open_twitch()
+    env.open_crop()
+    env.click("[data-stream-crop-watch-stream]")
+    env.js("window.__showAd()")
+    env.in_content_script("""() => {
+        const pending = new Promise(resolve => { globalThis.releaseWrite = resolve; });
+        void StreamCropProfileStorage.enqueueProfileWrite('__stream_crop_profile:canala', () => pending);
+        void StreamCropSession.getCurrentMode().activateProfileShortcut(2);
+    }""")
+    env.js(f"window.oldRoot = document.querySelector('{ROOT}'); window.__goto('/canala', true)")
+    wait_until(lambda: env.js(f"!oldRoot.isConnected && !!document.querySelector('{ROOT}')"),
+               "the replacement video did not reconnect")
+    env.in_content_script("() => releaseWrite()")
+    wait_until(lambda: env.stored()["activeProfileId"] == "p2", "the shortcut selection was lost")
+    check(env.stream_visible() == "true", "the crop covered the ad after reconnection")
+    env.js("window.__hideAd()")
+    wait_until(lambda: env.stream_visible() == "false", "the crop did not return on the replacement video")

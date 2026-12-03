@@ -18,7 +18,7 @@
   const startSelection = (...args) => globalThis.StreamCropFrameEditor.start(...args);
 
   function create({
-    state, video, crop, profileStore, savedProfileKey, viewNavigation, setStreamVisible,
+    state, video, crop, profileStore, savedProfileKey, viewNavigation, syncShortcutView,
     refreshViewControls, showFeedback, measureThumbnailLayout,
     syncThumbnails, renderFrame
   }) {
@@ -177,6 +177,7 @@
         return false;
       }
 
+      syncShortcutView({ onlyDuringAd: true });
       if (nextProfile.id !== activeProfileId) {
         const saved = await switchProfile(nextProfile.id, { successMessage: "" });
         if (!saved || !state.active) return false;
@@ -184,7 +185,7 @@
         const saved = await persistProfileWithFeedback();
         if (!saved || !state.active) return false;
       }
-      if (state.streamVisible) setStreamVisible(false);
+      syncShortcutView();
       showPageToast(t("Profile {name} selected", { name: nextProfile.name }), {
         duration: 1800
       });
@@ -281,6 +282,7 @@
         profileStore: selectionProfileStore,
         cancelProfileStore: previousProfileStore,
         profileKey: savedProfileKey,
+        manualStreamOnCancel: state.streamVisible && !state.restoreCropAfterAd,
         restoreOnCancel: true
       });
       return { ok: true };

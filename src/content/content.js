@@ -95,7 +95,12 @@
 
       if (!findMainVideo()) {
         const waitingToast = showPageToast(t("Waiting for the Twitch video to load…"), { duration: 0 });
-        if (!await waitForMainVideo(profileKey)) {
+        const video = await waitForMainVideo(profileKey);
+        if (profileKey !== getChannelProfileKey()) {
+          waitingToast.remove();
+          return;
+        }
+        if (!video) {
           waitingToast.update(
             t("Start the Twitch stream before opening Reframe."),
             "error"

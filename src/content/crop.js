@@ -11,6 +11,11 @@
   const { getOverlayHost } = globalThis.StreamCropUI;
   const { findMainVideo, createAutoReconnectMonitor } = globalThis.StreamCropVideo;
   const startSelection = (...args) => globalThis.StreamCropFrameEditor.start(...args);
+  const ESCAPE_CONTEXTS = [
+    'input:not([type])', 'input[type="text"]', 'input[type="search"]', 'input[type="email"]',
+    'input[type="tel"]', 'input[type="url"]', 'input[type="password"]', 'textarea',
+    '[role="menu"]', '[role="listbox"]', '[role="dialog"]', 'dialog[open]'
+  ].join(", ");
   const THUMBNAIL_TARGETS = Object.freeze(["thumbnail", "secondaryThumbnail"]);
   const DONE = Object.freeze({ ok: true });
   const BUSY = Object.freeze({ ok: false, reason: "busy" });
@@ -62,7 +67,7 @@
     let adBreakWatcher = null;
     let adBreakPlaying = false;
     const viewNavigation = globalThis.StreamCropViewNavigation.create({
-      root, t,
+      root, thumbnails, t,
       getState: () => ({ streamVisible: state.streamVisible,
         unavailable: !state.active || state.cropSuspended || state.cropOffChannel
           || state.profileActionInProgress }),
@@ -73,6 +78,9 @@
       },
       revealStream: onWatchStreamClick
     });
+    const focusTargets = { watch: viewNavigation.button };
+    for (const { key, button } of thumbnails) focusTargets[key] = button;
+    let focusBeforeSuspension;
     const {
       runFeedbackAction, showFeedback, getFeedback, setMenuOpen, destroy: destroyControls
     } = globalThis.StreamCropCropControls.create({
@@ -95,7 +103,7 @@
       getProfileState, createManagedProfile, renameManagedProfile, deleteManagedProfile,
       setManagedAutoStart, onExtensionStorageChanged, destroy: destroyProfiles
     } = globalThis.StreamCropCropProfiles.create({
-      state, video, crop, profileStore, savedProfileKey, viewNavigation, setStreamVisible,
+      state, video, crop, profileStore, savedProfileKey, viewNavigation, syncShortcutView,
       refreshViewControls, showFeedback, measureThumbnailLayout,
       syncThumbnails, renderFrame
     });
@@ -143,6 +151,24 @@
       setStreamVisible(false, { automatic: true });
     }
 
+    function syncShortcutView({ onlyDuringAd = false } = {}) {
+      adBreakWatcher.refresh();
+      if (onlyDuringAd && !adBreakPlaying) return;
+      state.restoreCropAfterAd = adBreakPlaying;
+      setStreamVisible(adBreakPlaying, { automatic: true });
+    }
+
+    function focusedControlKey() {
+      if (!root.contains(document.activeElement)) return;
+      return Object.keys(focusTargets).find(key => focusTargets[key] === document.activeElement) ?? "root";
+    }
+
+    function restoreFocus(key) {
+      if (!key) return;
+      const target = focusTargets[key];
+      (target && !target.hidden ? target : root).focus({ preventScroll: true });
+    }
+
     async function reconnectCrop(nextVideo, nextProfileKey, { profileChanged }) {
       const viewingState = { streamVisible: state.streamVisible,
         restoreCropAfterAd: state.restoreCropAfterAd, thumbnailPlacement: state.thumbnailPlacement };
@@ -152,6 +178,8 @@
       );
 
       if (!profileChanged && currentProfile) {
+        const focusTarget = document.activeElement === closeSuspendedCrop
+          ? (focusBeforeSuspension ?? "root") : focusedControlKey();
         clearCurrentMode();
         startCrop(
           nextVideo,
@@ -159,7 +187,7 @@
           currentProfile,
           savedProfileKey,
           currentProfileStore,
-          { ...viewingState, persistOnStart: false }
+          { ...viewingState, focusTarget, persistOnStart: false }
         );
         return;
       }
@@ -172,6 +200,8 @@
 
     function setCropSuspended(suspended) {
       if (Boolean(suspended) === state.cropSuspended) return;
+      if (suspended) focusBeforeSuspension = focusedControlKey();
+      const restoreSuspendedFocus = !suspended && document.activeElement === closeSuspendedCrop;
       state.cropSuspended = Boolean(suspended);
       viewNavigation.sync();
       syncThumbnails();
@@ -182,12 +212,13 @@
       publishMenuState();
       if (!state.cropSuspended) {
         syncAdBreakView();
+        if (restoreSuspendedFocus) restoreFocus(focusBeforeSuspension ?? "root");
         scheduleFrame();
         return;
       }
       viewNavigation.hideHint();
       cancelScheduledFrame();
-      if (root.isConnected && !state.menuOpen) closeSuspendedCrop.focus({ preventScroll: true });
+      if (focusBeforeSuspension && !state.menuOpen) closeSuspendedCrop.focus({ preventScroll: true });
     }
 
     function setCropOffChannel(offChannel) {
@@ -241,6 +272,7 @@
         profileKey: savedProfileKey,
         initialCrop,
         target,
+        manualStreamOnCancel: isManualStream(),
         restoreOnCancel: true
       });
     }
@@ -354,10 +386,20 @@
     }
 
     function onKeyDown(event) {
-      if (event.key !== "Escape" || state.cropOffChannel || !isManualStream()) return;
+      if (event.key !== "Escape" || state.cropOffChannel || state.cropSuspended) return;
+      if (!isManualStream() && getRootViewMode() !== "fullscreen") return;
+      if (event.composedPath().some(node => node instanceof HTMLElement && (
+        node.isContentEditable || node.matches(ESCAPE_CONTEXTS)
+      ))) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      returnToCrop();
+      if (isManualStream()) {
+        returnToCrop();
+      } else {
+        const focused = document.activeElement;
+        setViewMode("player");
+        if (root.contains(focused)) focused.focus({ preventScroll: true });
+      }
     }
 
     function onWindowResize() {
@@ -403,9 +445,6 @@
 
     events.listen(feedbackAction, "click", runFeedbackAction);
     events.listen(closeSuspendedCrop, "click", dismissCurrentMode);
-    for (const { button } of thumbnails) {
-      events.listen(button, "click", onWatchStreamClick);
-    }
     events.listen(window, "keydown", onKeyDown, true);
     events.listen(window, "resize", onWindowResize);
     events.listen(window, "scroll", onWindowScroll, true);
@@ -458,7 +497,6 @@
     if (modeOptions.persistOnStart !== false) void persistProfileWithFeedback();
     if (modeOptions.message) announceLayoutResult(modeOptions.message);
     drawFrame();
-    if (modeOptions.focusAfterEdit) root.focus({ preventScroll: true });
     adBreakWatcher = globalThis.StreamCropAdBreak.create({
       onChange(playing) {
         if (!state.active) return;
@@ -467,6 +505,7 @@
       }
     });
     syncAdBreakView();
+    restoreFocus(modeOptions.focusTarget);
     return true;
   }
 
