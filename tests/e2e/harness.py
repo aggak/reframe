@@ -244,6 +244,10 @@ class Env:
     def toast(self):
         return self.pg.evaluate("document.querySelector('[data-stream-crop-page-toast-message]')?.textContent ?? null")
 
+    def return_hint(self):
+        return self.pg.evaluate("""() => { const h = document.querySelector('[data-stream-crop-return-hint]');
+          return h?.dataset.streamCropVisible === 'true' ? h.textContent : null; }""")
+
     def active_element(self):
         return self.pg.evaluate("""() => { const a = document.activeElement;
           return a ? { tag: a.tagName, data: Object.keys(a.dataset), value: a.value ?? null,

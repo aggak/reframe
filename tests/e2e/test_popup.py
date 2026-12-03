@@ -96,14 +96,42 @@ def popup_controls_the_stream(env):
 
 
 @e2e
+def popup_returns_to_crop_only_from_manually_opened_stream(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    env.open_crop()
+    env.pg.get_by_role("button", name="Watch the full stream", exact=True).click()
+    menu = env.open_menu(expect="home")
+    return_button = menu.page.get_by_role("button", name="Return to crop", exact=True)
+    return_button.wait_for(state="visible")
+    check(env.stream_visible() == "true", "opening the popup already restored the crop")
+    return_button.click()
+    wait_until(lambda: env.stream_visible() == "false", "the popup did not return to the crop")
+    env.wait_drawing()
+    return_button.wait_for(state="hidden")
+    menu.page.locator(menu.control("edit-frame") + ":focus").wait_for()
+    menu.page.close()
+
+    env.js("window.__showAd()")
+    wait_until(lambda: env.stream_visible() == "true", "the ad did not show the full stream")
+    menu = env.open_menu(expect="home")
+    check(menu.hidden("return-to-crop"), "the popup offered to return to the crop during an ad")
+    check(env.stream_visible() == "true", "opening the popup interrupted the ad")
+
+
+@e2e
 def popup_waits_while_the_video_reconnects(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
-    menu = env.open_menu()
+    env.open_crop()
+    env.pg.get_by_role("button", name="Watch the full stream", exact=True).click()
+    menu = env.open_menu(expect="home")
     notice = "!document.querySelector('#popup-menu .menu-notice').hidden"
     check(not menu.js(notice), "the reconnect notice should start hidden")
     env.js("document.getElementById('v').remove(); document.body.appendChild(document.createElement('i'))")
     wait_until(lambda: menu.js(notice), "the popup did not explain that the video is reconnecting")
+    check(menu.hidden("return-to-crop"), "the popup offered to return to a suspended crop")
+    check(env.return_hint() is None, "the Escape hint stayed visible during suspension")
     disabled = menu.js("""() => ['play-pause', 'edit-frame', 'profiles-link', 'display-link']
       .filter(hook => !document.querySelector(`#popup-menu [data-menu="${hook}"]`).disabled)""")
     check(disabled == [], f"these controls stayed available without a video: {disabled}")

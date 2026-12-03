@@ -36,14 +36,14 @@
 
   async function openFromMenu() {
     if (getCurrentMode()) {
-      getCurrentMode().reveal();
+      getCurrentMode().reveal?.();
       return;
     }
     let operation = beginStartOperation();
     if (!operation) {
       await whenStartOperationEnds();
       if (getCurrentMode()) {
-        getCurrentMode().reveal();
+        getCurrentMode().reveal?.();
         return;
       }
       if (getMenuState().view !== "closed") return;

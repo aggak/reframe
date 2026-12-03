@@ -65,6 +65,7 @@
     "Stream": "Transmissão",
     "Volume": "Volume",
     "Return to crop": "Voltar ao recorte",
+    "Press Esc to return to the crop": "Pressione Esc para voltar ao recorte",
     "Redraw": "Redesenhar",
     "Close": "Fechar",
     "Close enlarged view": "Fechar ampliação",
