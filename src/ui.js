@@ -3,7 +3,6 @@
 
   const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
   const ICON_DEFINITIONS = Object.freeze({
-    menu: [["path", { d: "M3 5h14M3 10h14M3 15h14" }]],
     enlarge: [
       ["circle", { cx: "8.5", cy: "8.5", r: "5.5" }],
       ["path", { d: "m13 13 4 4M6 8.5h5M8.5 6v5" }]
@@ -157,40 +156,6 @@
       && !(fullscreenElement instanceof HTMLIFrameElement) ? fullscreenElement : document.documentElement;
   }
 
-  function isPointInside(element, x, y) {
-    const box = element.getBoundingClientRect();
-    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
-  }
-
-  async function getActionShortcut(fallback = "") {
-    try {
-      const response = await chrome.runtime.sendMessage({ type: "get-action-shortcut" });
-      return response
-        && typeof response.shortcut === "string"
-        && response.shortcut.length <= 64
-        ? response.shortcut
-        : fallback;
-    } catch {
-      return fallback;
-    }
-  }
-
-  function normalizeAriaKeyShortcut(shortcut) {
-    const aliases = {
-      Ctrl: "Control",
-      MacCtrl: "Control",
-      Command: "Meta",
-      Option: "Alt",
-      Search: "Meta"
-    };
-    return String(shortcut)
-      .split("+")
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .map((part) => aliases[part] ?? part)
-      .join("+");
-  }
-
   function create({ t }) {
     function createButton(label, iconName, { kind = "secondary", type = "button", ...options } = {}) {
       const button = document.createElement("button");
@@ -200,10 +165,10 @@
       return button;
     }
 
-    return { createIcon, setButtonContent, createButton };
+    return { setButtonContent, createButton };
   }
 
   globalThis.StreamCropUI = Object.freeze({
-    create, getOverlayHost, getActionShortcut, normalizeAriaKeyShortcut, isPointInside
+    create, getOverlayHost
   });
 })();

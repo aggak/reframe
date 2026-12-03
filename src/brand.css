@@ -82,10 +82,8 @@
 
   --sc-motion-fast: 120ms;
   --sc-motion-icon: 120ms;
-  --sc-motion-guide: 160ms;
   --sc-press-scale: 0.96;
   --sc-panel-travel: 4px;
-  --sc-corner-travel: 5px;
   --sc-ease: cubic-bezier(0.2, 0, 0, 1);
   color-scheme: dark;
 }

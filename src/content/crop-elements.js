@@ -3,7 +3,7 @@
 
   const { ROOT_ID } = globalThis.StreamCropCore;
   const { t, resolvedUILanguage, ui } = globalThis.StreamCropSession;
-  const { createIcon, createButton } = ui;
+  const { createButton } = ui;
 
   const THUMBNAILS = Object.freeze([
     { key: "thumbnail", marker: "A", name: "Thumbnail A", prefix: "streamCropThumbnail" },
@@ -31,9 +31,6 @@
     const root = document.createElement("div");
     const canvas = document.createElement("canvas");
     const controls = document.createElement("div");
-    const quickActions = document.createElement("div");
-    const menuToggle = document.createElement("button");
-    const menuToggleLabel = document.createElement("span");
     const layoutResultStatus = document.createElement("span");
     const feedbackToast = document.createElement("div");
     const feedbackMessage = document.createElement("span");
@@ -49,15 +46,6 @@
     root.setAttribute("aria-label", t("Reframe"));
     root.dataset.streamCropStreamVisible = "false";
     controls.dataset.streamCropControls = "";
-    controls.dataset.streamCropIdle = "false";
-    quickActions.dataset.streamCropQuickActions = "";
-    menuToggle.type = "button";
-    menuToggle.dataset.streamCropMenuToggle = "";
-    menuToggle.setAttribute("aria-haspopup", "dialog");
-    menuToggle.setAttribute("aria-expanded", "false");
-    menuToggleLabel.dataset.streamCropMenuToggleLabel = "";
-    menuToggleLabel.textContent = t("Menu");
-    menuToggle.append(createIcon("menu"), menuToggleLabel);
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", t("Enlarged region of the Twitch stream"));
     canvas.tabIndex = -1;
@@ -82,14 +70,13 @@
     suspendedNotice.setAttribute("aria-live", "polite");
     suspendedMessage.textContent = t("Waiting for the Twitch video to reconnect…");
 
-    quickActions.append(menuToggle);
     feedbackToast.append(feedbackMessage, feedbackAction);
-    controls.append(quickActions, feedbackToast, layoutResultStatus);
+    controls.append(feedbackToast, layoutResultStatus);
     suspendedNotice.append(suspendedMessage, closeSuspendedCrop);
     root.append(controls, canvas, ...thumbnails.map(({ button }) => button), suspendedNotice);
 
     return {
-      root, canvas, controls, quickActions, menuToggle, layoutResultStatus, feedbackToast,
+      root, canvas, controls, layoutResultStatus, feedbackToast,
       feedbackMessage, feedbackAction, thumbnails, suspendedNotice, closeSuspendedCrop
     };
   }

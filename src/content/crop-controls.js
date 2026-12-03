@@ -1,60 +1,18 @@
 (() => {
   if (globalThis.StreamCropCropControls || !globalThis.StreamCropSession) return;
 
-  const { t, ui, showPageToast, publishMenuState, closeMenu } = globalThis.StreamCropSession;
+  const { t, ui, publishMenuState } = globalThis.StreamCropSession;
   const { setButtonContent } = ui;
-  const { getActionShortcut, normalizeAriaKeyShortcut } = globalThis.StreamCropUI;
-  const MENU_DISMISS_PRESS_MS = 300;
 
   function create({ state, elements, viewNavigation, syncAdBreakView }) {
-    const { root, controls, menuToggle, feedbackToast, feedbackMessage, feedbackAction } = elements;
+    const { root, feedbackToast, feedbackMessage, feedbackAction } = elements;
     let feedback = null;
     let feedbackActionHandler = null;
     let feedbackSequence = 0;
-    let menuWasOpenOnPress = false;
-    let menuClosedAt = -Infinity;
-    let controlsHideTimer;
     let feedbackTimer;
 
-    function showControls() {
-      if (!state.active) return;
-      if (state.restoreCropAfterAd) {
-        clearTimeout(controlsHideTimer);
-        controls.dataset.streamCropIdle = "true";
-        return;
-      }
-      controls.dataset.streamCropIdle = "false";
-      clearTimeout(controlsHideTimer);
-      if (!state.controlsPinned) controlsHideTimer = setTimeout(hideControls, 2400);
-    }
-
-    function hideControls() {
-      if (state.controlsPinned || controls.matches(":hover") || controls.contains(document.activeElement)) {
-        showControls();
-        return;
-      }
-
-      controls.dataset.streamCropIdle = "true";
-    }
-
-    function pinControls() {
-      state.controlsPinned = true;
-      showControls();
-    }
-
-    function releaseControls() {
-      state.controlsPinned = state.menuOpen || state.feedbackVisible;
-      viewNavigation.sync();
-      showControls();
-    }
-
-    function onControlsFocusOut(event) {
-      const nextTarget = event.relatedTarget;
-      if (!(nextTarget instanceof Node) || !controls.contains(nextTarget)) releaseControls();
-    }
-
     function restoreFocusAfterFeedback() {
-      const target = state.streamVisible ? root : menuToggle;
+      const target = state.streamVisible ? root : viewNavigation.button;
       if (
         !state.active
         || !target.isConnected
@@ -94,9 +52,7 @@
       clearTimeout(feedbackTimer);
       feedback = null;
       feedbackActionHandler = null;
-      state.feedbackVisible = false;
       renderFeedback();
-      releaseControls();
       publishMenuState();
     }
 
@@ -120,80 +76,24 @@
           : null
       };
       feedbackActionHandler = onAction;
-      state.feedbackVisible = true;
       renderFeedback();
-      viewNavigation.sync();
-      pinControls();
       publishMenuState();
       if (duration > 0) feedbackTimer = setTimeout(hideFeedback, duration);
-    }
-
-    async function syncActionShortcut() {
-      const shortcut = await getActionShortcut();
-      if (!state.active) return;
-      const ariaShortcut = normalizeAriaKeyShortcut(shortcut);
-      if (ariaShortcut) {
-        menuToggle.setAttribute("aria-keyshortcuts", ariaShortcut);
-      } else {
-        menuToggle.removeAttribute("aria-keyshortcuts");
-      }
-    }
-
-    function updateMenuToggle() {
-      menuToggle.hidden = state.streamVisible;
-      menuToggle.setAttribute("aria-expanded", String(state.menuOpen));
-      menuToggle.setAttribute("aria-label", t(state.menuOpen ? "Close {name} menu" : "Open {name} menu", {
-        name: t("Reframe")
-      }));
-      menuToggle.title = menuToggle.getAttribute("aria-label");
     }
 
     function setMenuOpen(open) {
       if (open === state.menuOpen) return;
       state.menuOpen = open;
-      updateMenuToggle();
       renderFeedback();
-      if (open) {
-        viewNavigation.sync();
-        pinControls();
-        return;
-      }
-      menuClosedAt = performance.now();
-      releaseControls();
-      syncAdBreakView();
-    }
-
-    function onMenuTogglePointerDown() {
-      menuWasOpenOnPress = state.menuOpen
-        || performance.now() - menuClosedAt < MENU_DISMISS_PRESS_MS;
-    }
-
-    async function onMenuToggleClick(event) {
-      const wasOpen = event.detail === 0 ? state.menuOpen : menuWasOpenOnPress;
-      menuWasOpenOnPress = false;
-      if (wasOpen) {
-        closeMenu();
-        return;
-      }
-      let opened = false;
-      try {
-        opened = (await chrome.runtime.sendMessage({ type: "open-menu" }))?.ok === true;
-      } catch {}
-      if (!opened && state.active && !state.menuOpen) {
-        showPageToast(t("Click the Reframe icon in the Chrome toolbar to open the menu."));
-      }
+      viewNavigation.sync();
+      if (!open) syncAdBreakView();
     }
 
     function destroy() {
-      clearTimeout(controlsHideTimer);
       clearTimeout(feedbackTimer);
     }
 
-    return {
-      showControls, hideControls, pinControls, releaseControls, onControlsFocusOut,
-      runFeedbackAction, showFeedback, getFeedback: () => feedback, syncActionShortcut,
-      updateMenuToggle, setMenuOpen, onMenuTogglePointerDown, onMenuToggleClick, destroy
-    };
+    return { runFeedbackAction, showFeedback, getFeedback: () => feedback, setMenuOpen, destroy };
   }
 
   globalThis.StreamCropCropControls = Object.freeze({ create });

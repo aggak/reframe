@@ -9,7 +9,7 @@
     closeMenu, isMenuOpen
   } = globalThis.StreamCropSession;
   const { createButton } = ui;
-  const { getOverlayHost, isPointInside } = globalThis.StreamCropUI;
+  const { getOverlayHost } = globalThis.StreamCropUI;
   const { findMainVideo, createAutoReconnectMonitor } = globalThis.StreamCropVideo;
   const startSelection = (...args) => globalThis.StreamCropFrameEditor.start(...args);
   const THUMBNAIL_TARGETS = Object.freeze(["thumbnail", "secondaryThumbnail"]);
@@ -37,7 +37,7 @@
 
     const elements = globalThis.StreamCropCropElements.create();
     const {
-      root, canvas, controls, menuToggle, layoutResultStatus, feedbackAction, thumbnails,
+      root, canvas, controls, layoutResultStatus, feedbackAction, thumbnails,
       suspendedNotice, closeSuspendedCrop
     } = elements;
     getOverlayHost().appendChild(root);
@@ -50,8 +50,6 @@
       lastThumbnailFrame: -Infinity,
       active: true,
       viewMode: activeStoredProfile.viewMode,
-      feedbackVisible: false,
-      controlsPinned: false,
       streamVisible: false,
       menuOpen: false,
       cropSuspended: false,
@@ -61,15 +59,12 @@
       playerLayoutDirty: true,
       renderingVisible: true
     };
-    let controlsRevealFrame;
     let layoutResultAnnouncementFrame;
     let adBreakWatcher = null;
     let adBreakPlaying = false;
-    const pointerCanHover = matchMedia("(hover: hover) and (pointer: fine)").matches;
     const viewNavigation = globalThis.StreamCropViewNavigation.create({
       root, video, t, createButton,
       getState: () => ({ streamVisible: state.streamVisible, menuOpen: state.menuOpen,
-        feedbackVisible: state.feedbackVisible,
         manualStream: state.streamVisible && !state.restoreCropAfterAd && !state.cropSuspended,
         unavailable: !state.active || state.cropSuspended || state.cropOffChannel
           || state.profileActionInProgress }),
@@ -82,14 +77,12 @@
       returnToCrop: onReturnToCropClick
     });
     const {
-      showControls, hideControls, pinControls, releaseControls, onControlsFocusOut,
-      runFeedbackAction, showFeedback, getFeedback, syncActionShortcut, updateMenuToggle,
-      setMenuOpen, onMenuTogglePointerDown, onMenuToggleClick, destroy: destroyControls
+      runFeedbackAction, showFeedback, getFeedback, setMenuOpen, destroy: destroyControls
     } = globalThis.StreamCropCropControls.create({
       state, elements, viewNavigation, syncAdBreakView
     });
     const {
-      getThumbnailLayoutBounds, measureThumbnailLayout, syncThumbnails, getThumbnailMenuState,
+      measureThumbnailLayout, syncThumbnails, getThumbnailMenuState,
       renderThumbnail
     } = globalThis.StreamCropCropThumbnails.create({
       state, elements, video, onLayoutChange: publishMenuState
@@ -106,7 +99,7 @@
       setManagedAutoStart, onExtensionStorageChanged, destroy: destroyProfiles
     } = globalThis.StreamCropCropProfiles.create({
       state, video, crop, profileStore, savedProfileKey, viewNavigation, setStreamVisible,
-      refreshViewControls, hideControls, releaseControls, showFeedback, measureThumbnailLayout,
+      refreshViewControls, showFeedback, measureThumbnailLayout,
       syncThumbnails, renderFrame
     });
     const streamControls = globalThis.StreamCropPlaybackControls.create({
@@ -122,17 +115,15 @@
       state.lastThumbnailFrame = -Infinity;
       root.dataset.streamCropStreamVisible = String(shouldShowStream);
       canvas.setAttribute("aria-hidden", String(shouldShowStream));
-      updateMenuToggle();
-      viewNavigation.sync();
       state.playerLayoutDirty = true;
       applyLayout();
+      viewNavigation.sync();
       if (shouldShowStream) {
         cancelScheduledFrame();
       } else {
         renderFrame();
         scheduleFrame();
       }
-      releaseControls();
     }
 
     function syncAdBreakView() {
@@ -147,24 +138,6 @@
       if (!state.restoreCropAfterAd) return;
       state.restoreCropAfterAd = false;
       setStreamVisible(false, { automatic: true });
-    }
-
-    function onRootPointerDown(event) {
-      if (!controls.contains(event.target)) releaseControls();
-    }
-
-    function onDocumentPointerMove(event) {
-      if (!pointerCanHover || state.controlsPinned || state.cropOffChannel
-        || controlsRevealFrame !== undefined) return;
-      if (!isPointInside(root, event.clientX, event.clientY)) return;
-      controlsRevealFrame = requestAnimationFrame(() => {
-        controlsRevealFrame = undefined;
-        if (state.active) showControls();
-      });
-    }
-
-    function onDocumentPointerDown(event) {
-      if (isPointInside(root, event.clientX, event.clientY)) showControls();
     }
 
     async function reconnectCrop(nextVideo, nextProfileKey, { profileChanged }) {
@@ -220,7 +193,6 @@
       viewNavigation.sync();
       publishMenuState();
       if (next) {
-        hideControls();
         root.hidden = true;
         cancelScheduledFrame();
         attachRootToViewport();
@@ -249,7 +221,6 @@
       syncThumbnails();
       applyLayout();
       renderFrame();
-      showControls();
       publishMenuState();
     }
 
@@ -258,10 +229,8 @@
       const store = getSerializableProfileStore();
       const initialCrop = target === "secondaryThumbnail" ? state.secondaryThumbnail.crop
         : target === "thumbnail" ? state.thumbnail.crop : { ...crop };
-      const thumbnailTopInset = getThumbnailLayoutBounds().topRightInset;
       clearCurrentMode();
       startSelection(findMainVideo() || video, {
-        thumbnailTopInset,
         thumbnailPlacement: state.thumbnailPlacement,
         profileStore: store,
         profileKey: savedProfileKey,
@@ -381,11 +350,6 @@
         event.stopImmediatePropagation();
         setStreamVisible(false);
         viewNavigation.button.focus({ preventScroll: true });
-        return;
-      }
-      if (viewNavigation.dismissHint()) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
       }
     }
 
@@ -431,25 +395,15 @@
       ? new IntersectionObserver(onRootIntersection, { rootMargin: "200px" })
       : null;
 
-    events.listen(menuToggle, "pointerdown", onMenuTogglePointerDown);
-    events.listen(menuToggle, "click", onMenuToggleClick);
     events.listen(feedbackAction, "click", runFeedbackAction);
     events.listen(closeSuspendedCrop, "click", dismissCurrentMode);
     for (const { button } of thumbnails) {
       events.listen(button, "click", onWatchStreamClick);
     }
-    events.listen(root, "pointerdown", onRootPointerDown);
-    events.listen(controls, "pointerdown", pinControls);
-    events.listen(controls, "pointerenter", showControls);
-    events.listen(controls, "pointerleave", showControls);
-    events.listen(controls, "focusin", pinControls);
-    events.listen(controls, "focusout", onControlsFocusOut);
     events.listen(window, "keydown", onKeyDown, true);
     events.listen(window, "resize", onWindowResize);
     events.listen(window, "scroll", onWindowScroll, true);
     events.listen(document, "fullscreenchange", onFullscreenChange);
-    events.listen(document, "pointerdown", onDocumentPointerDown, true);
-    events.listen(document, "pointermove", onDocumentPointerMove, true);
     events.listen(document, "visibilitychange", onDocumentVisibilityChange);
     chrome.storage.onChanged.addListener(onExtensionStorageChanged);
     playerResizeObserver?.observe(video);
@@ -471,15 +425,12 @@
       },
       reveal() {
         if (state.streamVisible) setStreamVisible(false);
-        void syncActionShortcut();
-        showControls();
       },
       teardown() {
         stopAutoReconnect();
         state.active = false;
         viewNavigation.destroy();
         destroyRender();
-        if (controlsRevealFrame !== undefined) cancelAnimationFrame(controlsRevealFrame);
         destroyControls();
         if (layoutResultAnnouncementFrame !== undefined) {
           cancelAnimationFrame(layoutResultAnnouncementFrame);
@@ -497,7 +448,6 @@
     });
 
     applyLayout();
-    updateMenuToggle();
     setMenuOpen(isMenuOpen());
     if (modeOptions.streamVisible) setStreamVisible(true);
     state.restoreCropAfterAd = modeOptions.restoreCropAfterAd === true;
@@ -505,7 +455,6 @@
     refreshViewControls();
     if (modeOptions.persistOnStart !== false) void persistProfileWithFeedback();
     if (modeOptions.message) announceLayoutResult(modeOptions.message);
-    void syncActionShortcut();
     drawFrame();
     if (modeOptions.focusAfterEdit) root.focus({ preventScroll: true });
     adBreakWatcher = globalThis.StreamCropAdBreak.create({

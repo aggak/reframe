@@ -26,8 +26,8 @@ full Chromium (the headless shell cannot load extensions). With uv:
 
 Playwright cannot reach the popup that Chrome anchors to the toolbar icon, so the tests open the same
 popup page in a window of its own and tell it which tab is the Twitch one. That leaves the Twitch tab
-active, as it is under the real popup. One test opens the real popup through the Menu button over the
-video and follows it from the page.
+active, as it is under the real popup. One test uses `chrome.action.openPopup()` and checks that the
+native popup opens the saved crop in the active Twitch tab.
 
 Pass words to run only the tests whose names contain them, for example
 `tests/e2e/run.py shortcut popup`, or `--extension <folder>` to test another copy of the extension.
