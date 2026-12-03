@@ -1,7 +1,5 @@
 # Reframe
 
-A Chrome extension that enlarges any part of a Twitch stream.
-
 [Install from the Chrome Web Store](https://chromewebstore.google.com/detail/elebkcbkpdkmpoicmnfhlapdgpjbebmm)
 
 ![Reframe enlarging part of a stream, with a thumbnail of the full view](assets/screenshot.png)
