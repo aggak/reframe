@@ -5,7 +5,7 @@
 
   const core = globalThis.StreamCropCore;
 
-  function create({ root, t, getState, dismissMenu, revealStream }) {
+  function create({ root, thumbnails, t, getState, dismissMenu, revealStream }) {
     const events = core.createEventScope();
     let lastAction = null;
     function stopActionContinuation(event) {
@@ -26,7 +26,6 @@
     hint.dataset.streamCropVisible = "false";
     root.append(button, hint);
 
-    let gesture = null;
     let hintTimer;
 
     function showHint() {
@@ -48,29 +47,35 @@
       button.hidden = state.streamVisible || state.unavailable;
     }
 
-    events.listen(button, "pointermove", event => {
-      if (gesture && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 6) {
-        gesture.cancelled = true;
-      }
-    });
-    events.listen(button, "pointerleave", () => { if (gesture) gesture.cancelled = true; });
-    events.listen(button, "pointerdown", event => {
-      event.stopPropagation();
-      const menuDismissed = dismissMenu();
-      gesture = { x: event.clientX, y: event.clientY,
-        cancelled: menuDismissed || event.button !== 0 || !event.isPrimary };
-    });
-    events.listen(button, "pointerup", event => event.stopPropagation());
-    events.listen(button, "pointercancel", () => { if (gesture) gesture.cancelled = true; });
-    events.listen(button, "click", event => {
-      event.stopPropagation();
-      const cancelled = event.detail > 0 && (!gesture || gesture.cancelled);
-      gesture = null;
-      if (cancelled || button.hidden || dismissMenu() || event.detail > 1) return;
-      if (event.detail > 0) lastAction = { x: event.clientX, y: event.clientY, time: performance.now() };
-      revealStream();
-    });
-    events.listen(button, "dblclick", event => event.stopPropagation());
+    function bindWatchButton(target) {
+      let gesture = null;
+      events.listen(target, "pointermove", event => {
+        if (gesture && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 6) {
+          gesture.cancelled = true;
+        }
+      });
+      events.listen(target, "pointerleave", () => { if (gesture) gesture.cancelled = true; });
+      events.listen(target, "pointerdown", event => {
+        event.stopPropagation();
+        const menuDismissed = dismissMenu();
+        gesture = { x: event.clientX, y: event.clientY,
+          cancelled: menuDismissed || event.button !== 0 || !event.isPrimary };
+      });
+      events.listen(target, "pointerup", event => event.stopPropagation());
+      events.listen(target, "pointercancel", () => { if (gesture) gesture.cancelled = true; });
+      events.listen(target, "click", event => {
+        event.stopPropagation();
+        const cancelled = event.detail > 0 && (!gesture || gesture.cancelled);
+        gesture = null;
+        if (cancelled || target.hidden || dismissMenu() || event.detail > 1) return;
+        if (event.detail > 0) lastAction = { x: event.clientX, y: event.clientY, time: performance.now() };
+        revealStream();
+      });
+      events.listen(target, "dblclick", event => event.stopPropagation());
+    }
+
+    bindWatchButton(button);
+    for (const thumbnail of thumbnails) bindWatchButton(thumbnail.button);
     sync();
 
     return { button, sync, showHint, hideHint, destroy() {

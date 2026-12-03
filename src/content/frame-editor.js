@@ -267,12 +267,12 @@
     }
     setPreviewMode(Boolean(profileContext?.previewing));
 
-    function returnToCrop(store, message = "") {
+    function returnToCrop(store, message, streamVisible = false) {
       const profile = store?.profiles.find(({ id }) => id === store.activeProfileId);
       if (!profile) return;
       clearCurrentMode();
       startCrop(findMainVideo() || video, profile.crop, profile, selectionProfileKey, store,
-        { persistOnStart: false, focusAfterEdit: true, message,
+        { persistOnStart: false, focusTarget: "root", message, streamVisible,
           thumbnailPlacement: profileContext?.thumbnailPlacement });
     }
 
@@ -338,7 +338,7 @@
       if (saving) return;
       const profileStoreToRestore = cancelProfileStore ?? selectionProfileStore;
       if (profileContext?.restoreOnCancel && profileStoreToRestore) {
-        returnToCrop(profileStoreToRestore, "Changes discarded");
+        returnToCrop(profileStoreToRestore, "Changes discarded", profileContext.manualStreamOnCancel);
       } else {
         dismissCurrentMode();
       }

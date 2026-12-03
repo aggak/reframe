@@ -57,6 +57,7 @@
     scan();
 
     return {
+      refresh: scan,
       get playing() { return playing; },
       destroy() {
         if (destroyed) return;
