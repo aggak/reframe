@@ -554,7 +554,7 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   }
 }
 
-#__stream_crop_root :is([data-stream-crop-thumbnail], [data-stream-crop-secondary-thumbnail]) {
+#__stream_crop_root [data-stream-crop-thumbnail] {
   position: absolute;
   top: auto;
   right: 12px;
@@ -572,53 +572,33 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   touch-action: manipulation;
 }
 
-#__stream_crop_root :is([data-stream-crop-thumbnail], [data-stream-crop-secondary-thumbnail])[data-stream-crop-thumbnail-corner="bottom-left"] {
+#__stream_crop_root [data-stream-crop-thumbnail][data-stream-crop-thumbnail-corner="bottom-left"] {
   right: auto;
   left: 12px;
 }
 
-#__stream_crop_root :is([data-stream-crop-thumbnail], [data-stream-crop-secondary-thumbnail])[data-stream-crop-thumbnail-corner="top-left"] {
+#__stream_crop_root [data-stream-crop-thumbnail][data-stream-crop-thumbnail-corner="top-left"] {
   top: 12px;
   right: auto;
   bottom: auto;
   left: 12px;
 }
 
-#__stream_crop_root :is([data-stream-crop-thumbnail], [data-stream-crop-secondary-thumbnail])[data-stream-crop-thumbnail-corner="top-right"] {
+#__stream_crop_root [data-stream-crop-thumbnail][data-stream-crop-thumbnail-corner="top-right"] {
   top: 12px;
   bottom: auto;
 }
 
-#__stream_crop_root :is([data-stream-crop-thumbnail], [data-stream-crop-secondary-thumbnail]):focus-visible {
+#__stream_crop_root [data-stream-crop-thumbnail]:focus-visible {
   outline: var(--sc-focus-width) solid var(--sc-focus) !important;
   outline-offset: 3px !important;
 }
 
-#__stream_crop_root :is([data-stream-crop-thumbnail], [data-stream-crop-secondary-thumbnail]) canvas {
+#__stream_crop_root [data-stream-crop-thumbnail] canvas {
   display: block;
   width: 100%;
   height: 100%;
   pointer-events: none;
-}
-
-#__stream_crop_root [data-stream-crop-thumbnail-marker] {
-  display: none;
-  position: absolute;
-  inset: auto auto 4px 4px;
-  min-width: 1.5em;
-  padding: 0.133em var(--sc-space-1);
-  border: 1px solid var(--sc-border);
-  border-radius: var(--sc-radius-control);
-  background: var(--sc-raised);
-  color: var(--sc-text);
-  font-size: var(--sc-font-small);
-  font-weight: var(--sc-weight-title);
-  line-height: var(--sc-line-body);
-  pointer-events: none;
-}
-
-#__stream_crop_root[data-stream-crop-thumbnail-markers="true"] [data-stream-crop-thumbnail-marker] {
-  display: block;
 }
 
 #__stream_crop_root[data-stream-crop-stream-visible] {

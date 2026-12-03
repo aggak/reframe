@@ -71,12 +71,11 @@ class Menu:
     def wait_view(self, view, message=None):
         wait_until(lambda: self.view() == view, message or f"the popup did not show the {view} view")
 
-    def control(self, hook, target=None):
-        row = f".menu-thumbnail[data-target=\"{target}\"] " if target else ""
-        return f".popup {row}[data-menu=\"{hook}\"]"
+    def control(self, hook):
+        return f".popup [data-menu=\"{hook}\"]"
 
-    def click(self, hook, target=None):
-        self.page.click(self.control(hook, target), timeout=5000)
+    def click(self, hook):
+        self.page.click(self.control(hook), timeout=5000)
 
     def show(self, view):
         self.click(f"{view}-link")
@@ -85,9 +84,9 @@ class Menu:
     def text(self, hook):
         return self.js("s => document.querySelector(s)?.textContent ?? ''", self.control(hook))
 
-    def hidden(self, hook, target=None):
+    def hidden(self, hook):
         return self.js("s => { const e = document.querySelector(s); return !e || e.hidden || !!e.closest('[hidden]'); }",
-                       self.control(hook, target))
+                       self.control(hook))
 
     def send(self, command, payload=None):
         return self.js("([command, payload]) => sendCommand(command, payload)", [command, payload or {}])

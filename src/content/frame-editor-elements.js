@@ -5,7 +5,7 @@
   const { t, resolvedUILanguage, ui } = globalThis.StreamCropSession;
   const { setButtonContent, createButton } = ui;
 
-  function create({ editingThumbnail, thumbnailTarget, cropTitle, thumbnailTitle, activeProfile }) {
+  function create({ editingThumbnail, activeProfile }) {
     const root = document.createElement("dialog");
     const stage = document.createElement("div");
     const editorHeader = document.createElement("header");
@@ -44,14 +44,14 @@
 
     root.id = ROOT_ID;
     root.dataset.streamCropFrameEditor = "";
-    if (editingThumbnail) root.dataset.streamCropThumbnailEditor = thumbnailTarget;
+    if (editingThumbnail) root.dataset.streamCropThumbnailEditor = "";
     root.dataset.streamCropPreviewing = "false";
     stage.dataset.streamCropEditorStage = "";
     editorHeader.dataset.streamCropEditorHeader = "";
     editorFooter.dataset.streamCropEditorFooter = "";
     root.lang = resolvedUILanguage;
     root.setAttribute("closedby", "none");
-    root.setAttribute("aria-label", t(editingThumbnail ? cropTitle : "Edit frame"));
+    root.setAttribute("aria-label", t(editingThumbnail ? "Crop thumbnail" : "Edit frame"));
     root.setAttribute("aria-keyshortcuts", "Control+Z Meta+Z Control+Shift+Z Meta+Shift+Z Control+Enter Meta+Enter Escape");
     previewCanvas.dataset.streamCropSelectionPreview = "";
     previewCanvas.setAttribute("aria-hidden", "true");
@@ -61,7 +61,7 @@
     selectionSurface.setAttribute("aria-label", t("Video selection area"));
     selectionSurface.setAttribute("aria-keyshortcuts", "Enter");
     toolbar.setAttribute("role", "group");
-    toolbar.setAttribute("aria-label", t(editingThumbnail ? thumbnailTitle : "Crop preview"));
+    toolbar.setAttribute("aria-label", t(editingThumbnail ? "Thumbnail" : "Crop preview"));
     toolbar.dataset.streamCropSelectionToolbar = "";
     toolbar.id = `${ROOT_ID}_frame_preview`;
     toolbar.inert = true;
@@ -98,15 +98,15 @@
     selection.append(...selectionResizeHandles);
     instructions.textContent = t("Drag on the video or press Enter to select an area.");
     instructions.setAttribute("aria-live", "polite");
-    editorTitle.textContent = t(editingThumbnail ? cropTitle : "Frame");
+    editorTitle.textContent = t(editingThumbnail ? "Crop thumbnail" : "Frame");
     editingProfile.dataset.streamCropEditingProfile = "";
     editingProfile.textContent = activeProfile?.name ?? t("Default");
     editingProfile.title = t("Editing {name}", { name: editingProfile.textContent });
     resultPreview.dataset.streamCropResultPreview = "";
-    resultCaption.textContent = t(editingThumbnail ? thumbnailTitle : "Crop preview");
+    resultCaption.textContent = t(editingThumbnail ? "Thumbnail" : "Crop preview");
     resultCanvas.dataset.streamCropResultCanvas = "";
     resultCanvas.setAttribute("role", "img");
-    resultCanvas.setAttribute("aria-label", t(editingThumbnail ? thumbnailTitle : "Crop preview"));
+    resultCanvas.setAttribute("aria-label", t(editingThumbnail ? "Thumbnail" : "Crop preview"));
     resultViewport.dataset.streamCropResultViewport = "";
     resultViewport.append(resultCanvas);
     resultPreview.append(resultCaption, resultViewport);

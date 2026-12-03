@@ -8,7 +8,6 @@
   const DEFAULT_PROFILE_ID = "default";
   const THUMBNAIL_CORNERS = Object.freeze(["bottom-right", "bottom-left", "top-left", "top-right"]);
   const DEFAULT_THUMBNAIL_CORNER = THUMBNAIL_CORNERS[0];
-  const DEFAULT_SECONDARY_THUMBNAIL_CORNER = "bottom-left";
   const THUMBNAIL_SIZES = Object.freeze(["small", "medium", "large"]);
   const DEFAULT_THUMBNAIL_SIZE = THUMBNAIL_SIZES[0];
   const THUMBNAIL_DIMENSIONS = Object.freeze({
@@ -147,28 +146,21 @@
     "Could not load your profiles": "Não foi possível carregar os perfis",
     "Could not update the profiles.": "Não foi possível atualizar os perfis.",
     "{percent}% · muted": "{percent}% · sem som",
-    "Thumbnails": "Miniaturas",
-    "Thumbnail A": "Miniatura A",
-    "Thumbnail B": "Miniatura B",
-    "Show thumbnail {letter}": "Mostrar a miniatura {letter}",
-    "You can hide a thumbnail without losing its settings.": "Você pode ocultar uma miniatura sem perder os ajustes.",
-    "Move thumbnail {letter} from the {corner} to the {next}.": "Mover a miniatura {letter} do {corner} para o {next}.",
-    "Change the size of thumbnail {letter} from {size} to {next}.": "Alterar o tamanho da miniatura {letter} de {size} para {next}.",
+    "Thumbnail": "Miniatura",
+    "Show thumbnail": "Mostrar a miniatura",
+    "You can hide the thumbnail without losing its settings.": "Você pode ocultar a miniatura sem perder os ajustes.",
+    "Move the thumbnail from the {corner} to the {next}.": "Mover a miniatura do {corner} para o {next}.",
+    "Change the thumbnail size from {size} to {next}.": "Alterar o tamanho da miniatura de {size} para {next}.",
     "Small · {corner}": "Pequena · {corner}",
     "Medium · {corner}": "Média · {corner}",
     "Large · {corner}": "Grande · {corner}",
     "Watch the full stream": "Ver a transmissão inteira",
-    "{thumbnail}: watch the full stream": "{thumbnail}: ver a transmissão inteira",
-    "Crop thumbnail A": "Recortar miniatura A",
-    "Remove the crop from thumbnail A": "Remover o recorte da miniatura A",
-    "Thumbnail A preview": "Prévia da miniatura A",
-    "Thumbnail A saved": "Miniatura A salva",
-    "Could not save thumbnail A.": "Não foi possível salvar a miniatura A.",
-    "Crop thumbnail B": "Recortar miniatura B",
-    "Remove the crop from thumbnail B": "Remover o recorte da miniatura B",
-    "Thumbnail B preview": "Prévia da miniatura B",
-    "Thumbnail B saved": "Miniatura B salva",
-    "Could not save thumbnail B.": "Não foi possível salvar a miniatura B.",
+    "Thumbnail: watch the full stream": "Miniatura: ver a transmissão inteira",
+    "Crop thumbnail": "Recortar miniatura",
+    "Remove the thumbnail crop": "Remover o recorte da miniatura",
+    "Thumbnail preview": "Prévia da miniatura",
+    "Thumbnail saved": "Miniatura salva",
+    "Could not save the thumbnail.": "Não foi possível salvar a miniatura.",
     "small": "pequeno",
     "medium": "médio",
     "large": "grande",
@@ -298,78 +290,46 @@
     return { width, height: width / ratio };
   }
 
-  function getThumbnailLayout(thumbnails, { width, height, topRightInset = 12 },
-    { anchor = 0, anchorCorner, skipCorner } = {}) {
-    const layout = [null, null];
-    if (!(width > 0 && height > 0)) return layout;
+  function getThumbnailLayout(thumbnail, { width, height, topRightInset = 12 }) {
+    if (!(width > 0 && height > 0) || !thumbnail?.enabled) return null;
+    const corner = normalizeThumbnailCorner(thumbnail.corner);
     const margin = Math.min(12, width / 4, height / 4);
-    const gap = Math.min(8, width / 8, height / 8);
-    const top = corner => corner === "top-right"
+    const top = corner === "top-right"
       ? clamp(topRightInset, margin, height - margin * 2) : margin;
-    const dimensions = (index, corner) => ({ corner, ...getThumbnailDimensions(
-      thumbnails[index].size, thumbnails[index].aspect, width - margin * 2, height - top(corner) - margin
-    ) });
-    const place = (item, scale = 1) => {
-      const w = item.width * scale, h = item.height * scale;
-      return { corner: item.corner, width: w, height: h,
-        x: item.corner.endsWith("right") ? width - margin - w : margin,
-        y: item.corner.startsWith("bottom") ? height - margin - h : top(item.corner) };
-    };
-    if (!thumbnails[anchor]?.enabled) anchor = 1 - anchor;
-    if (!thumbnails[anchor]?.enabled) return layout;
-    const other = 1 - anchor;
-    const fixed = dimensions(anchor, normalizeThumbnailCorner(anchorCorner ?? thumbnails[anchor].corner));
-    layout[anchor] = place(fixed);
-    if (!thumbnails[other]?.enabled) return layout;
-
-    let corner = normalizeThumbnailCorner(thumbnails[other].corner);
-    let best = null;
-    for (let i = 0; i < THUMBNAIL_CORNERS.length; i++, corner = getNextThumbnailCorner(corner)) {
-      if (corner === fixed.corner || corner === skipCorner) continue;
-      const candidate = dimensions(other, corner);
-      const horizontal = corner.endsWith("right") !== fixed.corner.endsWith("right")
-        ? (width - margin * 2 - gap) / (fixed.width + candidate.width) : 0;
-      const vertical = corner.startsWith("top") !== fixed.corner.startsWith("top")
-        ? (height - margin - top(corner.startsWith("top") ? corner : fixed.corner) - gap)
-          / (fixed.height + candidate.height) : 0;
-      const scale = clamp(Math.max(horizontal, vertical), 0, 1);
-      if (!best || scale > best.scale) best = { candidate, scale };
-      if (scale === 1) break;
-    }
-    layout[anchor] = place(fixed, best.scale);
-    layout[other] = place(best.candidate, best.scale);
-    return layout;
+    const dimensions = getThumbnailDimensions(thumbnail.size, thumbnail.aspect,
+      width - margin * 2, height - top - margin);
+    return { corner, ...dimensions,
+      x: corner.endsWith("right") ? width - margin - dimensions.width : margin,
+      y: corner.startsWith("bottom") ? height - margin - dimensions.height : top };
   }
 
   function normalizeProfile(profile) {
     const crop = normalizeCrop(profile?.crop);
     if (!crop) return null;
+    const useSecondary = profile.thumbnail?.enabled !== true && Boolean(profile.secondaryThumbnail)
+      && (profile.secondaryThumbnail.enabled === true || !profile.thumbnail);
+    const thumbnail = useSecondary ? profile.secondaryThumbnail : profile.thumbnail;
+    const fallbackCorner = useSecondary ? "bottom-left" : DEFAULT_THUMBNAIL_CORNER;
     return {
       crop,
       viewMode: ["player", "fullscreen"].includes(profile.viewMode) ? profile.viewMode : "player",
-      secondaryThumbnail: {
-        enabled: profile.secondaryThumbnail?.enabled === true,
-        crop: normalizeCrop(profile.secondaryThumbnail?.crop),
-        corner: normalizeThumbnailCorner(profile.secondaryThumbnail?.corner, DEFAULT_SECONDARY_THUMBNAIL_CORNER),
-        size: normalizeThumbnailSize(profile.secondaryThumbnail?.size)
-      },
-      ...(profile.thumbnail && typeof profile.thumbnail === "object" ? {
+      ...(thumbnail && typeof thumbnail === "object" ? {
         thumbnail: {
-          enabled: profile.thumbnail.enabled === true,
-          crop: normalizeCrop(profile.thumbnail.crop),
-          corner: normalizeThumbnailCorner(profile.thumbnail.corner),
-          size: normalizeThumbnailSize(profile.thumbnail.size)
+          enabled: thumbnail.enabled === true,
+          crop: normalizeCrop(thumbnail.crop),
+          corner: normalizeThumbnailCorner(thumbnail.corner, fallbackCorner),
+          size: normalizeThumbnailSize(thumbnail.size)
         }
       } : {})
     };
   }
 
-  function updateProfileThumbnailCrop(profile, target, crop) {
-    if (!["thumbnail", "secondaryThumbnail"].includes(target) || !normalizeCrop(crop)) return null;
+  function updateProfileThumbnailCrop(profile, crop) {
+    if (!normalizeCrop(crop)) return null;
     const normalized = normalizeProfile(profile);
     if (!normalized) return null;
     return normalizeProfile({ ...normalized,
-      [target]: { ...normalized[target], enabled: true, crop }
+      thumbnail: { ...normalized.thumbnail, enabled: true, crop }
     });
   }
 
@@ -505,7 +465,6 @@
     MAX_PROFILE_NAME_LENGTH,
     THUMBNAIL_CORNERS,
     DEFAULT_THUMBNAIL_CORNER,
-    DEFAULT_SECONDARY_THUMBNAIL_CORNER,
     THUMBNAIL_SIZES,
     DEFAULT_THUMBNAIL_SIZE,
     LEGACY_KEY_PREFIX,

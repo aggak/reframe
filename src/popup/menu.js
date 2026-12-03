@@ -21,12 +21,6 @@
   const THUMBNAIL_SIZE_SUMMARIES = Object.freeze({
     small: "Small · {corner}", medium: "Medium · {corner}", large: "Large · {corner}"
   });
-  const THUMBNAILS = Object.freeze([
-    { key: "thumbnail", letter: "A", name: "Thumbnail A",
-      cropLabel: "Crop thumbnail A", resetLabel: "Remove the crop from thumbnail A" },
-    { key: "secondaryThumbnail", letter: "B", name: "Thumbnail B",
-      cropLabel: "Crop thumbnail B", resetLabel: "Remove the crop from thumbnail B" }
-  ]);
 
   function create({ container, heading, context, mark, t, ui, send }) {
     const { setButtonContent } = ui;
@@ -80,6 +74,50 @@
 
     function isBlocked(control) {
       return control.getAttribute("aria-disabled") === "true";
+    }
+
+    function createThumbnailRow() {
+      const row = element("div", "menu-thumbnail");
+      const toggle = createCheckbox(t("Thumbnail"));
+      toggle.input.dataset.menu = "thumbnail-toggle";
+      toggle.input.setAttribute("aria-label", t("Show thumbnail"));
+      const tools = element("div", "menu-thumbnail-tools");
+      tools.setAttribute("role", "group");
+      tools.setAttribute("aria-label", t("Thumbnail"));
+      const iconAction = { kind: "tertiary", iconOnly: true };
+      const edit = createButton("Crop thumbnail", "crop", iconAction);
+      edit.dataset.menu = "crop-thumbnail";
+      const reset = createButton("Remove the thumbnail crop", "refresh",
+        { ...iconAction, iconVariants: ["refresh", "undo"] });
+      reset.dataset.menu = "reset-thumbnail-crop";
+      reset.append(createUndoRing());
+      const position = createButton("Thumbnail", "cornerBottomRight",
+        { ...iconAction, iconVariants: Object.values(THUMBNAIL_CORNER_ICONS) });
+      position.dataset.menu = "move-thumbnail";
+      const size = createButton("Thumbnail", "thumbnailSize", iconAction);
+      size.dataset.menu = "resize-thumbnail";
+      const summary = element("p", "menu-thumbnail-summary");
+      summary.id = "menu-thumbnail-summary";
+      const hint = element("p", "menu-hint", t("You can hide the thumbnail without losing its settings."));
+      hint.id = "menu-thumbnail-hint";
+      tools.append(edit, reset, position, size);
+      row.append(toggle.label, tools, summary, hint);
+      const entry = {
+        row, toggle: toggle.input, tools, edit, reset, position, size, summary, hint,
+        undoId: 0, roleGuardUntil: 0
+      };
+      toggle.input.addEventListener("change", () => {
+        void run(toggle.input.checked ? "show-thumbnail" : "hide-thumbnail");
+      });
+      for (const action of [edit, position, size]) {
+        onActivate(action, () => { void run(action.dataset.menu); });
+      }
+      onActivate(reset, (event) => {
+        if (event.detail > 1 || performance.now() < entry.roleGuardUntil) return;
+        if (reset.dataset.undo === "true") void send("feedback-action");
+        else void run("reset-thumbnail-crop");
+      });
+      return entry;
     }
 
     function setControlState(control, { unavailable = false, busy = false } = {}) {
@@ -243,55 +281,7 @@
     const expandHint = element("p", "menu-hint", t("The enlarged view fills the page, covering chat."));
     expandHint.id = "menu-expand-hint";
     expandWindow.input.setAttribute("aria-describedby", expandHint.id);
-    const thumbnailsGroup = element("fieldset", "menu-thumbnails");
-    const thumbnailsHint = element("p", "menu-hint",
-      t("You can hide a thumbnail without losing its settings."));
-    thumbnailsHint.id = "menu-thumbnails-hint";
-    thumbnailsGroup.append(element("legend", "", t("Thumbnails")), thumbnailsHint);
-    const thumbnailRows = THUMBNAILS.map(({ key, letter, name, cropLabel, resetLabel }) => {
-      const row = element("div", "menu-thumbnail");
-      row.dataset.target = key;
-      const toggle = createCheckbox(t(name));
-      toggle.input.dataset.menu = "thumbnail-toggle";
-      toggle.input.setAttribute("aria-label", t("Show thumbnail {letter}", { letter }));
-      const tools = element("div", "menu-thumbnail-tools");
-      tools.setAttribute("role", "group");
-      tools.setAttribute("aria-label", t(name));
-      const iconAction = { kind: "tertiary", iconOnly: true };
-      const edit = createButton(cropLabel, "crop", iconAction);
-      edit.dataset.menu = "crop-thumbnail";
-      const reset = createButton(resetLabel, "refresh",
-        { ...iconAction, iconVariants: ["refresh", "undo"] });
-      reset.dataset.menu = "reset-thumbnail-crop";
-      reset.append(createUndoRing());
-      const position = createButton(name, "cornerBottomRight",
-        { ...iconAction, iconVariants: Object.values(THUMBNAIL_CORNER_ICONS) });
-      position.dataset.menu = "move-thumbnail";
-      const size = createButton(name, "thumbnailSize", iconAction);
-      size.dataset.menu = "resize-thumbnail";
-      const summary = element("p", "menu-thumbnail-summary");
-      summary.id = `menu-${key}-summary`;
-      toggle.input.setAttribute("aria-describedby", `${summary.id} ${thumbnailsHint.id}`);
-      tools.append(edit, reset, position, size);
-      row.append(toggle.label, tools, summary);
-      thumbnailsGroup.append(row);
-      const entry = {
-        key, letter, resetLabel, toggle: toggle.input, edit, reset, undoId: 0, roleGuardUntil: 0,
-        position, size, summary
-      };
-      toggle.input.addEventListener("change", () => {
-        void run(toggle.input.checked ? "show-thumbnail" : "hide-thumbnail", { target: key });
-      });
-      for (const action of [edit, position, size]) {
-        onActivate(action, () => { void run(action.dataset.menu, { target: key }); });
-      }
-      onActivate(reset, (event) => {
-        if (event.detail > 1 || performance.now() < entry.roleGuardUntil) return;
-        if (reset.dataset.undo === "true") void send("feedback-action");
-        else void run("reset-thumbnail-crop", { target: key });
-      });
-      return entry;
-    });
+    const thumbnail = createThumbnailRow();
 
     const emptyText = element("p", "menu-empty-text", t("Select an area of the stream to enlarge."));
     const selectFrame = createButton("Select frame", "crop", { kind: "primary" });
@@ -324,7 +314,7 @@
     const links = { profiles: profilesLink, display: displayLink };
     views.home.append(homeSwitcher.element, stream, list, closeList);
     views.profiles.append(profilesSwitcher.element, form, shortcut, autoStart.label);
-    views.display.append(expandWindow.label, expandHint, thumbnailsGroup);
+    views.display.append(expandWindow.label, expandHint, thumbnail.row);
     views.empty.append(emptyText, selectFrame, shortcutHint);
     for (const [key, node] of Object.entries(views)) {
       node.dataset.view = key;
@@ -352,9 +342,6 @@
         creating = false;
         nameInput.value = renderedName;
         setMessage();
-      }
-      if ((next === "display") !== (previous === "display")) {
-        void send("mark-thumbnails", { visible: next === "display" });
       }
       render();
       if (focus) (next === "home" ? links[previous] : back).focus({ preventScroll: true });
@@ -477,51 +464,50 @@
     function renderDisplay(controlState) {
       expandWindow.input.checked = state.viewMode === "fullscreen";
       setControlState(expandWindow.input, controlState);
-      for (const row of thumbnailRows) {
-        const item = state.thumbnails.find(({ key }) => key === row.key);
-        if (!item) continue;
-        const hidden = { ...controlState, unavailable: controlState.unavailable || !item.enabled };
-        const undo = state.feedback?.target === row.key ? state.feedback : null;
-        const resetHadFocus = document.activeElement === row.reset;
-        row.toggle.checked = item.enabled;
-        setControlState(row.toggle, controlState);
-        for (const action of [row.edit, row.position, row.size]) setControlState(action, hidden);
-        setControlState(row.reset, undo ? hidden : { ...hidden, unavailable: hidden.unavailable || !item.cropped });
-        const nextUndo = String(Boolean(undo));
-        if (row.reset.dataset.undo && row.reset.dataset.undo !== nextUndo) {
-          row.roleGuardUntil = performance.now() + 400;
-        }
-        row.reset.dataset.undo = nextUndo;
-        if (undo) {
-          setButtonContent(row.reset, undo.action.label, undo.action.icon, { iconOnly: true });
-          if (row.undoId !== undo.id) {
-            row.undoId = undo.id;
-            const elapsed = Math.max(0, undo.duration - (undo.expiresAt - Date.now()));
-            row.reset.style.setProperty("--sc-undo-duration", `${undo.duration}ms`);
-            row.reset.style.setProperty("--sc-undo-delay", `-${elapsed}ms`);
-          }
-        } else {
-          row.undoId = 0;
-          setButtonContent(row.reset, t(row.resetLabel), "refresh", { iconOnly: true });
-          if (resetHadFocus && row.reset.disabled) {
-            const fallback = !row.edit.disabled ? row.edit : row.toggle;
-            if (!fallback.disabled) fallback.focus({ preventScroll: true });
-          }
-        }
-        setButtonContent(row.position, t("Move thumbnail {letter} from the {corner} to the {next}.", {
-          letter: row.letter,
-          corner: t(THUMBNAIL_CORNER_LABELS[item.corner]),
-          next: t(THUMBNAIL_CORNER_LABELS[item.nextCorner])
-        }), THUMBNAIL_CORNER_ICONS[item.corner], { iconOnly: true });
-        setButtonContent(row.size, t("Change the size of thumbnail {letter} from {size} to {next}.", {
-          letter: row.letter,
-          size: t(item.size),
-          next: t(core.getNextThumbnailSize(item.size))
-        }), "thumbnailSize", { iconOnly: true });
-        row.summary.textContent = t(THUMBNAIL_SIZE_SUMMARIES[item.size], {
-          corner: t(THUMBNAIL_CORNER_LABELS[item.corner])
-        });
+      const item = state.thumbnail;
+      const hidden = { ...controlState, unavailable: controlState.unavailable || !item.enabled };
+      const undo = state.feedback?.target === "thumbnail" ? state.feedback : null;
+      const resetHadFocus = document.activeElement === thumbnail.reset;
+      thumbnail.toggle.checked = item.enabled;
+      for (const detail of [thumbnail.tools, thumbnail.summary, thumbnail.hint]) detail.hidden = !item.enabled;
+      if (item.enabled) thumbnail.toggle.setAttribute("aria-describedby", "menu-thumbnail-summary menu-thumbnail-hint");
+      else thumbnail.toggle.removeAttribute("aria-describedby");
+      setControlState(thumbnail.toggle, controlState);
+      for (const action of [thumbnail.edit, thumbnail.position, thumbnail.size]) setControlState(action, hidden);
+      setControlState(thumbnail.reset,
+        undo ? hidden : { ...hidden, unavailable: hidden.unavailable || !item.cropped });
+      const nextUndo = String(Boolean(undo));
+      if (thumbnail.reset.dataset.undo && thumbnail.reset.dataset.undo !== nextUndo) {
+        thumbnail.roleGuardUntil = performance.now() + 400;
       }
+      thumbnail.reset.dataset.undo = nextUndo;
+      if (undo) {
+        setButtonContent(thumbnail.reset, undo.action.label, undo.action.icon, { iconOnly: true });
+        if (thumbnail.undoId !== undo.id) {
+          thumbnail.undoId = undo.id;
+          const elapsed = Math.max(0, undo.duration - (undo.expiresAt - Date.now()));
+          thumbnail.reset.style.setProperty("--sc-undo-duration", `${undo.duration}ms`);
+          thumbnail.reset.style.setProperty("--sc-undo-delay", `-${elapsed}ms`);
+        }
+      } else {
+        thumbnail.undoId = 0;
+        setButtonContent(thumbnail.reset, t("Remove the thumbnail crop"), "refresh", { iconOnly: true });
+        if (resetHadFocus && thumbnail.reset.disabled) {
+          const fallback = !thumbnail.edit.disabled ? thumbnail.edit : thumbnail.toggle;
+          if (!fallback.disabled) fallback.focus({ preventScroll: true });
+        }
+      }
+      setButtonContent(thumbnail.position, t("Move the thumbnail from the {corner} to the {next}.", {
+        corner: t(THUMBNAIL_CORNER_LABELS[item.corner]),
+        next: t(THUMBNAIL_CORNER_LABELS[core.getNextThumbnailCorner(item.corner)])
+      }), THUMBNAIL_CORNER_ICONS[item.corner], { iconOnly: true });
+      setButtonContent(thumbnail.size, t("Change the thumbnail size from {size} to {next}.", {
+        size: t(item.size),
+        next: t(core.getNextThumbnailSize(item.size))
+      }), "thumbnailSize", { iconOnly: true });
+      thumbnail.summary.textContent = t(THUMBNAIL_SIZE_SUMMARIES[item.size], {
+        corner: t(THUMBNAIL_CORNER_LABELS[item.corner])
+      });
     }
 
     function renderFeedback() {
@@ -667,7 +653,7 @@
     expandWindow.input.addEventListener("change", () => {
       void run("set-view-mode", { viewMode: expandWindow.input.checked ? "fullscreen" : "player" });
     });
-    for (const input of [autoStart.input, expandWindow.input, ...thumbnailRows.map(({ toggle }) => toggle)]) {
+    for (const input of [autoStart.input, expandWindow.input, thumbnail.toggle]) {
       input.addEventListener("click", (event) => {
         if (isBlocked(input)) event.preventDefault();
       });

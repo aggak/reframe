@@ -16,7 +16,6 @@
     'input[type="tel"]', 'input[type="url"]', 'input[type="password"]', 'textarea',
     '[role="menu"]', '[role="listbox"]', '[role="dialog"]', 'dialog[open]'
   ].join(", ");
-  const THUMBNAIL_TARGETS = Object.freeze(["thumbnail", "secondaryThumbnail"]);
   const DONE = Object.freeze({ ok: true });
   const BUSY = Object.freeze({ ok: false, reason: "busy" });
   const NOT_READY = Object.freeze({ ok: false, reason: "not-ready" });
@@ -41,7 +40,7 @@
 
     const elements = globalThis.StreamCropCropElements.create();
     const {
-      root, canvas, controls, layoutResultStatus, feedbackAction, thumbnails,
+      root, canvas, controls, layoutResultStatus, feedbackAction, thumbnail,
       suspendedNotice, closeSuspendedCrop
     } = elements;
     getOverlayHost().appendChild(root);
@@ -49,8 +48,6 @@
     const channel = getProfileKeyChannel(savedProfileKey);
     const state = {
       thumbnail: structuredClone(activeStoredProfile.thumbnail ?? createDefaultThumbnail()),
-      secondaryThumbnail: structuredClone(normalizeProfile(activeStoredProfile).secondaryThumbnail),
-      thumbnailPlacement: modeOptions.thumbnailPlacement ?? {},
       active: true,
       viewMode: activeStoredProfile.viewMode,
       streamVisible: false,
@@ -66,7 +63,7 @@
     let adBreakWatcher = null;
     let adBreakPlaying = false;
     const viewNavigation = globalThis.StreamCropViewNavigation.create({
-      root, thumbnails, t,
+      root, thumbnail, t,
       getState: () => ({ streamVisible: state.streamVisible,
         unavailable: !state.active || state.cropSuspended || state.cropOffChannel
           || state.profileActionInProgress }),
@@ -77,8 +74,7 @@
       },
       revealStream: onWatchStreamClick
     });
-    const focusTargets = { watch: viewNavigation.button };
-    for (const { key, button } of thumbnails) focusTargets[key] = button;
+    const focusTargets = { watch: viewNavigation.button, thumbnail: thumbnail.button };
     let focusBeforeSuspension;
     const {
       runFeedbackAction, showFeedback, getFeedback, setMenuOpen, destroy: destroyControls
@@ -86,11 +82,8 @@
       state, elements, viewNavigation, syncAdBreakView
     });
     const {
-      measureThumbnailLayout, syncThumbnails, getThumbnailMenuState,
-      renderThumbnail
-    } = globalThis.StreamCropCropThumbnails.create({
-      state, elements, video, onLayoutChange: publishMenuState
-    });
+      syncThumbnail, getThumbnailMenuState, renderThumbnail
+    } = globalThis.StreamCropCropThumbnails.create({ state, elements, video });
     const {
       attachRootToViewport, getRootViewMode, applyLayout, renderFrame, drawFrame, scheduleFrame,
       cancelScheduledFrame, onDocumentVisibilityChange, onRootIntersection,
@@ -103,8 +96,7 @@
       setManagedAutoStart, onExtensionStorageChanged, destroy: destroyProfiles
     } = globalThis.StreamCropCropProfiles.create({
       state, video, crop, profileStore, savedProfileKey, viewNavigation, syncShortcutView,
-      refreshViewControls, showFeedback, measureThumbnailLayout,
-      syncThumbnails, renderFrame
+      refreshViewControls, showFeedback, syncThumbnail, renderFrame
     });
     const streamControls = globalThis.StreamCropPlaybackControls.create({
       video, t, showFeedback, onChange: publishMenuState
@@ -119,7 +111,7 @@
       if (!automatic) state.restoreCropAfterAd = false;
       if (shouldShowStream === state.streamVisible) return;
       state.streamVisible = shouldShowStream;
-      syncThumbnails();
+      syncThumbnail();
       root.dataset.streamCropStreamVisible = String(shouldShowStream);
       canvas.setAttribute("aria-hidden", String(shouldShowStream));
       state.playerLayoutDirty = true;
@@ -169,7 +161,7 @@
 
     async function reconnectCrop(nextVideo, nextProfileKey, { profileChanged }) {
       const viewingState = { streamVisible: state.streamVisible,
-        restoreCropAfterAd: state.restoreCropAfterAd, thumbnailPlacement: state.thumbnailPlacement };
+        restoreCropAfterAd: state.restoreCropAfterAd };
       const currentProfileStore = getSerializableProfileStore();
       const currentProfile = currentProfileStore.profiles.find(
         ({ id }) => id === currentProfileStore.activeProfileId
@@ -202,7 +194,7 @@
       const restoreSuspendedFocus = !suspended && document.activeElement === closeSuspendedCrop;
       state.cropSuspended = Boolean(suspended);
       viewNavigation.sync();
-      syncThumbnails();
+      syncThumbnail();
       root.dataset.streamCropSuspendedState = String(state.cropSuspended);
       controls.inert = state.cropSuspended;
       canvas.inert = state.cropSuspended;
@@ -252,7 +244,7 @@
     }
 
     function refreshViewControls() {
-      syncThumbnails();
+      syncThumbnail();
       applyLayout();
       renderFrame();
       publishMenuState();
@@ -261,11 +253,9 @@
     function startLayoutEdit(target) {
       cancelScheduledProfileSave();
       const store = getSerializableProfileStore();
-      const initialCrop = target === "secondaryThumbnail" ? state.secondaryThumbnail.crop
-        : target === "thumbnail" ? state.thumbnail.crop : { ...crop };
+      const initialCrop = target === "thumbnail" ? state.thumbnail.crop : { ...crop };
       clearCurrentMode();
       startSelection(findMainVideo() || video, {
-        thumbnailPlacement: state.thumbnailPlacement,
         profileStore: store,
         profileKey: savedProfileKey,
         initialCrop,
@@ -278,7 +268,7 @@
     function setViewMode(viewMode) {
       state.viewMode = viewMode === "fullscreen" ? "fullscreen" : "player";
       state.playerLayoutDirty = true;
-      syncThumbnails();
+      syncThumbnail();
       applyLayout();
       renderFrame();
       scheduleProfileSave();
@@ -295,42 +285,38 @@
         busy: state.profileActionInProgress,
         viewMode: state.viewMode,
         profiles: getProfileState(),
-        thumbnails: getThumbnailMenuState(),
+        thumbnail: getThumbnailMenuState(),
         stream: streamControls.getState(),
         feedback: getFeedback()
       };
     }
 
-    function getThumbnailSettings(target) {
-      return target === "thumbnail" ? state.thumbnail : state.secondaryThumbnail;
-    }
-
-    async function runThumbnailCommand(command, target) {
-      const settings = getThumbnailSettings(target);
+    async function runThumbnailCommand(command) {
+      const settings = state.thumbnail;
       if (command === "show-thumbnail" || command === "hide-thumbnail") {
-        await updateThumbnail({ ...settings, enabled: command === "show-thumbnail" }, target);
+        await updateThumbnail({ ...settings, enabled: command === "show-thumbnail" });
         return DONE;
       }
       if (!settings.enabled) return NOT_READY;
       if (command === "crop-thumbnail") {
-        startLayoutEdit(target);
+        startLayoutEdit("thumbnail");
       } else if (command === "reset-thumbnail-crop") {
-        if (settings.crop && await updateThumbnail({ ...settings, crop: null }, target) && state.active) {
-          const cleared = getThumbnailSettings(target);
+        if (settings.crop && await updateThumbnail({ ...settings, crop: null }) && state.active) {
+          const cleared = state.thumbnail;
           showFeedback(t("Thumbnail crop removed"), "success", {
             duration: 8000,
             actionLabel: "Undo",
-            target,
-            isValid: () => state.active && getThumbnailSettings(target) === cleared,
+            target: "thumbnail",
+            isValid: () => state.active && state.thumbnail === cleared,
             onAction: () => {
-              void updateThumbnail({ ...cleared, crop: settings.crop }, target);
+              void updateThumbnail({ ...cleared, crop: settings.crop });
             }
           });
         }
       } else if (command === "move-thumbnail") {
-        await updateThumbnail(settings, target, { advance: true });
+        await updateThumbnail({ ...settings, corner: core.getNextThumbnailCorner(settings.corner) });
       } else {
-        await updateThumbnail({ ...settings, size: core.getNextThumbnailSize(settings.size) }, target);
+        await updateThumbnail({ ...settings, size: core.getNextThumbnailSize(settings.size) });
       }
       return DONE;
     }
@@ -344,10 +330,6 @@
       }
       if (command === "feedback-action") {
         runFeedbackAction();
-        return DONE;
-      }
-      if (command === "mark-thumbnails") {
-        root.dataset.streamCropThumbnailMarkers = String(message.visible === true);
         return DONE;
       }
       if (state.cropSuspended) return BUSY;
@@ -391,8 +373,7 @@
         case "reset-thumbnail-crop":
         case "move-thumbnail":
         case "resize-thumbnail":
-          return THUMBNAIL_TARGETS.includes(message.target)
-            ? runThumbnailCommand(command, message.target) : null;
+          return runThumbnailCommand(command);
         default:
           return null;
       }
@@ -479,7 +460,6 @@
       runMenuCommand,
       syncMenuPresence() {
         setMenuOpen(isMenuOpen());
-        if (!state.menuOpen) root.dataset.streamCropThumbnailMarkers = "false";
       },
       teardown() {
         stopAutoReconnect();

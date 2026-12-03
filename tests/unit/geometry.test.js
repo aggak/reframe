@@ -79,20 +79,15 @@ test("getThumbnailDimensions keeps the aspect ratio within the preset limits", (
   assert.ok(tiny.width <= 50 + 1e-9 && tiny.height <= 20 + 1e-9);
 });
 
-test("getThumbnailLayout keeps thumbnails proportional and distinct in a mini player", () => {
+test("getThumbnailLayout keeps the thumbnail proportional in a mini player", () => {
   const viewport = { width: 340, height: 191 };
-  const widths = ["small", "medium", "large"].map((size) => {
-    const [a, b] = core.getThumbnailLayout([
-      { enabled: true, size, aspect: 16 / 9, corner: "bottom-right" },
-      { enabled: true, size, aspect: 16 / 9, corner: "bottom-left" }
-    ], viewport);
-    assert.equal(a.width, b.width);
-    return a.width;
-  });
+  const widths = ["small", "medium", "large"].map((size) => core.getThumbnailLayout(
+    { enabled: true, size, aspect: 16 / 9, corner: "bottom-right" }, viewport
+  ).width);
   assert.ok(widths[0] <= viewport.width * 0.28 + 1e-9);
   assert.ok(widths[0] < widths[1] && widths[1] < widths[2]);
   assert.ok(widths[2] - widths[1] >= 16);
-  widths.forEach((width, index) => assertClose({ width }, { width: [89.06666666666668, 126.4, 154][index] }));
+  widths.forEach((width, index) => assertClose({ width }, { width: [89.06666666666668, 126.4, 164.32][index] }));
 });
 
 test("getThumbnailDimensions keeps the fixed minimums for wide and tall crops in players from 460 px", () => {
@@ -119,46 +114,21 @@ test("getThumbnailDimensions shrinks wide and tall crops with the mini player wi
   for (const tall of sizes(0.5)) assertClose(tall, { width: 83.5, height: 167 });
 });
 
-test("getThumbnailLayout places nothing without size or enabled thumbnails", () => {
-  const thumbnails = [{ enabled: true, size: "small", aspect: 16 / 9, corner: "bottom-right" }, { enabled: false }];
-  assert.deepEqual(plain(core.getThumbnailLayout(thumbnails, { width: 0, height: 500 })), [null, null]);
-  assert.deepEqual(plain(core.getThumbnailLayout([{ enabled: false }, { enabled: false }], { width: 800, height: 450 })),
-    [null, null]);
+test("getThumbnailLayout places nothing without size or an enabled thumbnail", () => {
+  const thumbnail = { enabled: true, size: "small", aspect: 16 / 9, corner: "bottom-right" };
+  assert.equal(core.getThumbnailLayout(thumbnail, { width: 0, height: 500 }), null);
+  assert.equal(core.getThumbnailLayout({ enabled: false }, { width: 800, height: 450 }), null);
 });
 
-test("getThumbnailLayout puts a single thumbnail in its corner", () => {
-  const thumbnails = [{ enabled: false }, { enabled: true, size: "small", aspect: 16 / 9, corner: "top-left" }];
-  const [first, second] = core.getThumbnailLayout(thumbnails, { width: 800, height: 450 });
-  assert.equal(first, null);
-  assert.equal(second.corner, "top-left");
-  assert.equal(second.x, 12);
-  assert.equal(second.y, 12);
-});
-
-test("getThumbnailLayout keeps two thumbnails in different corners without overlap", () => {
-  const thumbnails = [
-    { enabled: true, size: "large", aspect: 16 / 9, corner: "bottom-right" },
-    { enabled: true, size: "large", aspect: 16 / 9, corner: "bottom-right" }
-  ];
-  const viewport = { width: 800, height: 450 };
-  const [a, b] = core.getThumbnailLayout(thumbnails, viewport);
-  assert.notEqual(a.corner, b.corner);
-  const overlaps = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-  assert.equal(overlaps, false);
-  for (const item of [a, b]) {
+test("getThumbnailLayout keeps the thumbnail inside each corner", () => {
+  for (const corner of core.THUMBNAIL_CORNERS) {
+    const item = core.getThumbnailLayout(
+      { enabled: true, size: "large", aspect: 16 / 9, corner }, { width: 800, height: 450, topRightInset: 40 }
+    );
+    assert.equal(item.corner, corner);
+    assert.equal(item.x, corner.endsWith("right") ? 800 - 12 - item.width : 12);
+    assert.equal(item.y, corner.startsWith("bottom") ? 450 - 12 - item.height : corner === "top-right" ? 40 : 12);
     assert.ok(item.x >= 0 && item.y >= 0);
-    assert.ok(item.x + item.width <= viewport.width && item.y + item.height <= viewport.height);
+    assert.ok(item.x + item.width <= 800 && item.y + item.height <= 450);
   }
-});
-
-test("getThumbnailLayout keeps the anchor corner and skips the requested corner", () => {
-  const thumbnails = [
-    { enabled: true, size: "small", aspect: 16 / 9, corner: "bottom-right" },
-    { enabled: true, size: "small", aspect: 16 / 9, corner: "bottom-left" }
-  ];
-  const [a, b] = core.getThumbnailLayout(thumbnails, { width: 1200, height: 700 },
-    { anchor: 0, anchorCorner: "top-right", skipCorner: "bottom-left" });
-  assert.equal(a.corner, "top-right");
-  assert.notEqual(b.corner, "bottom-left");
-  assert.notEqual(b.corner, "top-right");
 });
