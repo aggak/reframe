@@ -4,7 +4,7 @@ A Chrome extension that enlarges a selected region of a Twitch stream.
 
 [Install from the Chrome Web Store](https://chromewebstore.google.com/detail/elebkcbkpdkmpoicmnfhlapdgpjbebmm)
 
-![Original stream alongside the enlarged region and a thumbnail in Reframe](assets/screenshot-v3.png)
+![Original stream next to the enlarged region with a thumbnail in Reframe](assets/screenshot.png)
 
 ## Features
 
