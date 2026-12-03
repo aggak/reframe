@@ -193,7 +193,7 @@
     }
 
     async function updateThumbnail(next, target = "thumbnail", { advance = false } = {}) {
-      if (state.cropSuspended || state.profileActionInProgress) return;
+      if (state.cropSuspended || state.profileActionInProgress) return false;
       const secondary = target === "secondaryThumbnail";
       const index = secondary ? 1 : 0;
       const previous = secondary ? state.secondaryThumbnail : state.thumbnail;
@@ -225,6 +225,7 @@
           else state.thumbnail = previous;
           state.thumbnailPlacement = previousPlacement;
         }
+        return saved;
       } finally {
         if (state.active) {
           syncThumbnails();

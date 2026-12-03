@@ -8,6 +8,7 @@
     const { root, feedbackToast, feedbackMessage, feedbackAction } = elements;
     let feedback = null;
     let feedbackActionHandler = null;
+    let feedbackValid = null;
     let feedbackSequence = 0;
     let feedbackTimer;
 
@@ -24,7 +25,7 @@
     }
 
     function renderFeedback() {
-      const onPage = Boolean(feedback) && !state.menuOpen;
+      const onPage = Boolean(feedback) && !feedback.target && !state.menuOpen;
       const focusWasOnAction = document.activeElement === feedbackAction;
       feedbackToast.dataset.streamCropVisible = String(onPage);
       if (!onPage) {
@@ -47,16 +48,26 @@
       }
     }
 
-    function hideFeedback() {
+    function clearFeedback() {
       clearTimeout(feedbackTimer);
       feedback = null;
       feedbackActionHandler = null;
+      feedbackValid = null;
       renderFeedback();
+    }
+
+    function hideFeedback() {
+      clearFeedback();
       publishMenuState();
     }
 
+    function getFeedback() {
+      if (feedback && feedbackValid && !feedbackValid()) clearFeedback();
+      return feedback;
+    }
+
     function runFeedbackAction() {
-      const handler = feedbackActionHandler;
+      const handler = !feedbackValid || feedbackValid() ? feedbackActionHandler : null;
       hideFeedback();
       if (handler) void handler();
     }
@@ -64,17 +75,21 @@
     function showFeedback(message, tone = "neutral", {
       duration = tone === "error" ? 0 : tone === "success" ? 3200 : 2400,
       actionLabel = tone === "error" ? "Dismiss" : "",
-      onAction = null
+      onAction = null,
+      target = null,
+      isValid = null
     } = {}) {
       clearTimeout(feedbackTimer);
       feedbackSequence += 1;
       feedback = {
-        id: feedbackSequence, message, tone,
+        id: feedbackSequence, message, tone, target,
+        ...(target ? { duration, expiresAt: Date.now() + duration } : {}),
         action: actionLabel
           ? { label: t(actionLabel), icon: actionLabel === "Undo" ? "undo" : "close" }
           : null
       };
       feedbackActionHandler = onAction;
+      feedbackValid = isValid;
       renderFeedback();
       publishMenuState();
       if (duration > 0) feedbackTimer = setTimeout(hideFeedback, duration);
@@ -91,7 +106,7 @@
       clearTimeout(feedbackTimer);
     }
 
-    return { runFeedbackAction, showFeedback, getFeedback: () => feedback, setMenuOpen, destroy };
+    return { runFeedbackAction, showFeedback, getFeedback, setMenuOpen, destroy };
   }
 
   globalThis.StreamCropCropControls = Object.freeze({ create });

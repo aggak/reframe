@@ -303,8 +303,12 @@
       };
     }
 
+    function getThumbnailSettings(target) {
+      return target === "thumbnail" ? state.thumbnail : state.secondaryThumbnail;
+    }
+
     async function runThumbnailCommand(command, target) {
-      const settings = target === "thumbnail" ? state.thumbnail : state.secondaryThumbnail;
+      const settings = getThumbnailSettings(target);
       if (command === "show-thumbnail" || command === "hide-thumbnail") {
         await updateThumbnail({ ...settings, enabled: command === "show-thumbnail" }, target);
         return DONE;
@@ -313,7 +317,18 @@
       if (command === "crop-thumbnail") {
         startLayoutEdit(target);
       } else if (command === "reset-thumbnail-crop") {
-        if (settings.crop) await updateThumbnail({ ...settings, crop: null }, target);
+        if (settings.crop && await updateThumbnail({ ...settings, crop: null }, target) && state.active) {
+          const cleared = getThumbnailSettings(target);
+          showFeedback(t("Thumbnail crop removed"), "success", {
+            duration: 8000,
+            actionLabel: "Undo",
+            target,
+            isValid: () => state.active && getThumbnailSettings(target) === cleared,
+            onAction: () => {
+              void updateThumbnail({ ...cleared, crop: settings.crop }, target);
+            }
+          });
+        }
       } else if (command === "move-thumbnail") {
         await updateThumbnail(settings, target, { advance: true });
       } else {
