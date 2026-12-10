@@ -148,6 +148,357 @@ def twitch_player_button_opens_menu(env):
     menu.wait_view("home")
 
 
+def panel_state(env):
+    return env.js("""() => { const panel = document.querySelector('#reframe-player-menu');
+      if (!panel) return null;
+      const style = getComputedStyle(panel);
+      return { opacity: Number(style.opacity), height: panel.getBoundingClientRect().height,
+        loading: panel.getAttribute('data-stream-crop-player-menu-loading'),
+        motion: panel.getAttribute('data-stream-crop-player-menu-motion'),
+        transitionProperty: style.transitionProperty, transitionDuration: style.transitionDuration,
+        transitionTiming: style.transitionTimingFunction }; }""")
+
+
+def install_open_sampler(env):
+    env.js("""() => { window.__openSamples = [];
+      const sample = () => { const panel = document.querySelector('#reframe-player-menu');
+        if (panel) { const style = getComputedStyle(panel);
+          window.__openSamples.push({ opacity: Number(style.opacity),
+            height: panel.getBoundingClientRect().height,
+            shift: new DOMMatrixReadOnly(style.transform).m42 }); }
+        if (window.__openSamples.length < 400) requestAnimationFrame(sample); };
+      requestAnimationFrame(sample); }""")
+
+
+def install_close_sampler(env):
+    env.js("""() => { window.__closeSamples = []; const start = performance.now();
+      const sample = () => { const panel = document.querySelector('#reframe-player-menu');
+        window.__closeSamples.push(panel ? { at: performance.now() - start, opacity: Number(getComputedStyle(panel).opacity),
+          closing: panel.getAttribute('data-stream-crop-player-menu-closing') } : null);
+        if (panel) requestAnimationFrame(sample); };
+      sample(); }""")
+
+
+def check_appears_without_growing(env, message):
+    wait_until(lambda: (panel_state(env) or {}).get("opacity") == 1,
+               "the player menu never became visible")
+    state = panel_state(env)
+    samples = env.js("window.__openSamples")
+    check(samples, f"no opening frames were sampled: {message}")
+    check(samples[0]["opacity"] == 0, f"the menu was visible before its content was ready: {samples[:4]}")
+    visible = [sample for sample in samples if sample["opacity"] > 0]
+    check(visible, f"the menu never appeared in the sampled frames: {message}")
+    final_height = state["height"]
+    check(all(abs(sample["height"] - final_height) <= 1 for sample in visible),
+          f"the menu changed height after appearing: visible={visible} final={final_height}")
+    check(state["loading"] is None, f"the menu stayed in the loading state: {state}")
+    check(any(0 < sample["opacity"] < 1 for sample in samples),
+          f"the menu should fade in through partial opacity on {message}: {samples[:8]}")
+    return state
+
+
+def menu_gap(env, container):
+    return env.js(f"""() => {{ const menu = document.querySelector('#reframe-player-menu').getBoundingClientRect();
+      const element = document.querySelector('#reframe-player-button');
+      const button = (element.matches('button') ? element : element.querySelector('button')).getBoundingClientRect();
+      const player = document.querySelector({container!r}).getBoundingClientRect();
+      return {{ above: button.top - menu.bottom, rightVsButton: menu.right - button.right,
+        insetFromPlayer: player.right - menu.right }}; }}""")
+
+
+def close_by_button(env):
+    install_close_sampler(env)
+    click_button(env)
+    wait_player_menu_closed(env)
+    return [sample for sample in env.js("window.__closeSamples") if sample]
+
+
+def check_closes_at_once(env, message):
+    samples = close_by_button(env)
+    check(all(sample["closing"] is None and sample["opacity"] == 1 for sample in samples),
+          f"{message} should close the menu at once: {samples}")
+
+
+def check_reduced_motion(env, container):
+    env.pg.emulate_media(reduced_motion="reduce")
+    install_open_sampler(env)
+    click_button(env)
+    wait_player_menu(env, "choose-profile", container=container)
+    wait_until(lambda: (panel_state(env) or {}).get("opacity") == 1,
+               "the menu did not appear with reduced motion")
+    reduced = panel_state(env)
+    check(reduced["transitionDuration"] in ("0s", ""), f"reduced motion should drop the animation: {reduced}")
+    samples = env.js("window.__openSamples")
+    check(all(sample["opacity"] in (0, 1) and abs(sample["shift"]) < 0.01 for sample in samples if sample["opacity"] > 0),
+          f"reduced motion still animated the opening: {samples[:8]}")
+    check_closes_at_once(env, "reduced motion")
+
+
+@e2e
+def player_menu_fades_in_on_twitch_like_its_settings_menu(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    wait_button(env)
+    install_open_sampler(env)
+    click_button(env)
+    wait_player_menu(env, "choose-profile", container="#player")
+    state = check_appears_without_growing(env, "twitch")
+    check(state["motion"] == "twitch", f"the menu should use the Twitch motion: {state}")
+    check(state["transitionDuration"] == "0.15s" and state["transitionTiming"] == "ease",
+          f"Twitch should fade the menu in over 150 ms with ease: {state}")
+    gap = menu_gap(env, "#player")
+    check(abs(gap["above"] - 4.75) < 0.5 and abs(gap["rightVsButton"]) < 0.5,
+          f"the menu should sit 4.75 px above the Twitch button and end at its right edge: {gap}")
+    check_closes_at_once(env, "Twitch")
+    check_reduced_motion(env, "#player")
+
+
+@e2e
+@with_site_access
+def player_menu_slides_in_on_kick_like_its_settings_menu(env):
+    env.seed({"__stream_crop_profile:kick/canala": profile_store(["One"])})
+    env.open_site("kick", "/canala")
+    wait_button(env)
+    install_open_sampler(env)
+    click_button(env)
+    wait_player_menu(env, "choose-profile", container="#injected-channel-player")
+    state = check_appears_without_growing(env, "kick")
+    check(state["motion"] == "kick", f"the menu should use the Kick motion: {state}")
+    check(state["transitionDuration"] == "0.4s, 0.4s" and "transform" in state["transitionProperty"]
+          and state["transitionTiming"].startswith("cubic-bezier(0.16, 1, 0.3, 1)"),
+          f"Kick should animate opacity and position over 400 ms: {state}")
+    samples = env.js("window.__openSamples")
+    check(any(sample["opacity"] > 0 and -2 < sample["shift"] < -0.01 for sample in samples),
+          f"Kick should slide the menu down from 2 px above: {samples[:12]}")
+    check(abs(samples[-1]["shift"]) < 0.01, f"the Kick menu did not settle in place: {samples[-1]}")
+    gap = menu_gap(env, "#injected-channel-player")
+    check(abs(gap["above"] - 4.75) < 0.5, f"the menu should sit 4.75 px above the Kick button: {gap}")
+    check_closes_at_once(env, "Kick")
+    check_reduced_motion(env, "#injected-channel-player")
+
+
+@e2e
+@with_site_access
+def player_menu_fades_on_youtube_and_respects_reduced_motion(env):
+    env.seed({"__stream_crop_profile:youtube/@canala": profile_store(["One"])})
+    env.open_site("youtube", "/watch?v=jNQXAC9IVRw")
+    wait_button(env)
+    install_open_sampler(env)
+    click_button(env)
+    wait_player_menu(env, "choose-profile", container="#movie_player")
+    state = check_appears_without_growing(env, "youtube")
+    check(state["motion"] == "youtube", f"the menu should use the YouTube motion: {state}")
+    check(state["transitionDuration"] == "0.1s" and state["transitionTiming"] == "cubic-bezier(0, 0, 0.2, 1)",
+          f"YouTube should fade in over 100 ms: {state}")
+    gap = menu_gap(env, "#movie_player")
+    check(abs(gap["above"] - 14) < 0.5 and abs(gap["insetFromPlayer"] - 12) < 0.5,
+          f"the menu should sit 14 px above the YouTube button and 12 px from the player edge: {gap}")
+    samples = close_by_button(env)
+    fading = [sample for sample in samples if sample["closing"] == "true"]
+    check(any(0 < sample["opacity"] < 1 for sample in fading),
+          f"YouTube should fade the menu out before removing it: {samples}")
+    check(fading and fading[-1]["at"] < 400, f"the YouTube closing fade took too long: {samples}")
+    check_reduced_motion(env, "#movie_player")
+
+
+@e2e
+@with_site_access
+def player_menu_closes_on_clicks_outside_the_youtube_player(env):
+    env.open_site("youtube", "/watch?v=jNQXAC9IVRw")
+    wait_button(env)
+    click_button(env)
+    wait_player_menu(env, None, container="#movie_player")
+    env.pg.mouse.click(1200, 100)
+    wait_player_menu_closed(env, "a click outside the YouTube player did not close the menu")
+    click_button(env)
+    wait_player_menu(env, None, container="#movie_player")
+    env.pg.mouse.click(800, 550)
+    wait_player_menu_closed(env, "a click below the YouTube player did not close the menu")
+    env.js("""() => {
+      const search = document.createElement('input');
+      search.id = 'search';
+      search.style.cssText = 'position:absolute;left:1000px;top:20px';
+      document.body.append(search);
+    }""")
+    click_button(env)
+    wait_player_menu(env, None, container="#movie_player")
+    env.pg.click("#search")
+    wait_player_menu_closed(env, "a click on the YouTube search did not close the menu")
+    check(env.js("document.activeElement.id") == "search", "closing the menu stole the search focus")
+    click_button(env)
+    wait_player_menu(env, None, container="#movie_player")
+    env.pg.mouse.click(100, 100)
+    wait_player_menu_closed(env, "a click on the YouTube video did not close the menu")
+    click_button(env)
+    wait_player_menu(env, None, container="#movie_player")
+    env.pg.frame_locator("#chat").locator("#send").click()
+    wait_player_menu_closed(env, "a click inside the YouTube chat frame did not close the menu")
+    click_button(env)
+    wait_player_menu(env, None, container="#movie_player")
+    wait_until(lambda: env.js(f"document.activeElement?.matches('{PLAYER_MENU_FRAME}') ?? false"),
+               "the YouTube menu never took the focus")
+    env.js(f"document.querySelector('{BUTTON} button, button{BUTTON}').focus()")
+    env.pg.wait_for_timeout(200)
+    check(env.js("document.activeElement.tagName") == "BUTTON", "the Reframe button did not keep the focus")
+    env.pg.frame_locator("#chat").locator("#send").click()
+    wait_player_menu_closed(env, "a click inside the YouTube chat frame did not close the menu while the page had focus")
+
+
+@e2e
+@with_site_access
+def kick_player_button_returns_with_the_first_controls_frame(env):
+    env.open_site("kick", "/canala")
+    wait_button(env)
+    for cycle in range(3):
+        env.js("document.getElementById('controls').replaceChildren()")
+        env.pg.wait_for_timeout(200)
+        samples = env.js("""() => new Promise(resolve => {
+          const samples = [];
+          window.__buildControls();
+          const start = performance.now();
+          const sample = () => {
+            const button = document.querySelector('#reframe-player-button');
+            const native = document.querySelector('[data-testid="video-player-fullscreen"]');
+            const style = button && getComputedStyle(button);
+            samples.push({ native: Boolean(native && native.getBoundingClientRect().width),
+              button: Boolean(button && button.getBoundingClientRect().width),
+              opacity: style && Number(style.opacity), visibility: style?.visibility, transform: style?.transform,
+              animations: button?.getAnimations({ subtree: true }).length ?? 0 });
+            if (performance.now() - start < 250) requestAnimationFrame(sample);
+            else resolve(samples);
+          };
+          requestAnimationFrame(sample);
+        })""")
+        check(samples and all(sample["native"] and sample["button"] for sample in samples),
+              f"the Kick button missed a controls frame on cycle {cycle}: {samples}")
+        check(all(sample["visibility"] == "visible" for sample in samples),
+              f"the Kick button was hidden after the controls returned on cycle {cycle}: {samples}")
+        check(all(sample["opacity"] == 1 and sample["transform"] == "none"
+                  and sample["animations"] == 0 for sample in samples),
+              f"the Kick button animated its return on cycle {cycle}: {samples}")
+
+
+IDLE_HIDE_MS = 1500
+
+
+def player_point(env, container, x, y):
+    return env.js(f"() => {{ const r = document.querySelector({container!r}).getBoundingClientRect(); "
+                  f"return {{x: r.left + {x}, y: r.top + {y}, left: r.left, bottom: r.bottom}}; }}")
+
+
+def check_controls_visible_for(env, ms, message):
+    for _ in range(int(ms / 300)):
+        env.pg.wait_for_timeout(300)
+        check(env.exists(PLAYER_MENU), f"the Reframe menu closed {message}")
+        check(not env.js("window.__controlsHidden()"), f"the player controls hid {message}")
+
+
+def check_controls_stay_while_menu_is_open(env, container):
+    wait_button(env)
+    env.js(f"window.__idleHideControls({IDLE_HIDE_MS})")
+    click_button(env)
+    wait_player_menu(env, None, container=container)
+    box = menu_box(env)
+    env.pg.mouse.move(box["left"] + 40, box["top"] + 40)
+    check_controls_visible_for(env, IDLE_HIDE_MS * 2.4, "while the pointer rested over the Reframe menu")
+    point = player_point(env, container, 60, 60)
+    env.pg.mouse.move(point["x"], point["y"], steps=4)
+    check_controls_visible_for(env, IDLE_HIDE_MS * 2.4, "while the pointer rested over the video")
+    env.pg.mouse.move(point["left"] + 100, point["bottom"] + 40, steps=4)
+    check_controls_visible_for(env, IDLE_HIDE_MS * 1.6, "after the pointer left the player")
+    env.pg.keyboard.press("Escape")
+    wait_player_menu_closed(env)
+    wait_until(lambda: env.js("window.__controlsHidden()"),
+               "the player controls never hid again after the Reframe menu closed", timeout=IDLE_HIDE_MS / 1000 + 3)
+
+
+@e2e
+def player_menu_keeps_twitch_controls_visible(env):
+    env.open_twitch()
+    check_controls_stay_while_menu_is_open(env, "#player")
+
+
+@e2e
+@with_site_access
+def player_menu_keeps_youtube_controls_visible(env):
+    env.open_site("youtube", "/watch?v=jNQXAC9IVRw")
+    check_controls_stay_while_menu_is_open(env, "#movie_player")
+
+
+def open_kick_menu_with_idle_controls(env):
+    point = player_point(env, "#injected-channel-player", 60, 60)
+    env.pg.mouse.move(point["x"], point["y"])
+    env.pg.mouse.move(point["x"] + 5, point["y"] + 5)
+    wait_until(lambda: not env.js("window.__controlsHidden()"), "the Kick controls did not wake up")
+    wait_button(env)
+    click_button(env)
+    wait_player_menu(env, None, container="#injected-channel-player")
+    return point
+
+
+@e2e
+@with_site_access
+def player_menu_closes_with_the_kick_controls(env):
+    env.open_site("kick", "/canala")
+    wait_button(env)
+    env.js(f"window.__idleHideControls({IDLE_HIDE_MS})")
+    open_kick_menu_with_idle_controls(env)
+    box = menu_box(env)
+    env.pg.mouse.move(box["left"] + 40, box["top"] + 40, steps=4)
+    check_controls_visible_for(env, IDLE_HIDE_MS * 2.4, "while the pointer rested over the Reframe menu on Kick")
+    point = player_point(env, "#injected-channel-player", 60, 60)
+    env.pg.mouse.move(point["x"], point["y"], steps=4)
+    wait_until(lambda: env.js("window.__controlsHidden()"),
+               "the Kick controls stayed while the pointer rested over the video", timeout=IDLE_HIDE_MS / 1000 + 2)
+    wait_player_menu_closed(env, "the Reframe menu stayed open after the Kick controls hid")
+    point = open_kick_menu_with_idle_controls(env)
+    env.pg.mouse.move(point["left"] + 100, point["bottom"] + 40, steps=4)
+    wait_until(lambda: env.js("window.__controlsHidden()"), "the Kick controls stayed after the pointer left the player",
+               timeout=1.0)
+    wait_player_menu_closed(env, "the Reframe menu stayed open after the pointer left the Kick player")
+
+
+def chat_mouseouts_after_leaving_the_window(env):
+    box = env.js("() => { const r = document.getElementById('chat-input').getBoundingClientRect(); "
+                 "return {x: r.left + r.width / 2, y: r.top + r.height / 2}; }")
+    env.js("() => { window.__chatMouseouts = 0; }")
+    env.pg.mouse.move(box["x"], box["y"], steps=4)
+    env.pg.mouse.move(box["x"], -20, steps=4)
+    env.pg.wait_for_timeout(150)
+    return env.js("window.__chatMouseouts")
+
+
+@e2e
+def player_menu_lets_the_chat_see_the_pointer_leave(env):
+    env.open_twitch()
+    wait_button(env)
+    env.js("""() => { document.getElementById('chat-input')
+      .addEventListener('mouseout', () => { window.__chatMouseouts++; }); }""")
+    closed = chat_mouseouts_after_leaving_the_window(env)
+    check(closed > 0, f"the chat input never saw the pointer leave with the menu closed: {closed}")
+    click_button(env)
+    wait_player_menu(env, None, container="#player")
+    opened = chat_mouseouts_after_leaving_the_window(env)
+    check(opened == closed,
+          f"the chat input saw {opened} mouseout events with the Reframe menu open and {closed} with it closed")
+
+
+@e2e
+def player_menu_opens_even_if_the_frame_never_reports_a_height(env):
+    env.open_twitch()
+    wait_button(env)
+    env.js("""() => { window.__blockedFrame = false;
+      new MutationObserver(() => { const frame = document.querySelector('[data-stream-crop-player-menu-frame]');
+        if (frame && !window.__blockedFrame) { window.__blockedFrame = true; frame.src = 'about:blank'; } })
+        .observe(document.documentElement, { childList: true, subtree: true }); }""")
+    click_button(env)
+    wait_until(lambda: (panel_state(env) or {}).get("opacity") == 1,
+               "the menu stayed hidden when the frame never reported a height", timeout=5.0)
+    state = panel_state(env)
+    check(state["loading"] is None, f"the fallback left the menu in the loading state: {state}")
+    check(state["height"] >= 120, f"the fallback menu has no usable height: {state}")
+
+
 @e2e
 def twitch_player_button_survives_rebuilt_controls(env):
     env.open_twitch()
@@ -382,7 +733,7 @@ def player_menu_sits_by_the_button_inside_a_transformed_player(env):
         button = env.js("""(() => { const el = document.querySelector('#reframe-player-button');
             const r = (el.matches('button') ? el : el.querySelector('button')).getBoundingClientRect();
             return { top: r.top, right: r.right }; })()""")
-        ok = abs(menu["bottom"] - (button["top"] - 10)) <= 1 and abs(menu["right"] - button["right"]) <= 1
+        ok = abs(menu["bottom"] - (button["top"] - 4.75)) <= 1 and abs(menu["right"] - button["right"]) <= 1
         return {"menu": menu, "button": button} if ok else None
 
     wait_until(placed, f"the menu is not next to the button in a transformed player: {menu_box(env)}")
@@ -413,6 +764,8 @@ def player_menu_closes_when_controls_are_replaced_or_the_channel_changes(env):
     wait_player_menu_closed(env, "the old channel's menu stayed open after navigation")
     click_button(env)
     menu = wait_player_menu(env, "choose-profile")
+    env.pg.wait_for_timeout(400)
+    check(env.exists(PLAYER_MENU), "the menu reopened on the new channel closed by itself")
     check("Second channel" in menu.page.locator(CHOICE).inner_text(), "the new channel's profile did not load")
 
 
@@ -491,14 +844,39 @@ def player_tip_shows_once_above_the_button(env):
     check(not env.exists(TIP), "the tip came back after it was seen")
 
 
+WATCH_TIP = """() => { window.__tipChanges = []; const tip = document.querySelector('[data-stream-crop-player-tip]');
+  let last = tip.hidden; new MutationObserver(() => { if (tip.hidden !== last) window.__tipChanges.push(last = tip.hidden); })
+    .observe(tip, { attributes: true, attributeFilter: ['hidden'] }); }"""
+
+
+@e2e
+def player_tip_stays_still_under_the_mouse(env):
+    env.open_twitch()
+    env.js("window.__autoHideControls()")
+    env.pg.mouse.move(300, 200)
+    found = wait_until(lambda: tip_place(env), "the tip did not appear")
+    env.js(WATCH_TIP)
+    env.pg.mouse.move(found["tip"]["left"] + 20, (found["tip"]["top"] + found["tip"]["bottom"]) / 2)
+    for step in range(10):
+        env.pg.wait_for_timeout(150)
+        env.pg.mouse.move(found["tip"]["left"] + 21 + step % 2, (found["tip"]["top"] + found["tip"]["bottom"]) / 2)
+    check(env.js("window.__controlToggles") >= 1, "the fake player did not hide its controls when the mouse left it")
+    check(env.js("window.__tipChanges") == [], f"the tip blinked under the mouse: {env.js('window.__tipChanges')}")
+    check(tip_place(env), "the tip was not visible under the mouse")
+    env.pg.click(f"{TIP} [data-stream-crop-player-tip-close]", timeout=5000)
+    wait_until(lambda: not env.exists(TIP), "the tip stayed after closing it")
+
+
 @e2e
 def player_tip_follows_the_player_controls(env):
     env.open_twitch()
     wait_until(lambda: tip_place(env), "the tip did not appear")
+    env.js(WATCH_TIP)
     env.js("window.__hideControls(true)")
-    wait_until(lambda: env.exists(TIP) and not tip_place(env), "the tip stayed with the controls hidden")
+    env.pg.wait_for_timeout(600)
     env.js("window.__hideControls(false)")
-    wait_until(lambda: tip_place(env), "the tip did not come back with the controls")
+    env.pg.wait_for_timeout(300)
+    check(env.js("window.__tipChanges") == [], f"the tip blinked with the controls: {env.js('window.__tipChanges')}")
     env.js("window.__buildControls()")
     found = wait_until(lambda: tip_place(env), "the tip was lost when the controls were rebuilt")
     check(found["tip"]["bottom"] <= found["button"]["top"], f"the tip did not follow the new button: {found}")

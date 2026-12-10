@@ -1,6 +1,6 @@
 <!doctype html>
 <html>
-<head><meta charset="utf-8"><title>Fake Twitch</title></head>
+<head><meta charset="utf-8"><title>Fake Twitch</title><style>.sc-hidden{opacity:0;transition:none}</style></head>
 <body style="margin:0;background:#111;color:#eee;font:14px sans-serif">
 <div id="layout" style="display:flex;gap:8px">
   <div id="player" data-a-target="video-player" style="position:relative;width:960px;height:540px;background:#000">
@@ -8,7 +8,9 @@
     <button id="mute" data-a-target="player-mute-unmute-button" style="display:none"></button>
     <input id="volume" data-a-target="player-volume-slider" type="range" min="0" max="1" step="0.01" style="display:none">
     <div class="video-player__default-player">
-      <div id="controls" data-a-target="player-controls" style="position:absolute;right:0;bottom:0;left:0;display:flex;justify-content:flex-end;padding:8px;background:linear-gradient(transparent,#000a)"></div>
+      <div id="fade" class="tw-transition" style="transition:opacity 150ms ease">
+        <div id="controls" data-a-target="player-controls" style="position:absolute;right:0;bottom:0;left:0;display:flex;justify-content:flex-end;padding:8px;background:linear-gradient(transparent,#000a)"></div>
+      </div>
     </div>
   </div>
   <div id="chat" style="width:300px;height:540px;overflow:auto"><input id="chat-input" type="text" aria-label="Send a message" style="box-sizing:border-box;width:100%"><p id="chat-messages" style="height:4000px;margin:0">chat</p></div>
@@ -46,7 +48,42 @@ const CONTROLS = '<style>.tw-button{width:30px;height:30px;display:flex;align-it
   + '<div class="tw-slot"><div class="tw-tooltip-wrap"><button class="tw-button" data-a-target="player-fullscreen-button" aria-label="Fullscreen" style="width:30px;height:30px;border:0;background:none;color:#efeff1">[ ]</button></div></div></div>';
 window.__buildControls = () => { document.getElementById("controls").innerHTML = CONTROLS; };
 window.__buildControls();
-window.__hideControls = (hidden) => { document.getElementById("controls").style.opacity = hidden ? "0" : ""; };
+window.__hideControls = (hidden) => {
+  document.getElementById("fade").classList.toggle("sc-hidden", hidden);
+  document.querySelector(".video-player__default-player").classList.toggle("video-player__inactive", hidden);
+  document.getElementById("controls").dataset.aVisible = String(!hidden);
+};
+const isHidden = () => document.getElementById("fade").classList.contains("sc-hidden");
+window.__autoHideControls = () => {
+  const player = document.getElementById("player");
+  window.__controlToggles = 0;
+  const set = (hidden) => {
+    if (isHidden() !== hidden) window.__controlToggles++;
+    window.__hideControls(hidden);
+  };
+  player.addEventListener("mouseleave", () => set(true));
+  player.addEventListener("mouseover", () => set(false));
+  player.addEventListener("mousemove", () => set(false));
+};
+window.__idleHideControls = (delayMs) => {
+  const player = document.getElementById("player");
+  let timer = null;
+  const hide = () => { clearTimeout(timer); window.__hideControls(true); };
+  const wake = (event) => {
+    if (event && !event.isTrusted) return;
+    window.__hideControls(false);
+    clearTimeout(timer);
+    timer = setTimeout(hide, delayMs);
+  };
+  player.addEventListener("mousemove", wake);
+  player.addEventListener("mouseleave", (event) => { if (event.isTrusted) hide(); });
+  wake();
+};
+window.__controlsHidden = () => {
+  let opacity = 1;
+  for (let node = document.getElementById("controls"); node instanceof Element; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+  return opacity < 0.5;
+};
 window.__escapes = 0;
 document.addEventListener("keydown", (event) => { if (event.key === "Escape") window.__escapes++; });
 window.__goto = (path, newVideo) => {

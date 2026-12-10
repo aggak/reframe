@@ -6,12 +6,12 @@
   const STANDARD_ICON = {
     size: 24,
     stroke: 2,
-    path: "M16 10a6 6 0 1 1-12 0 6 6 0 1 1 12 0Z M14.25 14.25 20 20 M7.5 10h5 M10 7.5v5"
+    path: "M3 9V5a2 2 0 0 1 2-2h4 M21 15v4a2 2 0 0 1-2 2h-4 M10 9h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z"
   };
   const TWITCH_ICON = {
     size: 20,
     stroke: 1.75,
-    path: "M13.75 8.5a5.25 5.25 0 1 1-10.5 0 5.25 5.25 0 1 1 10.5 0Z M12.25 12.25 17 17 M6.25 8.5h4.5 M8.5 6.25v4.5"
+    path: "M2.5 7.5v-3a2 2 0 0 1 2-2h3 M17.5 12.5v3a2 2 0 0 1-2 2h-3 M8.5 7.5h3a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1Z"
   };
   const SYNC_DELAY_MS = 150;
   const { t, getCurrentMode } = globalThis.StreamCropSession;
@@ -82,6 +82,7 @@
     path.style.setProperty("stroke", "currentColor");
     path.setAttribute("stroke-width", site.id === "kick" ? "2.25" : String(icon.stroke));
     path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
     svg.append(path);
     return svg;
   }
@@ -180,12 +181,10 @@
         remove();
         return;
       }
-      const navigated = location.href !== lastUrl;
-      lastUrl = location.href;
       const replaced = Boolean(element && !element.isConnected);
       if (replaced) element = null;
       placeButton();
-      if (navigated || replaced) playerMenu?.close();
+      if (replaced) playerMenu?.close();
     }
 
     function placeButton() {
@@ -208,15 +207,26 @@
       timer = setTimeout(sync, SYNC_DELAY_MS);
     }
 
-    function onMutations() {
-      if (!isCandidatePage()) return;
-      if (element?.isConnected && element.nextElementSibling === nextSlot && location.href === lastUrl) return;
+    function onNavigation() {
+      if (location.href !== lastUrl) {
+        lastUrl = location.href;
+        playerMenu?.close();
+      }
       scheduleSync();
     }
 
+    function onMutations() {
+      if (!isCandidatePage()) return;
+      if (location.href !== lastUrl) onNavigation();
+      if (element?.isConnected && element.nextElementSibling === nextSlot) return;
+      if (site.id === "kick") sync();
+      else scheduleSync();
+    }
+
     new MutationObserver(onMutations).observe(document.documentElement, { childList: true, subtree: true });
-    globalThis.navigation?.addEventListener?.("navigatesuccess", scheduleSync);
-    window.addEventListener("popstate", scheduleSync);
+    globalThis.navigation?.addEventListener?.("navigatesuccess", onNavigation);
+    window.addEventListener("popstate", onNavigation);
+    window.addEventListener("hashchange", onNavigation);
     sync();
   }
 

@@ -10,7 +10,7 @@
   const { t, resolvedUILanguage, ui } = globalThis.StreamCropSession;
   const { getOverlayHost } = globalThis.StreamCropUI;
 
-  function getVisibleRect(element) {
+  function getVisibleRect(element, { ignoreFading = false } = {}) {
     if (!element?.isConnected || document.hidden) return null;
     const fullscreen = document.fullscreenElement;
     if (fullscreen && !fullscreen.contains(element)) return null;
@@ -19,7 +19,8 @@
       || rect.right <= 0 || rect.left >= innerWidth) return null;
     for (let node = element; node instanceof Element; node = node.parentElement) {
       const style = getComputedStyle(node);
-      if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) < 0.5) return null;
+      if (style.display === "none" || style.visibility === "hidden") return null;
+      if (!ignoreFading && Number(style.opacity) < 0.5) return null;
     }
     return rect;
   }
@@ -64,7 +65,7 @@
 
     function update() {
       if (finished) return;
-      const rect = getVisibleRect(getButton());
+      const rect = getVisibleRect(getButton(), { ignoreFading: Boolean(tip && !tip.hidden) });
       if (!rect) {
         if (tip) tip.hidden = true;
         lastTick = 0;

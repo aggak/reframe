@@ -28,7 +28,9 @@ function makeStream() {
   return canvas.captureStream(30);
 }
 document.getElementById("video-player").srcObject = makeStream();
+let lastControls = [];
 window.__buildControls = (withClip = true, withPip = true, withTheatre = true) => {
+  lastControls = [withClip, withPip, withTheatre];
   document.getElementById("controls").innerHTML = '<div class="kick-bar" style="display:flex;gap:4px">'
     + (withClip ? '<button class="kick-btn" data-testid="video-player-clip"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" fill="currentColor"/></svg></button>' : '')
     + (withPip ? '<button class="kick-btn" data-testid="video-player-pip" data-slot="button" data-variant="transparent" data-size="md" data-icon-only="true" data-state="closed"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" fill="currentColor"/></svg></button>' : '')
@@ -38,6 +40,21 @@ window.__buildControls = (withClip = true, withPip = true, withTheatre = true) =
     + '</div>';
 };
 window.__buildControls();
+window.__idleHideControls = (delayMs) => {
+  const player = document.getElementById("injected-channel-player");
+  const controls = document.getElementById("controls");
+  let timer = null;
+  const hide = () => { clearTimeout(timer); controls.replaceChildren(); };
+  const wake = () => {
+    if (!controls.childElementCount) window.__buildControls(...lastControls);
+    clearTimeout(timer);
+    timer = setTimeout(hide, delayMs);
+  };
+  document.getElementById("video-player").addEventListener("mousemove", wake);
+  player.addEventListener("mouseleave", hide);
+  wake();
+};
+window.__controlsHidden = () => !document.querySelector('#controls [data-testid="video-player-fullscreen"]');
 window.__goto = (path) => history.pushState({}, "", path);
 </script>
 </body>

@@ -81,6 +81,10 @@
   animation: status-appear var(--sc-motion-fast) var(--sc-ease) 300ms both;
 }
 
+:root[data-stream-crop-embedded="true"] .status[data-state="loading"]:not([data-immediate="true"]) {
+  animation: none;
+}
+
 @keyframes status-appear {
   from {
     opacity: 0;

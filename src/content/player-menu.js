@@ -6,13 +6,25 @@
   const DEFAULT_HEIGHT = 208;
   const MIN_HEIGHT = 120;
   const MIN_WIDTH = 200;
-  const GAP_PX = 10;
   const EDGE_PX = 8;
+  const REVEAL_FALLBACK_MS = 1000;
+  const KEEP_AWAKE_MS = 1000;
+  const CLOSE_FADE_MS = 100;
+  const HOLDS_CONTROLS_ATTRIBUTE = "data-stream-crop-holds-controls";
+  const DEFAULT_BEHAVIOR = Object.freeze({ gap: 10, rightInset: null, holdsControls: false,
+    keepsAwakeOnHover: false, fadesOut: false });
+  const BEHAVIORS = Object.freeze({
+    twitch: Object.freeze({ ...DEFAULT_BEHAVIOR, gap: 4.75, holdsControls: true }),
+    youtube: Object.freeze({ ...DEFAULT_BEHAVIOR, gap: 14, rightInset: 12, holdsControls: true,
+      fadesOut: true }),
+    kick: Object.freeze({ ...DEFAULT_BEHAVIOR, gap: 4.75, keepsAwakeOnHover: true })
+  });
   const core = globalThis.StreamCropCore;
   const { t, resolvedUILanguage } = globalThis.StreamCropSession;
   const { findMainVideo } = globalThis.StreamCropVideo;
   const { getOverlayHost } = globalThis.StreamCropUI;
   const site = globalThis.StreamCropSites.getCurrentSite();
+  const behavior = BEHAVIORS[site.id] ?? DEFAULT_BEHAVIOR;
   const MENU_URL = chrome.runtime.getURL("src/popup/popup.html?embedded=1");
 
   function getPlayerContainer(button) {
@@ -53,6 +65,11 @@
     let frame = null;
     let height = DEFAULT_HEIGHT;
     let resizeObserver = null;
+    let revealed = false;
+    let revealTimer = null;
+    let keepAwakeTimer = null;
+    let heldContainer = null;
+    let fading = null;
 
     function getActionButton() {
       const element = getButton();
@@ -95,15 +112,17 @@
       const edgeX = Math.min(EDGE_PX, Math.max(0, (boundsWidth - MIN_WIDTH) / 2));
       const edgeY = Math.min(EDGE_PX, Math.max(0, (boundsHeight - MIN_HEIGHT) / 2));
       const clampedWidth = Math.min(DEFAULT_WIDTH, boundsWidth - edgeX * 2);
-      const spaceAbove = rect.top - GAP_PX - bounds.top - edgeY;
-      const spaceBelow = bounds.bottom - rect.bottom - GAP_PX - edgeY;
+      const gap = behavior.gap;
+      const spaceAbove = rect.top - gap - bounds.top - edgeY;
+      const spaceBelow = bounds.bottom - rect.bottom - gap - edgeY;
       const above = spaceAbove >= MIN_HEIGHT || spaceAbove >= spaceBelow;
       const maxHeight = boundsHeight - edgeY * 2;
       const availableHeight = Math.min(maxHeight, Math.max(MIN_HEIGHT, above ? spaceAbove : spaceBelow));
       const clampedHeight = Math.min(height, availableHeight);
+      const right = behavior.rightInset === null ? rect.right : bounds.right - behavior.rightInset;
       const left = Math.max(bounds.left + edgeX,
-        Math.min(rect.right - clampedWidth, bounds.right - clampedWidth - edgeX));
-      const preferredTop = above ? rect.top - GAP_PX - clampedHeight : rect.bottom + GAP_PX;
+        Math.min(right - clampedWidth, bounds.right - clampedWidth - edgeX));
+      const preferredTop = above ? rect.top - gap - clampedHeight : rect.bottom + gap;
       const top = Math.max(bounds.top + edgeY, Math.min(preferredTop, bounds.bottom - clampedHeight - edgeY));
 
       panel.style.setProperty("width", `${clampedWidth}px`, "important");
@@ -112,10 +131,85 @@
       panel.style.setProperty("left", `${left}px`, "important");
       panel.style.setProperty("top", `${top}px`, "important");
       const placed = panel.getBoundingClientRect();
-      const offsetLeft = placed.left - left;
-      const offsetTop = placed.top - top;
+      const own = getComputedStyle(panel).transform;
+      const shift = own && own !== "none" ? new DOMMatrixReadOnly(own) : null;
+      const offsetLeft = placed.left - (shift?.m41 ?? 0) - left;
+      const offsetTop = placed.top - (shift?.m42 ?? 0) - top;
       if (Math.abs(offsetLeft) >= 0.5) panel.style.setProperty("left", `${left - offsetLeft}px`, "important");
       if (Math.abs(offsetTop) >= 0.5) panel.style.setProperty("top", `${top - offsetTop}px`, "important");
+    }
+
+    function reveal() {
+      if (!panel || revealed) return;
+      revealed = true;
+      if (revealTimer !== null) clearTimeout(revealTimer);
+      revealTimer = null;
+      panel.removeAttribute("data-stream-crop-player-menu-loading");
+      place();
+    }
+
+    function getPlayer() {
+      const container = panel?.parentElement;
+      if (!container || container === document.body || container === document.documentElement) return null;
+      return container;
+    }
+
+    function holdControls() {
+      releaseControls();
+      heldContainer = getPlayer();
+      heldContainer?.setAttribute(HOLDS_CONTROLS_ATTRIBUTE, "");
+    }
+
+    function releaseControls() {
+      heldContainer?.removeAttribute(HOLDS_CONTROLS_ATTRIBUTE);
+      heldContainer = null;
+    }
+
+    function nudgePlayer() {
+      const video = getPlayer()?.querySelector("video");
+      if (!video) return;
+      const rect = video.getBoundingClientRect();
+      video.dispatchEvent(new MouseEvent("mousemove", {
+        bubbles: true,
+        composed: true,
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2,
+        view: window
+      }));
+    }
+
+    function onPagePointerMove(event) {
+      if (keepAwakeTimer === null || !event.isTrusted) return;
+      if (event.target instanceof Node && panel?.contains(event.target)) return;
+      stopKeepingAwake();
+    }
+
+    function startKeepingAwake() {
+      if (keepAwakeTimer !== null) return;
+      nudgePlayer();
+      keepAwakeTimer = setInterval(nudgePlayer, KEEP_AWAKE_MS);
+    }
+
+    function stopKeepingAwake() {
+      clearInterval(keepAwakeTimer);
+      keepAwakeTimer = null;
+    }
+
+    function removeFading() {
+      if (!fading) return;
+      clearTimeout(fading.timer);
+      fading.element.remove();
+      fading = null;
+    }
+
+    function fadeOut(element) {
+      removeFading();
+      if (!behavior.fadesOut || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        element.remove();
+        return;
+      }
+      element.dataset.streamCropPlayerMenuClosing = "true";
+      fading = { element, timer: setTimeout(removeFading, CLOSE_FADE_MS) };
     }
 
     function onWindowMessage(event) {
@@ -123,11 +217,18 @@
       if (typeof event.origin !== "string" || !event.origin.startsWith("chrome-extension://")) return;
       const data = event.data;
       if (!data || typeof data !== "object" || data.source !== core.PLAYER_MENU_CHANNEL) return;
-      if (data.type === "resize") {
+      if (data.type === "resize" || data.type === "ready") {
         if (Number.isFinite(data.height) && data.height > 0) {
           height = Math.ceil(data.height);
           place();
         }
+        if (data.type === "ready") reveal();
+      } else if (data.type === "pointer") {
+        if (!behavior.keepsAwakeOnHover) return;
+        if (data.inside === true) startKeepingAwake();
+        else stopKeepingAwake();
+      } else if (data.type === "blur") {
+        closeIfFocusMovedToOutsideFrame();
       } else if (data.type === "close") {
         close({ restoreFocus: data.restoreFocus === true ? true : undefined });
       }
@@ -140,6 +241,14 @@
       const hadFocus = panel.contains(document.activeElement);
       close({ restoreFocus: false });
       if (hadFocus) setTimeout(focusButtonIfFocusLost);
+    }
+
+    function closeIfFocusMovedToOutsideFrame() {
+      if (!panel) return;
+      const active = document.activeElement;
+      if (!(active instanceof HTMLIFrameElement) || active === frame) return;
+      if (getPlayer()?.contains(active)) return;
+      close({ restoreFocus: false });
     }
 
     function focusButtonIfFocusLost() {
@@ -162,11 +271,16 @@
     function close({ restoreFocus } = {}) {
       if (!panel) return;
       const shouldRestoreFocus = restoreFocus ?? panel.contains(document.activeElement);
+      if (revealTimer !== null) clearTimeout(revealTimer);
+      revealTimer = null;
+      revealed = false;
+      stopKeepingAwake();
+      releaseControls();
       events.clear();
       resizeObserver?.disconnect();
       resizeObserver = null;
       chrome.runtime.onConnect.removeListener(onConnect);
-      panel.remove();
+      fadeOut(panel);
       panel = null;
       frame = null;
       syncButtonState();
@@ -177,10 +291,14 @@
       if (panel) return;
       const anchor = getActionButton() ?? getButton();
       if (!anchor) return;
+      removeFading();
       height = DEFAULT_HEIGHT;
+      revealed = false;
       panel = document.createElement("div");
       panel.id = MENU_ID;
       panel.dataset.streamCropPlayerMenu = "";
+      panel.dataset.streamCropPlayerMenuLoading = "true";
+      if (site.id && BEHAVIORS[site.id]) panel.dataset.streamCropPlayerMenuMotion = site.id;
       panel.lang = resolvedUILanguage;
       panel.setAttribute("role", "dialog");
       panel.setAttribute("aria-label", t("Reframe"));
@@ -193,10 +311,14 @@
       panel.append(frame);
       getPlayerContainer(anchor).append(panel);
       place();
+      revealTimer = setTimeout(reveal, REVEAL_FALLBACK_MS);
+      if (behavior.holdsControls) holdControls();
 
       events.listen(window, "message", onWindowMessage);
       events.listen(document, "pointerdown", onPointerDown, true);
       events.listen(document, "keydown", onKeyDown, true);
+      events.listen(window, "blur", closeIfFocusMovedToOutsideFrame);
+      if (behavior.keepsAwakeOnHover) events.listen(document, "pointermove", onPagePointerMove, { capture: true, passive: true });
       events.listen(window, "resize", place);
       events.listen(window, "scroll", place, { capture: true, passive: true });
       events.listen(document, "fullscreenchange", onFullscreenChange);
@@ -207,7 +329,6 @@
       }
       chrome.runtime.onConnect.addListener(onConnect);
       syncButtonState();
-      frame.focus({ preventScroll: true });
     }
 
     function onFullscreenChange() {

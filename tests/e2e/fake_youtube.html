@@ -4,6 +4,8 @@
 <style>
 .html5-video-container{z-index:10;position:relative}
 .ytp-caption-window-container{width:100%;height:100%;position:absolute;top:0;pointer-events:none}
+.ytp-chrome-bottom{transition:opacity .25s cubic-bezier(0,0,.2,1)}
+.ytp-autohide .ytp-chrome-bottom{opacity:0;transition:opacity .1s cubic-bezier(.4,0,1,1)}
 .caption-window{position:absolute;line-height:normal;z-index:41;pointer-events:auto;left:380px;bottom:60px;padding:4px 8px;background:rgba(8,8,8,.75);color:#fff;font-size:24px}
 </style></head>
 <body style="margin:0;background:#111;color:#eee;font:14px sans-serif">
@@ -18,6 +20,7 @@
     <ytd-video-owner-renderer><a id="owner" href="/@CanalA">CanalA</a></ytd-video-owner-renderer>
   </ytd-watch-metadata>
 </ytd-watch-flexy>
+<iframe id="chat" title="Chat" style="position:absolute;left:1000px;top:300px;width:220px;height:120px;border:0" srcdoc="<button id=send style='width:200px;height:80px'>Chat</button>"></iframe>
 <ytd-miniplayer id="mini" style="display:block;width:400px;height:225px"></ytd-miniplayer>
 <script>
 function makeStream() {
@@ -90,6 +93,25 @@ window.__goto = (path, owner, delayMs = 0) => {
   const videoId = new URL(location.href).searchParams.get("v");
   const apply = () => setVideo(videoId, owner);
   if (delayMs) setTimeout(apply, delayMs); else apply();
+};
+window.__idleHideControls = (delayMs) => {
+  const player = document.getElementById("movie_player");
+  let timer = null;
+  const hide = () => { clearTimeout(timer); player.classList.add("ytp-autohide"); };
+  const wake = (event) => {
+    if (event && !event.isTrusted) return;
+    player.classList.remove("ytp-autohide");
+    clearTimeout(timer);
+    timer = setTimeout(hide, delayMs);
+  };
+  player.addEventListener("mousemove", wake);
+  player.addEventListener("mouseleave", (event) => { if (event.isTrusted) hide(); });
+  wake();
+};
+window.__controlsHidden = () => {
+  let opacity = 1;
+  for (let node = document.getElementById("controls"); node instanceof Element; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+  return opacity < 0.5;
 };
 window.__showAd = () => document.getElementById("movie_player").classList.add("ad-showing");
 window.__hideAd = () => document.getElementById("movie_player").classList.remove("ad-showing");

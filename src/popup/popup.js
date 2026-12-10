@@ -36,6 +36,7 @@ let commandSequence = 0;
 let closing = false;
 let viewVersion = 0;
 let embeddedMenuFocused = false;
+let embeddedReadySent = false;
 const pendingCommands = new Map();
 
 document.documentElement.lang = language;
@@ -134,12 +135,13 @@ function postToParent(message) {
   } catch {}
 }
 
-function reportEmbeddedSize() {
-  if (!EMBEDDED) return;
+function signalEmbeddedSize(type) {
+  if (!EMBEDDED || (type === "ready" && embeddedReadySent)) return;
+  if (type === "ready") embeddedReadySent = true;
   const rect = popup.getBoundingClientRect();
   const width = Math.ceil(rect.width);
   const height = Math.ceil(Math.max(rect.height, popup.scrollHeight));
-  if (width > 0 && height > 0) postToParent({ type: "resize", width, height });
+  if (width > 0 && height > 0) postToParent({ type, width, height });
 }
 
 function closePopup({ restoreFocus = document.hasFocus() } = {}) {
@@ -285,6 +287,7 @@ async function setErrorState(kind, { returnFocusTo = null, descriptionText = nul
       : t("To use it on YouTube or Kick, allow access to the site once.")}`
     : "";
   showStatus("error", copy.title, (descriptionText ?? copy.description) + accessHint);
+  signalEmbeddedSize("ready");
   const focusTarget = returnFocusTo && !returnFocusTo.hidden && !returnFocusTo.disabled
     ? returnFocusTo
     : statusPanel;
@@ -299,6 +302,7 @@ function showMenu(state) {
   openActions.hidden = true;
   menuContainer.hidden = false;
   menu.setState(state);
+  signalEmbeddedSize("ready");
   focusEmbeddedMenu();
   if (!siteHintActive) void refreshSiteHint();
 }
@@ -417,10 +421,15 @@ if (EMBEDDED) {
     closePopup({ restoreFocus: true });
   });
   if (typeof ResizeObserver === "function") {
-    new ResizeObserver(reportEmbeddedSize).observe(popup);
+    new ResizeObserver(() => signalEmbeddedSize("resize")).observe(popup);
   }
-  window.addEventListener("load", reportEmbeddedSize);
-  reportEmbeddedSize();
+  window.addEventListener("load", () => signalEmbeddedSize("resize"));
+  window.addEventListener("blur", () => postToParent({ type: "blur" }));
+  document.addEventListener("pointerover", () => postToParent({ type: "pointer", inside: true }));
+  document.addEventListener("pointerout", (event) => {
+    if (!event.relatedTarget) postToParent({ type: "pointer", inside: false });
+  });
+  signalEmbeddedSize("resize");
 }
 
 void openExtension();

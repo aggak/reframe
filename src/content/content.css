@@ -980,8 +980,43 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   pointer-events: auto !important;
 }
 
+[data-stream-crop-player-menu][data-stream-crop-player-menu-loading="true"] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+[data-stream-crop-player-menu][data-stream-crop-player-menu-motion="twitch"] {
+  transition: opacity 150ms ease !important;
+}
+
+[data-stream-crop-player-menu][data-stream-crop-player-menu-motion="youtube"] {
+  transition: opacity 100ms cubic-bezier(0, 0, 0.2, 1) !important;
+}
+
+[data-stream-crop-player-menu][data-stream-crop-player-menu-closing="true"] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 100ms cubic-bezier(0.4, 0, 1, 1) !important;
+}
+
+[data-stream-crop-player-menu][data-stream-crop-player-menu-motion="kick"] {
+  transition: opacity 400ms cubic-bezier(0.16, 1, 0.3, 1), transform 400ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+[data-stream-crop-player-menu][data-stream-crop-player-menu-motion="kick"][data-stream-crop-player-menu-loading="true"] {
+  transform: translateY(-2px) !important;
+}
+
+[data-stream-crop-holds-controls] .tw-transition:has(> [data-a-target="player-controls"]),
+[data-stream-crop-holds-controls] .ytp-chrome-bottom,
+[data-stream-crop-holds-controls] .ytp-chrome-bottom .ytp-autohide-fade-transition,
+[data-stream-crop-holds-controls] .ytp-gradient-bottom {
+  opacity: 1 !important;
+}
+
 [data-stream-crop-player-menu-frame] {
   display: block !important;
+  color-scheme: dark !important;
   width: 100% !important;
   height: 100% !important;
   margin: 0 !important;
@@ -1064,6 +1099,11 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
 
 @media (prefers-reduced-motion: reduce) {
   [data-stream-crop-player-tip] {
+    transition: none !important;
+  }
+
+  [data-stream-crop-player-menu][data-stream-crop-player-menu-motion],
+  [data-stream-crop-player-menu][data-stream-crop-player-menu-closing] {
     transition: none !important;
   }
 
