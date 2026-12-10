@@ -609,6 +609,13 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   outline-offset: -1px;
 }
 
+:has(> video):has(> #__stream_crop_root[data-stream-crop-stream-visible="false"]) [data-a-target="player-controls"],
+:has(> video):has(> #__stream_crop_root[data-stream-crop-stream-visible="false"]) > :has(
+  button:is([data-testid="video-player-clip"], [data-testid="video-player-pip"], [data-testid="video-player-theatre-mode"])
+) {
+  z-index: 1001 !important;
+}
+
 #__stream_crop_root[data-stream-crop-stream-visible="true"] {
   border-color: transparent !important;
   background: transparent !important;
@@ -865,6 +872,98 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   pointer-events: none !important;
 }
 
+[data-stream-crop-player-tip] {
+  position: fixed !important;
+  top: auto !important;
+  right: auto !important;
+  z-index: 2147483647 !important;
+  display: grid !important;
+  box-sizing: border-box !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  gap: var(--sc-space-3) !important;
+  width: max-content !important;
+  max-width: min(calc(var(--sc-font-base) * 22), calc(100vw - 16px)) !important;
+  margin: 0 !important;
+  padding: var(--sc-space-2) var(--sc-space-2) var(--sc-space-2) var(--sc-space-5) !important;
+  border: 1px solid var(--sc-border) !important;
+  border-radius: var(--sc-radius-panel) !important;
+  color: var(--sc-text) !important;
+  background: var(--sc-panel) !important;
+  box-shadow: var(--sc-shadow-panel) !important;
+  font: var(--sc-weight-label) var(--sc-font-base)/var(--sc-line-help) var(--sc-font-ui) !important;
+  text-align: start !important;
+  overflow-wrap: anywhere !important;
+  pointer-events: auto !important;
+  opacity: 1;
+  translate: 0 0;
+  transition: opacity var(--sc-motion-fast) var(--sc-ease), translate var(--sc-motion-fast) var(--sc-ease);
+}
+
+@starting-style {
+  [data-stream-crop-player-tip] {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+[data-stream-crop-player-tip][hidden] {
+  display: none !important;
+}
+
+[data-stream-crop-player-tip]::after {
+  content: "" !important;
+  position: absolute !important;
+  top: 100% !important;
+  left: var(--sc-tip-arrow-x, 50%) !important;
+  box-sizing: border-box !important;
+  width: 10px !important;
+  height: 10px !important;
+  border-right: 1px solid var(--sc-border) !important;
+  border-bottom: 1px solid var(--sc-border) !important;
+  background: var(--sc-panel) !important;
+  translate: -50% -50% !important;
+  rotate: 45deg !important;
+}
+
+[data-stream-crop-player-tip-close] {
+  display: inline-flex !important;
+  width: var(--sc-control-size) !important;
+  min-width: var(--sc-control-size) !important;
+  height: var(--sc-control-size) !important;
+  min-height: var(--sc-control-size) !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: var(--sc-radius-control) !important;
+  color: var(--sc-text) !important;
+  background: transparent !important;
+  cursor: pointer !important;
+  font: inherit !important;
+}
+
+@media (hover: hover) {
+  [data-stream-crop-player-tip-close]:hover {
+    border-color: var(--sc-border) !important;
+    background: var(--sc-hover-surface) !important;
+  }
+}
+
+[data-stream-crop-player-tip-close]:focus-visible {
+  outline: var(--sc-focus-width) solid var(--sc-focus) !important;
+  outline-offset: var(--sc-focus-offset) !important;
+}
+
+[data-stream-crop-player-tip-close] [data-stream-crop-icon] {
+  display: block !important;
+  width: var(--sc-icon-size) !important;
+  height: var(--sc-icon-size) !important;
+  color: currentColor !important;
+  stroke-width: var(--sc-icon-stroke);
+  pointer-events: none !important;
+}
+
 [data-stream-crop-page-toast] [hidden] {
   display: none !important;
 }
@@ -942,6 +1041,10 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  [data-stream-crop-player-tip] {
+    transition: none !important;
+  }
+
   #__stream_crop_root *,
   #__stream_crop_root *::before,
   #__stream_crop_root *::after {

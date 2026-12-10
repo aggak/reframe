@@ -7,15 +7,18 @@
   );
   const t = core.createTranslator(resolvedUILanguage);
   const ui = globalThis.StreamCropUI.create({ t });
-  const { findMainVideo } = globalThis.StreamCropVideo;
+  const { findMainVideo, getChannelProfileKey } = globalThis.StreamCropVideo;
+  const site = globalThis.StreamCropSites.getCurrentSite();
   const { settleProfileWrites } = globalThis.StreamCropProfileStorage;
   const { showPageToast } = globalThis.StreamCropPageToast.create({
     t, resolvedUILanguage, setButtonContent: ui.setButtonContent
   });
-  const getChannelProfileKey = () => core.getChannelProfileKey(location.pathname);
-  const getProfileKeyChannel = (profileKey) => (
-    (profileKey ?? "").replace(core.PROFILE_KEY_PREFIX, "")
-  );
+  const getProfileKeyChannel = (profileKey) => {
+    const scope = site.getScope();
+    return scope && scope.key === profileKey
+      ? scope.label
+      : (profileKey ?? "").replace(core.PROFILE_KEY_PREFIX, "");
+  };
   const normalizeProfileName = (name, fallback = t("Profile")) => (
     core.normalizeProfileName(name, fallback)
   );
@@ -29,6 +32,9 @@
   let startOperation = null;
   let autoStartSuppressedKey = null;
   let idleMenuState = CLOSED_MENU_STATE;
+  const modeListeners = new Set();
+  const menuStateListeners = new Set();
+  let menuStateNotifyQueued = false;
   const menuLink = globalThis.StreamCropMenuLink.create({
     getState: getMenuState,
     runCommand: runMenuCommand,
@@ -63,7 +69,7 @@
 
   function setIdleMenuState(state) {
     idleMenuState = state.view === "closed" ? CLOSED_MENU_STATE : Object.freeze({ ...state });
-    menuLink.publish();
+    publishMenuState();
   }
 
   function invalidateStaleEmptyMenu() {
@@ -82,7 +88,45 @@
       syncMenuPresence, activateProfileShortcut
     });
     idleMenuState = CLOSED_MENU_STATE;
+    publishMenuState();
+    notifyModeChange();
+  }
+
+  function notifyModeChange() {
+    for (const listener of modeListeners) {
+      try {
+        listener(currentMode);
+      } catch (error) {
+        console.error("Extension: a mode listener failed.", error);
+      }
+    }
+  }
+
+  function publishMenuState() {
     menuLink.publish();
+    if (menuStateNotifyQueued) return;
+    menuStateNotifyQueued = true;
+    queueMicrotask(() => {
+      menuStateNotifyQueued = false;
+      const state = getMenuState();
+      for (const listener of menuStateListeners) {
+        try {
+          listener(state);
+        } catch (error) {
+          console.error("Extension: a menu state listener failed.", error);
+        }
+      }
+    });
+  }
+
+  function onMenuStateChange(listener) {
+    menuStateListeners.add(listener);
+    return () => menuStateListeners.delete(listener);
+  }
+
+  function onModeChange(listener) {
+    modeListeners.add(listener);
+    return () => modeListeners.delete(listener);
   }
 
   function getCurrentMode() {
@@ -106,7 +150,7 @@
     const operation = {};
     operation.finished = new Promise((resolve) => { operation.finish = resolve; });
     startOperation = operation;
-    menuLink.publish();
+    publishMenuState();
     return operation;
   }
 
@@ -114,7 +158,7 @@
     if (startOperation !== operation) return;
     startOperation = null;
     operation.finish();
-    menuLink.publish();
+    publishMenuState();
   }
 
   function whenStartOperationEnds() {
@@ -194,7 +238,8 @@
     currentMode = null;
     idleMenuState = CLOSED_MENU_STATE;
     mode?.teardown();
-    menuLink.publish();
+    publishMenuState();
+    notifyModeChange();
   }
 
   function dismissCurrentMode() {
@@ -217,11 +262,11 @@
   globalThis.StreamCropSession = Object.freeze({
     t, resolvedUILanguage, ui, showPageToast, reportMissingProfileShortcut,
     getChannelProfileKey, getProfileKeyChannel, normalizeProfileName, createProfileStore,
-    normalizeProfileStore, setCurrentMode, getCurrentMode, clearCurrentMode, dismissCurrentMode,
+    normalizeProfileStore, setCurrentMode, getCurrentMode, onModeChange, clearCurrentMode, dismissCurrentMode,
     getAutoStartSuppressedKey, setAutoStartSuppressedKey, isStarting, beginStartOperation,
     endStartOperation, whenStartOperationEnds, loadProfileStore, startSavedMode, restartSavedMode,
     startModeFromProfileStore, getMenuState, setIdleMenuState, invalidateStaleEmptyMenu,
-    publishMenuState: menuLink.publish,
+    publishMenuState, onMenuStateChange,
     closeMenu: menuLink.close,
     isMenuOpen: () => menuLink.open
   });

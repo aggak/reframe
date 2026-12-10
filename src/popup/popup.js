@@ -7,6 +7,7 @@ const ui = globalThis.StreamCropUI.create({ t });
 
 const MIN_RETRY_LOADING_MS = 300;
 const DISCONNECTED = Object.freeze({ ok: false, reason: "disconnected" });
+const PENDING_SITE_ACCESS_KEY = "pendingSiteAccess";
 
 const popup = document.querySelector(".popup");
 const heading = document.querySelector("#popup-heading");
@@ -16,37 +17,60 @@ const statusPanel = document.querySelector(".status");
 const title = document.querySelector("#popup-title");
 const description = document.querySelector("#popup-description");
 const openActions = document.querySelector("#popup-actions");
-const openTwitch = document.querySelector("#open-twitch");
+const openSite = document.querySelector("#open-site");
 const reloadPage = document.querySelector("#reload-page");
 const retryOpen = document.querySelector("#retry-open");
+const siteAccess = document.querySelector("#site-access");
 const menuContainer = document.querySelector("#popup-menu");
 
 let targetTabId = null;
 let port = null;
 let commandSequence = 0;
 let closing = false;
+let viewVersion = 0;
 const pendingCommands = new Map();
 
 document.documentElement.lang = language;
 document.title = t("Reframe");
 heading.textContent = t("Reframe");
-openTwitch.textContent = t("Open Twitch");
+openSite.textContent = t("Open Twitch");
+openSite.href = globalThis.StreamCropSites.sites[0].homeUrl;
 reloadPage.textContent = t("Reload page");
 retryOpen.textContent = t("Try again");
+
+const OPTIONAL_SITES = globalThis.StreamCropSites.sites.filter((site) => site.optionalOrigins);
+const siteAccessButtons = OPTIONAL_SITES.map((site) => {
+  const button = document.createElement("button");
+  button.className = "button secondary";
+  button.type = "button";
+  button.dataset.site = site.id;
+  button.textContent = t("Allow {site}", { site: site.brand });
+  button.hidden = true;
+  button.addEventListener("click", () => {
+    requestSiteAccess(site, button);
+  });
+  siteAccess.append(button);
+  return button;
+});
 
 const menu = globalThis.StreamCropPopupMenu.create({
   container: menuContainer, heading, context, mark, t, ui, send: sendCommand
 });
 
 const ERROR_STATES = {
-  "outside-twitch": {
-    title: t("Open a Twitch stream"),
-    description: t("Reframe works on live Twitch channels."),
-    actions: [openTwitch]
+  "outside-site": {
+    title: t("Open a stream or video"),
+    description: t("Reframe works on Twitch, YouTube and Kick."),
+    actions: [openSite]
+  },
+  "access-denied": {
+    title: t("Access not allowed"),
+    description: "",
+    actions: [openSite]
   },
   "outside-channel": {
-    title: t("Open a live channel"),
-    description: t("Reframe only works on live streams."),
+    title: t("Open a channel or video"),
+    description: t("Reframe works on live streams and videos."),
     actions: []
   },
   "channel-unavailable": {
@@ -56,7 +80,7 @@ const ERROR_STATES = {
   },
   "no-video": {
     title: t("Could not find the video"),
-    description: t("Start the Twitch stream before opening Reframe."),
+    description: t("Start the video before opening Reframe."),
     actions: [retryOpen]
   },
   "storage": {
@@ -101,9 +125,48 @@ function closePopup() {
 function setActionsDisabled(disabled) {
   reloadPage.disabled = disabled;
   retryOpen.disabled = disabled;
+  for (const button of siteAccessButtons) button.disabled = disabled;
+}
+
+async function getMissingSites() {
+  const missing = [];
+  for (const site of OPTIONAL_SITES) {
+    try {
+      if (!await chrome.permissions.contains({ origins: [...site.optionalOrigins] })) missing.push(site);
+    } catch {}
+  }
+  return missing;
+}
+
+function rememberSiteAccessTab(site) {
+  if (targetTabId === null) return Promise.resolve();
+  return chrome.storage.session.set({
+    [PENDING_SITE_ACCESS_KEY]: { tabId: targetTabId, siteId: site.id, requestedAt: Date.now() }
+  }).catch(() => {});
+}
+
+function requestSiteAccess(site, button) {
+  setActionsDisabled(true);
+  const request = chrome.permissions.request({ origins: [...site.optionalOrigins] });
+  void rememberSiteAccessTab(site);
+  request.then(
+    (granted) => granted,
+    () => false
+  ).then(async (granted) => {
+    if (granted) {
+      await openExtension({ isRetry: true, returnFocusTo: button, afterSiteAccess: true });
+      return;
+    }
+    await chrome.storage.session.remove(PENDING_SITE_ACCESS_KEY).catch(() => {});
+    await setErrorState("access-denied", {
+      returnFocusTo: button,
+      descriptionText: t("Without access to {site}, Reframe cannot enlarge its videos.", { site: site.brand })
+    });
+  });
 }
 
 function showStatus(state, titleText, descriptionText) {
+  viewVersion += 1;
   popup.dataset.phase = state;
   popup.setAttribute("aria-busy", String(state === "loading"));
   menuContainer.hidden = true;
@@ -116,22 +179,12 @@ function showStatus(state, titleText, descriptionText) {
   setActionsDisabled(state === "loading");
 }
 
-function getTwitchPathname(rawUrl) {
-  if (!rawUrl) return null;
-  try {
-    const url = new URL(rawUrl);
-    return url.protocol === "https:" && url.hostname === "www.twitch.tv"
-      ? url.pathname
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 function resolveErrorKind(tab) {
-  const pathname = getTwitchPathname(tab?.pendingUrl || tab?.url);
-  if (pathname === null) return "outside-twitch";
-  if (!core.getChannelProfileKey(pathname)) return "outside-channel";
+  const { matchSite, isCandidatePage } = globalThis.StreamCropSites;
+  const url = tab?.pendingUrl || tab?.url;
+  const site = matchSite(url);
+  if (!site) return "outside-site";
+  if (!isCandidatePage(site, url)) return "outside-channel";
   return "channel-unavailable";
 }
 
@@ -142,18 +195,31 @@ function setLoadingState({ waitingForVideo = false, immediate = false } = {}) {
   showStatus(
     "loading",
     t("Opening Reframe"),
-    waitingForVideo ? t("Waiting for the Twitch video to load…") : ""
+    waitingForVideo ? t("Waiting for the video to load…") : ""
   );
   if (actionsHadFocus) statusPanel.focus({ preventScroll: true });
 }
 
-function setErrorState(kind, { returnFocusTo = null } = {}) {
+async function setErrorState(kind, { returnFocusTo = null, descriptionText = null } = {}) {
   const copy = ERROR_STATES[kind] ?? ERROR_STATES["channel-unavailable"];
-  for (const action of [openTwitch, reloadPage, retryOpen]) {
+  const offersAccess = kind === "outside-site" || kind === "access-denied";
+  const version = viewVersion;
+  const missingSites = offersAccess ? await getMissingSites() : [];
+  if (version !== viewVersion) return;
+  for (const action of [openSite, reloadPage, retryOpen]) {
     action.hidden = !copy.actions.includes(action);
   }
-  openActions.hidden = copy.actions.length === 0;
-  showStatus("error", copy.title, copy.description);
+  for (const button of siteAccessButtons) {
+    button.hidden = !missingSites.some((site) => site.id === button.dataset.site);
+  }
+  siteAccess.hidden = missingSites.length === 0;
+  openActions.hidden = copy.actions.length === 0 && missingSites.length === 0;
+  const accessHint = kind === "outside-site" && missingSites.length
+    ? ` ${missingSites.length === 1
+      ? t("To use it on {site}, allow access to the site once.", { site: missingSites[0].brand })
+      : t("To use it on YouTube or Kick, allow access to the site once.")}`
+    : "";
+  showStatus("error", copy.title, (descriptionText ?? copy.description) + accessHint);
   const focusTarget = returnFocusTo && !returnFocusTo.hidden && !returnFocusTo.disabled
     ? returnFocusTo
     : statusPanel;
@@ -161,6 +227,7 @@ function setErrorState(kind, { returnFocusTo = null } = {}) {
 }
 
 function showMenu(state) {
+  viewVersion += 1;
   popup.dataset.phase = "menu";
   popup.setAttribute("aria-busy", "false");
   statusPanel.hidden = true;
@@ -175,7 +242,7 @@ function applyState(state) {
   } else if (state?.view === "starting") {
     setLoadingState({ waitingForVideo: state.waitingForVideo === true });
   } else if (state?.view === "error") {
-    setErrorState(state.reason === "no-channel" ? "outside-channel" : state.reason);
+    void setErrorState(state.reason === "no-channel" ? "outside-channel" : state.reason);
   } else {
     closePopup();
   }
@@ -201,11 +268,11 @@ function connect(tabId) {
     if (port !== nextPort) return;
     port = null;
     settleCommands();
-    if (!closing) setErrorState("channel-unavailable");
+    if (!closing) void setErrorState("channel-unavailable");
   });
 }
 
-async function openExtension({ isRetry = false, returnFocusTo = null } = {}) {
+async function openExtension({ isRetry = false, returnFocusTo = null, afterSiteAccess = false } = {}) {
   const minDelay = isRetry
     ? new Promise((resolve) => setTimeout(resolve, MIN_RETRY_LOADING_MS))
     : Promise.resolve();
@@ -218,7 +285,8 @@ async function openExtension({ isRetry = false, returnFocusTo = null } = {}) {
     if (targetTabId !== null) {
       const response = await chrome.runtime.sendMessage({
         type: "open-crop-in-tab",
-        tabId: targetTabId
+        tabId: targetTabId,
+        afterSiteAccess
       });
       if (response?.ok === true) {
         await minDelay;
@@ -228,7 +296,7 @@ async function openExtension({ isRetry = false, returnFocusTo = null } = {}) {
     }
   } catch {}
   await minDelay;
-  setErrorState(resolveErrorKind(tab), { returnFocusTo });
+  await setErrorState(resolveErrorKind(tab), { returnFocusTo });
 }
 
 async function reloadActiveTab() {

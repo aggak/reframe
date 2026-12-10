@@ -219,7 +219,7 @@
     back.hidden = true;
     mark.before(back);
 
-    const notice = element("p", "menu-notice", t("Waiting for the Twitch video to reconnect…"));
+    const notice = element("p", "menu-notice", t("Waiting for the video to reconnect…"));
     notice.setAttribute("role", "status");
     notice.hidden = true;
 

@@ -121,6 +121,14 @@
   margin-block-start: var(--sc-space-6);
 }
 
+.site-access {
+  display: contents;
+}
+
+.site-access[hidden] {
+  display: none;
+}
+
 .actions .button {
   width: 100%;
   white-space: normal;

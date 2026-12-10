@@ -6,7 +6,10 @@
 
   function create({ state, elements, video, crop, renderThumbnail }) {
     const { root, canvas } = elements;
-    const playerHost = video.parentElement instanceof HTMLElement ? video.parentElement : null;
+    const site = globalThis.StreamCropSites.getCurrentSite();
+    const playerHost = video.parentElement instanceof HTMLElement && site.canAttachToParent(video)
+      ? video.parentElement
+      : null;
     const playerHostInlinePosition = playerHost?.style.position ?? "";
     const playerHostInlineIsolation = playerHost?.style.isolation ?? "";
     let playerHostPositionAdjusted = false;

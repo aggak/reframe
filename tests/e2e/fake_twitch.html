@@ -7,6 +7,9 @@
     <video id="v" autoplay muted playsinline style="width:100%;height:100%"></video>
     <button id="mute" data-a-target="player-mute-unmute-button" style="display:none"></button>
     <input id="volume" data-a-target="player-volume-slider" type="range" min="0" max="1" step="0.01" style="display:none">
+    <div class="video-player__default-player">
+      <div id="controls" data-a-target="player-controls" style="position:absolute;right:0;bottom:0;left:0;display:flex;justify-content:flex-end;padding:8px;background:linear-gradient(transparent,#000a)"></div>
+    </div>
   </div>
   <div id="chat" style="width:300px;height:540px;overflow:auto"><div style="height:4000px">chat</div></div>
 </div>
@@ -36,6 +39,14 @@ document.getElementById("mute").addEventListener("click", () => {
 document.getElementById("volume").addEventListener("input", (event) => {
   document.getElementById("v").volume = Number(event.target.value);
 });
+const CONTROLS = '<style>.tw-button{width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:0;border-radius:4px;background:none;color:#efeff1;padding:0}.tw-figure{display:flex;width:20px;height:20px}</style>'
+  + '<div class="player-controls__right-control-group" style="display:flex;gap:4px">'
+  + '<div class="tw-slot"><div class="tw-tooltip-wrap"><button class="tw-button" data-a-target="player-settings-button" aria-label="Settings"><div class="tw-figure">'
+  + '<svg width="100%" height="100%" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6" fill="currentColor"/></svg></div></button></div></div>'
+  + '<div class="tw-slot"><div class="tw-tooltip-wrap"><button class="tw-button" data-a-target="player-fullscreen-button" aria-label="Fullscreen" style="width:30px;height:30px;border:0;background:none;color:#efeff1">[ ]</button></div></div></div>';
+window.__buildControls = () => { document.getElementById("controls").innerHTML = CONTROLS; };
+window.__buildControls();
+window.__hideControls = (hidden) => { document.getElementById("controls").style.opacity = hidden ? "0" : ""; };
 window.__escapes = 0;
 document.addEventListener("keydown", (event) => { if (event.key === "Escape") window.__escapes++; });
 window.__goto = (path, newVideo) => {
@@ -61,6 +72,25 @@ window.__showAd = () => {
   document.getElementById("player").appendChild(marker);
 };
 window.__hideAd = () => document.getElementById("__ad")?.remove();
+let channelInfoTimer = null;
+window.__setChannelInfo = (channel) => {
+  clearTimeout(channelInfoTimer);
+  document.getElementById("__channel_info")?.remove();
+  if (!channel) return;
+  const info = document.createElement("div");
+  info.id = "__channel_info";
+  info.className = "channel-info-content";
+  const link = document.createElement("a");
+  link.href = "/" + channel;
+  const name = document.createElement("h1");
+  name.textContent = channel;
+  link.appendChild(name);
+  info.appendChild(link);
+  document.getElementById("layout").after(info);
+};
+if (location.pathname.startsWith("/videos/")) {
+  channelInfoTimer = setTimeout(() => window.__setChannelInfo(new URLSearchParams(location.search).get("channel") ?? "canala"), 400);
+}
 </script>
 </body>
 </html>

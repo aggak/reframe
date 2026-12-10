@@ -1,0 +1,98 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Fake YouTube</title>
+<style>
+.html5-video-container{z-index:10;position:relative}
+.ytp-caption-window-container{width:100%;height:100%;position:absolute;top:0;pointer-events:none}
+.caption-window{position:absolute;line-height:normal;z-index:41;pointer-events:auto;left:380px;bottom:60px;padding:4px 8px;background:rgba(8,8,8,.75);color:#fff;font-size:24px}
+</style></head>
+<body style="margin:0;background:#111;color:#eee;font:14px sans-serif">
+<ytd-watch-flexy id="flexy" style="display:block">
+  <div id="movie_player" class="html5-video-player" style="position:relative;width:960px;height:540px;background:#000">
+    <div class="html5-video-container"><video id="v" autoplay muted playsinline style="width:960px;height:540px"></video></div>
+    <div class="ytp-caption-window-container" id="captions" hidden><div class="caption-window" id="caption">Legenda</div></div>
+    <button class="ytp-mute-button" id="mute" style="display:none"></button>
+    <div id="controls" class="ytp-chrome-bottom" style="position:absolute;right:0;bottom:0;z-index:60;display:flex;justify-content:flex-end;padding:4px 8px;background:linear-gradient(transparent,#000a)"></div>
+  </div>
+  <ytd-watch-metadata id="metadata" style="display:block">
+    <ytd-video-owner-renderer><a id="owner" href="/@CanalA">CanalA</a></ytd-video-owner-renderer>
+  </ytd-watch-metadata>
+</ytd-watch-flexy>
+<ytd-miniplayer id="mini" style="display:block;width:400px;height:225px"></ytd-miniplayer>
+<script>
+function makeStream() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 640;
+  canvas.height = 360;
+  const g = canvas.getContext("2d");
+  let n = 0;
+  (function tick() {
+    n++;
+    g.fillStyle = "hsl(" + (n * 7 % 360) + ",80%,50%)";
+    g.fillRect(0, 0, 640, 360);
+    g.fillStyle = "#fff";
+    g.fillRect((n * 9) % 600, 100 + (n % 50), 40, 40);
+    requestAnimationFrame(tick);
+  })();
+  return canvas.captureStream(30);
+}
+const CONTROLS = '<style>.ytp-button{width:48px;height:48px;border:0;background:none;color:#fff;padding:0;display:inline-flex;align-items:center;justify-content:center;opacity:.9}</style>'
+  + '<div class="ytp-right-controls"><button class="ytp-button sponsorblock-button">SB</button><div class="ytp-right-controls-left" style="display:flex">'
+  + '<button class="ytp-button ytp-subtitles-button" aria-label="Subtitles">CC</button>'
+  + '<button class="ytp-button ytp-settings-button" aria-label="Settings"><svg height="24" width="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="currentColor"/></svg></button>'
+  + '</div><div class="ytp-right-controls-right"><button class="ytp-button ytp-fullscreen-button" aria-label="Fullscreen">[ ]</button></div></div>';
+window.__buildControls = () => { document.getElementById("controls").innerHTML = CONTROLS; };
+window.__buildControls();
+const params = new URLSearchParams(location.search);
+function setVideo(videoId, owner) {
+  document.getElementById("flexy").setAttribute("video-id", videoId ?? "");
+  document.getElementById("metadata").setAttribute("video-id", videoId ?? "");
+  document.getElementById("owner").setAttribute("href", owner);
+}
+setVideo(params.get("v"), params.get("owner") ?? "/@CanalA");
+document.getElementById("v").srcObject = makeStream();
+const player = document.getElementById("movie_player");
+const playerVideo = document.getElementById("v");
+let playerVolume = 0.75;
+window.__apiCalls = [];
+player.setVolume = (value) => {
+  window.__apiCalls.push(["setVolume", value]);
+  playerVolume = value / 100;
+  playerVideo.volume = playerVolume;
+};
+player.isMuted = () => playerVideo.muted;
+player.unMute = () => {
+  window.__apiCalls.push(["unMute"]);
+  playerVideo.muted = false;
+  playerVideo.volume = playerVolume;
+};
+document.getElementById("mute").addEventListener("click", () => {
+  playerVideo.muted = !playerVideo.muted;
+  if (!playerVideo.muted) playerVideo.volume = playerVolume;
+});
+window.__removePlayerApi = () => {
+  delete player.setVolume;
+  delete player.isMuted;
+  delete player.unMute;
+};
+window.__showCaptions = () => { document.getElementById("captions").hidden = false; };
+window.__addMiniplayer = () => {
+  const video = document.createElement("video");
+  video.id = "mini-video";
+  video.autoplay = true;
+  video.muted = true;
+  video.style.cssText = "width:1200px;height:675px";
+  video.srcObject = makeStream();
+  document.getElementById("mini").appendChild(video);
+};
+window.__goto = (path, owner, delayMs = 0) => {
+  history.pushState({}, "", path);
+  const videoId = new URL(location.href).searchParams.get("v");
+  const apply = () => setVideo(videoId, owner);
+  if (delayMs) setTimeout(apply, delayMs); else apply();
+};
+window.__showAd = () => document.getElementById("movie_player").classList.add("ad-showing");
+window.__hideAd = () => document.getElementById("movie_player").classList.remove("ad-showing");
+</script>
+</body>
+</html>

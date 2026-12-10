@@ -58,12 +58,22 @@ test("onInstalled migrates legacy profiles and deletes retired keys", async () =
   };
   let onInstalled = null;
   const context = createContext({
-    importScripts: (file) => runScript(context, `src/${file}`),
+    importScripts: (...files) => files.forEach((file) => runScript(context, `src/${file}`)),
     chrome: {
       runtime: {
         getURL: (p) => `chrome-extension://id/${p}`,
+        getManifest: () => ({ content_scripts: [{ js: [], css: [], run_at: "document_idle" }] }),
         onInstalled: { addListener: (fn) => { onInstalled = fn; } },
         onMessage: { addListener: () => {} }
+      },
+      permissions: {
+        contains: async () => false,
+        onAdded: { addListener: () => {} },
+        onRemoved: { addListener: () => {} }
+      },
+      scripting: {
+        getRegisteredContentScripts: async () => [],
+        unregisterContentScripts: async () => {}
       },
       commands: { onCommand: { addListener: () => {} } },
       storage: {
@@ -94,12 +104,22 @@ test("onInstalled removes retired keys even without legacy keys", async () => {
   };
   let onInstalled = null;
   const context = createContext({
-    importScripts: (file) => runScript(context, `src/${file}`),
+    importScripts: (...files) => files.forEach((file) => runScript(context, `src/${file}`)),
     chrome: {
       runtime: {
         getURL: (p) => `chrome-extension://id/${p}`,
+        getManifest: () => ({ content_scripts: [{ js: [], css: [], run_at: "document_idle" }] }),
         onInstalled: { addListener: (fn) => { onInstalled = fn; } },
         onMessage: { addListener: () => {} }
+      },
+      permissions: {
+        contains: async () => false,
+        onAdded: { addListener: () => {} },
+        onRemoved: { addListener: () => {} }
+      },
+      scripting: {
+        getRegisteredContentScripts: async () => [],
+        unregisterContentScripts: async () => {}
       },
       commands: { onCommand: { addListener: () => {} } },
       storage: {

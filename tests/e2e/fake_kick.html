@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Fake Kick</title>
+<style>
+.kick-btn{width:32px;height:32px;display:flex;align-items:center;justify-content:center;border:0;background:none;color:#fff}
+</style></head>
+<body style="margin:0;background:#111;color:#eee;font:14px sans-serif">
+<div id="injected-channel-player" style="position:relative;width:960px;height:540px;background:#000">
+  <video id="video-player" autoplay muted playsinline style="width:960px;height:540px"></video>
+  <div id="controls" style="position:absolute;right:0;bottom:0;left:0;display:flex;justify-content:flex-end;padding:8px;background:linear-gradient(transparent,#000a)"></div>
+</div>
+<video id="hidden-video" muted style="width:0;height:0"></video>
+<script>
+function makeStream() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 640;
+  canvas.height = 360;
+  const g = canvas.getContext("2d");
+  let n = 0;
+  (function tick() {
+    n++;
+    g.fillStyle = "hsl(" + (n * 7 % 360) + ",80%,50%)";
+    g.fillRect(0, 0, 640, 360);
+    g.fillStyle = "#fff";
+    g.fillRect((n * 9) % 600, 100 + (n % 50), 40, 40);
+    requestAnimationFrame(tick);
+  })();
+  return canvas.captureStream(30);
+}
+document.getElementById("video-player").srcObject = makeStream();
+window.__buildControls = (withClip = true, withPip = true) => {
+  document.getElementById("controls").innerHTML = '<div class="kick-bar" style="display:flex;gap:4px">'
+    + (withClip ? '<button class="kick-btn" data-testid="video-player-clip"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" fill="currentColor"/></svg></button>' : '')
+    + (withPip ? '<button class="kick-btn" data-testid="video-player-pip"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" fill="currentColor"/></svg></button>' : '')
+    + '<div class="kick-wrap" data-testid="video-player-theatre-mode"><button class="kick-btn" data-testid="video-player-theatre-mode"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" fill="currentColor"/></svg></button></div>'
+    + '<button class="kick-btn" data-testid="video-player-quality"><svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="currentColor"/></svg></button>'
+    + '</div>';
+};
+window.__buildControls();
+window.__goto = (path) => history.pushState({}, "", path);
+</script>
+</body>
+</html>

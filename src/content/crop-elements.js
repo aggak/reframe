@@ -38,7 +38,7 @@
     root.dataset.streamCropStreamVisible = "false";
     controls.dataset.streamCropControls = "";
     canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", t("Enlarged region of the Twitch stream"));
+    canvas.setAttribute("aria-label", t("Enlarged region of the video"));
     canvas.tabIndex = -1;
     feedbackToast.dataset.streamCropFeedback = "";
     feedbackToast.dataset.streamCropVisible = "false";
@@ -59,7 +59,7 @@
     suspendedNotice.hidden = true;
     suspendedNotice.setAttribute("role", "status");
     suspendedNotice.setAttribute("aria-live", "polite");
-    suspendedMessage.textContent = t("Waiting for the Twitch video to reconnect…");
+    suspendedMessage.textContent = t("Waiting for the video to reconnect…");
 
     feedbackToast.append(feedbackMessage, feedbackAction);
     controls.append(feedbackToast, layoutResultStatus);

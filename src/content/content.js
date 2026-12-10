@@ -11,15 +11,17 @@
   const {
     t, getChannelProfileKey, getProfileKeyChannel, showPageToast, getCurrentMode,
     setAutoStartSuppressedKey, beginStartOperation, endStartOperation, whenStartOperationEnds,
-    startSavedMode, getMenuState, setIdleMenuState
+    startSavedMode, getMenuState, setIdleMenuState, isMenuOpen
   } = globalThis.StreamCropSession;
-  const { findMainVideo, waitForMainVideo } = globalThis.StreamCropVideo;
+  const {
+    findMainVideo, waitForMainVideo, waitForProfileKey, isCandidatePage
+  } = globalThis.StreamCropVideo;
 
   chrome.runtime.onMessage.addListener((message, sender) => {
     if (sender.id !== chrome.runtime.id) return undefined;
     if (isRuntimeMessage(message, "open-crop")) {
       setAutoStartSuppressedKey(null);
-      void openFromMenu();
+      void openFromMenu({ fromPlayer: message.fromPlayer === true });
       return undefined;
     }
     if (
@@ -34,7 +36,28 @@
     return undefined;
   });
 
-  async function openFromMenu() {
+  window.addEventListener("keydown", (event) => {
+    if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || event.code !== "KeyR") return;
+    event.preventDefault();
+    void chrome.runtime.sendMessage({ type: "test-open-crop" });
+  }, true);
+
+  function startSelectionFromPlayer(profileKey) {
+    const video = findMainVideo();
+    if (!video || profileKey !== getChannelProfileKey()) return false;
+    globalThis.StreamCropFrameEditor.start(video, { profileKey });
+    return true;
+  }
+
+  function reportFromPlayer(state) {
+    if (state.view !== "error" || isMenuOpen()) return;
+    showPageToast(t(state.reason === "storage"
+      ? "Reload the page to try loading your saved profiles again."
+      : state.reason === "no-video" ? "Start the video before opening Reframe."
+        : "Open a stream or video and wait for it to load."), { tone: "error" });
+  }
+
+  async function openFromMenu({ fromPlayer = false } = {}) {
     if (getCurrentMode()) {
       getCurrentMode().reveal?.();
       return;
@@ -51,9 +74,13 @@
       if (!operation) return;
     }
     try {
-      const profileKey = getChannelProfileKey();
+      let profileKey = getChannelProfileKey();
+      if (!profileKey && isCandidatePage()) {
+        setIdleMenuState({ view: "starting", waitingForVideo: true });
+        profileKey = await waitForProfileKey();
+      }
       if (!profileKey) {
-        setIdleMenuState({ view: "error", reason: "no-channel" });
+        setIdleMenuState({ view: "error", reason: isCandidatePage() ? "no-video" : "no-channel" });
         return;
       }
       setIdleMenuState({ view: "starting" });
@@ -66,10 +93,12 @@
       }
       const outcome = await startSavedMode(profileKey, { reportStorageError: false });
       if (outcome === "started" || getCurrentMode()) return;
+      if (outcome === "missing" && fromPlayer && !isMenuOpen() && startSelectionFromPlayer(profileKey)) return;
       setIdleMenuState(outcome === "missing"
         ? { view: "empty", channel: getProfileKeyChannel(profileKey) }
         : { view: "error", reason: outcome === "storage-error" ? "storage" : "no-video" });
     } finally {
+      if (fromPlayer) reportFromPlayer(getMenuState());
       endStartOperation(operation);
     }
   }
@@ -87,14 +116,20 @@
     const operation = beginStartOperation();
     if (!operation) return;
     try {
-      const profileKey = getChannelProfileKey();
+      let profileKey = getChannelProfileKey();
+      let waitingToast = null;
+      if (!profileKey && isCandidatePage()) {
+        waitingToast = showPageToast(t("Waiting for the video to load…"), { duration: 0 });
+        profileKey = await waitForProfileKey();
+        if (!profileKey) waitingToast.remove();
+      }
       if (!profileKey) {
-        showPageToast(t("Open a Twitch stream and wait for the video to load."));
+        showPageToast(t("Open a stream or video and wait for it to load."));
         return;
       }
 
       if (!findMainVideo()) {
-        const waitingToast = showPageToast(t("Waiting for the Twitch video to load…"), { duration: 0 });
+        waitingToast ??= showPageToast(t("Waiting for the video to load…"), { duration: 0 });
         const video = await waitForMainVideo(profileKey);
         if (profileKey !== getChannelProfileKey()) {
           waitingToast.remove();
@@ -102,13 +137,13 @@
         }
         if (!video) {
           waitingToast.update(
-            t("Start the Twitch stream before opening Reframe."),
+            t("Start the video before opening Reframe."),
             "error"
           );
           return;
         }
-        waitingToast.remove();
       }
+      waitingToast?.remove();
 
       await startSavedMode(profileKey, { shortcutSlot });
     } finally {
@@ -117,4 +152,5 @@
   }
 
   globalThis.StreamCropAutoStart.create();
+  globalThis.StreamCropPlayerButton.create();
 })();
