@@ -42,6 +42,23 @@
     if (className) target.setAttribute("class", className);
   }
 
+  function copyVisualAttributes(config, source, target) {
+    for (const name of config.visualAttributes ?? []) {
+      const value = source.getAttribute(name);
+      if (value !== null) target.setAttribute(name, value);
+    }
+  }
+
+  function findStyleReference(config, { bar, anchor }) {
+    for (const selector of config.styleAnchors ?? []) {
+      if (anchor.matches(selector)) return anchor;
+      for (const candidate of bar.querySelectorAll(selector)) {
+        if (!site.isSecondaryVideo(candidate)) return candidate;
+      }
+    }
+    return anchor;
+  }
+
   function shallowCopy(element) {
     const copy = document.createElement(element.localName === "button" ? "div" : element.localName);
     copyClass(element, copy);
@@ -69,23 +86,28 @@
     return svg;
   }
 
-  function createButton(config, { slot, anchor }, onActivate) {
+  function createButton(config, slotInfo, onActivate) {
+    const { slot, anchor } = slotInfo;
+    const reference = findStyleReference(config, slotInfo);
     const button = document.createElement("button");
     const label = t("Open Reframe menu");
     button.type = "button";
     if (config.buttonClass) button.className = config.buttonClass;
-    else copyClass(anchor, button);
+    else {
+      copyClass(reference, button);
+      copyVisualAttributes(config, reference, button);
+    }
     button.dataset.streamCropPlayerButton = "";
     button.setAttribute("aria-label", label);
     button.setAttribute("aria-haspopup", "dialog");
     button.setAttribute("aria-expanded", "false");
     button.title = label;
 
-    const referenceIcon = anchor.querySelector("svg");
+    const referenceIcon = reference.querySelector("svg");
     let iconParent = button;
     if (!config.buttonClass && referenceIcon) {
       const chain = [];
-      for (let node = referenceIcon.parentElement; node && node !== anchor; node = node.parentElement) {
+      for (let node = referenceIcon.parentElement; node && node !== reference; node = node.parentElement) {
         chain.unshift(node);
       }
       for (const node of chain) {
@@ -131,6 +153,7 @@
     let element = null;
     let nextSlot = null;
     let timer;
+    let lastUrl = location.href;
     const playerMenu = globalThis.StreamCropPlayerMenu?.create({
       getButton: () => document.getElementById(BUTTON_ID)
     });
@@ -157,12 +180,18 @@
         remove();
         return;
       }
+      const navigated = location.href !== lastUrl;
+      lastUrl = location.href;
+      const replaced = Boolean(element && !element.isConnected);
+      if (replaced) element = null;
+      placeButton();
+      if (navigated || replaced) playerMenu?.close();
+    }
+
+    function placeButton() {
       if (element?.isConnected && element.nextElementSibling === nextSlot) return;
       const slotInfo = findSlot(config);
-      if (!slotInfo) {
-        if (element && !element.isConnected) element = null;
-        return;
-      }
+      if (!slotInfo) return;
       const { bar, slot } = slotInfo;
       nextSlot = slot;
       if (!(element?.isConnected && element.parentElement === bar && element.nextElementSibling === slot)) {
@@ -181,7 +210,7 @@
 
     function onMutations() {
       if (!isCandidatePage()) return;
-      if (element?.isConnected && element.nextElementSibling === nextSlot) return;
+      if (element?.isConnected && element.nextElementSibling === nextSlot && location.href === lastUrl) return;
       scheduleSync();
     }
 

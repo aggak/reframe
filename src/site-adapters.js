@@ -323,8 +323,15 @@
       anchors: Object.freeze([
         'button[data-testid="video-player-clip"]',
         'button[data-testid="video-player-pip"]',
-        'button[data-testid="video-player-theatre-mode"]'
+        'button[data-testid="video-player-theatre-mode"]',
+        'button[data-testid="video-player-fullscreen"]'
       ]),
+      styleAnchors: Object.freeze([
+        'button[data-testid="video-player-pip"][data-icon-only="true"]',
+        'button[data-testid="video-player-theatre-mode"][data-icon-only="true"]',
+        'button[data-slot="button"][data-icon-only="true"]'
+      ]),
+      visualAttributes: Object.freeze(["data-slot", "data-variant", "data-size", "data-icon-only"]),
       buttonClass: null,
       container: null
     }),

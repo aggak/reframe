@@ -186,10 +186,15 @@ def kick_player_button_uses_the_fallback_anchor(env):
     env.open_site("kick", "/canala")
     found = wait_button(env)
     check('data-testid="video-player-clip"' in found["next"], f"not before the clip button: {found}")
+    attrs = kick_button_attributes(env)
+    check(attrs == ["button", "transparent", "md", "true", None, None],
+          f"the button should copy the icon-only control's look, not its state or test id: {attrs}")
     env.js("window.__buildControls(false)")
     found = wait_until(lambda: (place(env) or {}).get("next") if place(env) != "duplicated" else None,
                        "the button did not return without the clip button")
     check('data-testid="video-player-pip"' in found, f"not before the pip button: {found}")
+    attrs = kick_button_attributes(env)
+    check(attrs[2] == "md", f"with pip as the anchor the button should copy pip, not the smaller quality control: {attrs}")
     env.js("window.__buildControls(false, false)")
     found = wait_until(lambda: (place(env) or {}) if 'video-player-theatre-mode' in str(place(env)) else None,
                        "the button did not return without the clip and pip buttons")
@@ -200,6 +205,45 @@ def kick_player_button_uses_the_fallback_anchor(env):
     open_crop_from_player(env, container="#injected-channel-player")
     check_native_control_over_crop(env, 'button[data-testid="video-player-theatre-mode"]')
     check(env.js(f"document.querySelectorAll('{ROOT}').length") == 1, "expected one overlay")
+
+
+def kick_button_attributes(env):
+    return env.js("""(() => { const b = document.querySelector('[data-stream-crop-player-button]');
+      return ['data-slot', 'data-variant', 'data-size', 'data-icon-only', 'data-state', 'data-testid']
+        .map((name) => b.getAttribute(name)); })()""")
+
+
+@e2e
+@with_site_access
+def kick_player_button_falls_back_to_fullscreen(env):
+    env.seed({"__stream_crop_profile:kick/canala": profile_store(["One"])})
+    env.open_site("kick", "/canala")
+    wait_button(env)
+    env.js("window.__buildControls(false, false, false)")
+    wait_until(lambda: 'video-player-fullscreen' in str((place(env) or {}).get("next")),
+               "the button did not return before the fullscreen control")
+    check(kick_button_attributes(env)[2] == "md",
+          f"the button should take the look of a full size control: {kick_button_attributes(env)}")
+
+
+@e2e
+@with_site_access
+def player_menu_stays_inside_the_kick_player_with_a_fixed_bar(env):
+    env.seed({"__stream_crop_profile:kick/canala": profile_store(["One", "Two"])})
+    env.open_site("kick", "/canala")
+    wait_button(env)
+    env.js("""Object.assign(document.querySelector('#controls').style, {
+      position: 'fixed', bottom: '0', right: '440px', zIndex: '20'
+    })""")
+    click_button(env)
+    wait_player_menu(env, "choose-profile", container="#injected-channel-player")
+    player_bottom = env.js("document.querySelector('#injected-channel-player').getBoundingClientRect().bottom")
+
+    def inside():
+        box = menu_box(env)
+        return box and box["top"] >= 0 and box["bottom"] <= player_bottom
+
+    wait_until(inside, f"the menu left the visible player: {menu_box(env)} below {player_bottom}")
 
 
 @e2e
@@ -342,6 +386,64 @@ def player_menu_sits_by_the_button_inside_a_transformed_player(env):
         return {"menu": menu, "button": button} if ok else None
 
     wait_until(placed, f"the menu is not next to the button in a transformed player: {menu_box(env)}")
+
+
+@e2e
+def player_menu_closes_when_controls_are_replaced_or_the_channel_changes(env):
+    env.seed({
+        "__stream_crop_profile:canala": profile_store(["First channel"]),
+        "__stream_crop_profile:canalb": profile_store(["Second channel"]),
+    })
+    env.open_twitch()
+    wait_button(env)
+    click_button(env)
+    wait_player_menu(env, "choose-profile")
+    env.js("""(() => {
+      window.__buildControls();
+      document.querySelector('#player').style.width = '880px';
+    })()""")
+    wait_player_menu_closed(env, "the menu stayed open after its button was replaced")
+    wait_button(env)
+    check(place(env)["expanded"] == "false", "the replacement button should start collapsed")
+    wait_until(lambda: button_focused(env), "the focus did not return to the replacement button")
+
+    click_button(env)
+    wait_player_menu(env, "choose-profile")
+    env.js("window.__goto('/canalb', false)")
+    wait_player_menu_closed(env, "the old channel's menu stayed open after navigation")
+    click_button(env)
+    menu = wait_player_menu(env, "choose-profile")
+    check("Second channel" in menu.page.locator(CHOICE).inner_text(), "the new channel's profile did not load")
+
+
+@e2e
+@with_site_access
+def player_menu_fits_a_narrow_youtube_player_and_grows_back(env):
+    env.seed({"__stream_crop_profile:youtube/@canala": profile_store(["One", "Two"])})
+    env.open_site("youtube", "/watch?v=jNQXAC9IVRw")
+    wait_button(env)
+    env.js("""Object.assign(document.querySelector('#movie_player').style, {
+      width: '290px', height: '250px', overflow: 'hidden'
+    })""")
+    click_button(env)
+    menu = wait_player_menu(env, "choose-profile", container="#movie_player")
+
+    def fits():
+        box = menu_box(env)
+        return box and box["left"] >= 0 and box["right"] <= 290 and box["bottom"] <= 250
+
+    wait_until(fits, "the profile chooser overflowed the player")
+    env.js("document.querySelector('#movie_player').style.width = '190px'")
+
+    def fits_tiny():
+        box = menu_box(env)
+        return box and box["left"] >= 0 and box["right"] <= 190 and box["bottom"] <= 250
+    wait_until(fits_tiny, f"the profile chooser left a 190 px player: {menu_box(env)}")
+    env.js("document.querySelector('#movie_player').style.width = '640px'")
+    wait_until(lambda: menu_box(env)["width"] >= 350, "the menu stayed narrow after the player grew")
+    choose_profile(menu, "p2")
+    menu.wait_view("home")
+    check(env.menu_state()["profiles"]["activeProfileId"] == "p2", "the selected profile did not become active")
 
 
 TIP = "[data-stream-crop-player-tip]"

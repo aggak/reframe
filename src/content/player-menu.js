@@ -5,6 +5,7 @@
   const DEFAULT_WIDTH = 360;
   const DEFAULT_HEIGHT = 208;
   const MIN_HEIGHT = 120;
+  const MIN_WIDTH = 200;
   const GAP_PX = 10;
   const EDGE_PX = 8;
   const core = globalThis.StreamCropCore;
@@ -50,8 +51,8 @@
     const events = core.createEventScope();
     let panel = null;
     let frame = null;
-    let width = DEFAULT_WIDTH;
     let height = DEFAULT_HEIGHT;
+    let resizeObserver = null;
 
     function getActionButton() {
       const element = getButton();
@@ -68,22 +69,42 @@
       else button.removeAttribute("aria-controls");
     }
 
+    function getVisibleBounds() {
+      const viewport = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+      const container = panel?.parentElement;
+      if (!container || container === document.body || container === document.documentElement) return viewport;
+      const rect = container.getBoundingClientRect();
+      const bounds = {
+        left: Math.max(viewport.left, rect.left),
+        top: Math.max(viewport.top, rect.top),
+        right: Math.min(viewport.right, rect.right),
+        bottom: Math.min(viewport.bottom, rect.bottom)
+      };
+      if (bounds.right <= bounds.left || bounds.bottom <= bounds.top) return viewport;
+      return bounds;
+    }
+
     function place() {
       if (!panel?.isConnected) return;
       const anchor = getActionButton() ?? getButton();
       if (!anchor?.isConnected) return;
       const rect = anchor.getBoundingClientRect();
-      const maxWidth = Math.max(200, innerWidth - EDGE_PX * 2);
-      const clampedWidth = Math.min(width, maxWidth);
-      const spaceAbove = rect.top - GAP_PX - EDGE_PX;
-      const spaceBelow = innerHeight - rect.bottom - GAP_PX - EDGE_PX;
+      const bounds = getVisibleBounds();
+      const boundsWidth = bounds.right - bounds.left;
+      const boundsHeight = bounds.bottom - bounds.top;
+      const edgeX = Math.min(EDGE_PX, Math.max(0, (boundsWidth - MIN_WIDTH) / 2));
+      const edgeY = Math.min(EDGE_PX, Math.max(0, (boundsHeight - MIN_HEIGHT) / 2));
+      const clampedWidth = Math.min(DEFAULT_WIDTH, boundsWidth - edgeX * 2);
+      const spaceAbove = rect.top - GAP_PX - bounds.top - edgeY;
+      const spaceBelow = bounds.bottom - rect.bottom - GAP_PX - edgeY;
       const above = spaceAbove >= MIN_HEIGHT || spaceAbove >= spaceBelow;
-      const availableHeight = Math.max(MIN_HEIGHT, Math.min(innerHeight - EDGE_PX * 2, above ? spaceAbove : spaceBelow));
+      const maxHeight = boundsHeight - edgeY * 2;
+      const availableHeight = Math.min(maxHeight, Math.max(MIN_HEIGHT, above ? spaceAbove : spaceBelow));
       const clampedHeight = Math.min(height, availableHeight);
-      const left = Math.max(EDGE_PX, Math.min(rect.right - clampedWidth, innerWidth - clampedWidth - EDGE_PX));
-      const top = above
-        ? Math.max(EDGE_PX, rect.top - GAP_PX - clampedHeight)
-        : Math.max(EDGE_PX, Math.min(rect.bottom + GAP_PX, innerHeight - clampedHeight - EDGE_PX));
+      const left = Math.max(bounds.left + edgeX,
+        Math.min(rect.right - clampedWidth, bounds.right - clampedWidth - edgeX));
+      const preferredTop = above ? rect.top - GAP_PX - clampedHeight : rect.bottom + GAP_PX;
+      const top = Math.max(bounds.top + edgeY, Math.min(preferredTop, bounds.bottom - clampedHeight - edgeY));
 
       panel.style.setProperty("width", `${clampedWidth}px`, "important");
       panel.style.setProperty("height", `${clampedHeight}px`, "important");
@@ -103,8 +124,7 @@
       const data = event.data;
       if (!data || typeof data !== "object" || data.source !== core.PLAYER_MENU_CHANNEL) return;
       if (data.type === "resize") {
-        if (Number.isFinite(data.width) && data.width > 0 && Number.isFinite(data.height) && data.height > 0) {
-          width = Math.ceil(data.width);
+        if (Number.isFinite(data.height) && data.height > 0) {
           height = Math.ceil(data.height);
           place();
         }
@@ -143,6 +163,8 @@
       if (!panel) return;
       const shouldRestoreFocus = restoreFocus ?? panel.contains(document.activeElement);
       events.clear();
+      resizeObserver?.disconnect();
+      resizeObserver = null;
       chrome.runtime.onConnect.removeListener(onConnect);
       panel.remove();
       panel = null;
@@ -155,7 +177,6 @@
       if (panel) return;
       const anchor = getActionButton() ?? getButton();
       if (!anchor) return;
-      width = DEFAULT_WIDTH;
       height = DEFAULT_HEIGHT;
       panel = document.createElement("div");
       panel.id = MENU_ID;
@@ -178,10 +199,26 @@
       events.listen(document, "keydown", onKeyDown, true);
       events.listen(window, "resize", place);
       events.listen(window, "scroll", place, { capture: true, passive: true });
-      events.listen(document, "fullscreenchange", place);
+      events.listen(document, "fullscreenchange", onFullscreenChange);
+      if (typeof ResizeObserver === "function") {
+        resizeObserver = new ResizeObserver(place);
+        resizeObserver.observe(panel.parentElement);
+        resizeObserver.observe(anchor);
+      }
       chrome.runtime.onConnect.addListener(onConnect);
       syncButtonState();
       frame.focus({ preventScroll: true });
+    }
+
+    function onFullscreenChange() {
+      if (!panel) return;
+      const fullscreen = document.fullscreenElement;
+      if (fullscreen && !fullscreen.contains(panel)) {
+        const anchor = getActionButton();
+        close({ restoreFocus: Boolean(anchor && fullscreen.contains(anchor)) && panel.contains(document.activeElement) });
+        return;
+      }
+      place();
     }
 
     function toggle() {

@@ -28,12 +28,13 @@ function makeStream() {
   return canvas.captureStream(30);
 }
 document.getElementById("video-player").srcObject = makeStream();
-window.__buildControls = (withClip = true, withPip = true) => {
+window.__buildControls = (withClip = true, withPip = true, withTheatre = true) => {
   document.getElementById("controls").innerHTML = '<div class="kick-bar" style="display:flex;gap:4px">'
     + (withClip ? '<button class="kick-btn" data-testid="video-player-clip"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" fill="currentColor"/></svg></button>' : '')
-    + (withPip ? '<button class="kick-btn" data-testid="video-player-pip"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" fill="currentColor"/></svg></button>' : '')
-    + '<div class="kick-wrap" data-testid="video-player-theatre-mode"><button class="kick-btn" data-testid="video-player-theatre-mode"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" fill="currentColor"/></svg></button></div>'
-    + '<button class="kick-btn" data-testid="video-player-quality"><svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="currentColor"/></svg></button>'
+    + (withPip ? '<button class="kick-btn" data-testid="video-player-pip" data-slot="button" data-variant="transparent" data-size="md" data-icon-only="true" data-state="closed"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" fill="currentColor"/></svg></button>' : '')
+    + (withTheatre ? '<div class="kick-wrap" data-testid="video-player-theatre-mode"><button class="kick-btn" data-testid="video-player-theatre-mode"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" fill="currentColor"/></svg></button></div>' : '')
+    + '<button class="kick-btn" data-testid="video-player-quality" data-slot="button" data-variant="transparent" data-size="sm" data-icon-only="true" style="width:24px;height:24px"><svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="currentColor"/></svg></button>'
+    + '<button class="kick-btn" data-testid="video-player-fullscreen" data-slot="button" data-variant="transparent" data-size="md" data-icon-only="true"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z" fill="currentColor"/></svg></button>'
     + '</div>';
 };
 window.__buildControls();

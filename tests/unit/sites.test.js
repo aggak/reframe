@@ -312,7 +312,8 @@ test("each site anchors the player button by stable attributes, never by label t
   assert.deepEqual([...anchors.kick.anchors], [
     'button[data-testid="video-player-clip"]',
     'button[data-testid="video-player-pip"]',
-    'button[data-testid="video-player-theatre-mode"]'
+    'button[data-testid="video-player-theatre-mode"]',
+    'button[data-testid="video-player-fullscreen"]'
   ]);
   for (const config of Object.values(anchors)) {
     assert.ok(config.anchors.every((selector) => !/aria-label|title|:contains/.test(selector)));
