@@ -132,6 +132,7 @@ def player_button_stays_visible_across_reframe_states(env):
     check(tip_place(env) is None, "the first-use tip appeared over the open crop")
 
     def check_unchanged(context):
+        env.pg.wait_for_timeout(300)
         current = place(env)
         check(current and current != "duplicated", f"the button disappeared {context}: {current}")
         check(current["label"] == "Open Reframe menu" and current["title"] == "Open Reframe menu",
@@ -184,6 +185,12 @@ def player_button_falls_back_when_open_popup_fails(env):
     wait_until(lambda: env.stream_visible() == "false", "fallback did not return to the zoomed region")
     calls = env.sw.evaluate("globalThis.__openPopupCalls")
     check(len(calls) == 3, f"expected openPopup to be attempted on every click, got {calls}")
+
+    env.js("window.__showAd()")
+    wait_until(lambda: env.menu_state().get("adBreak") is True, "the ad break did not start")
+    click_button(env)
+    wait_until(lambda: env.toast() == "Use the Reframe icon in the Chrome toolbar to open the menu.",
+               "the button did nothing during an ad break when openPopup rejected")
 
 
 TIP = "[data-stream-crop-player-tip]"

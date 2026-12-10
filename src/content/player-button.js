@@ -14,7 +14,7 @@
     path: "M13.75 8.5a5.25 5.25 0 1 1-10.5 0 5.25 5.25 0 1 1 10.5 0Z M12.25 12.25 17 17 M6.25 8.5h4.5 M8.5 6.25v4.5"
   };
   const SYNC_DELAY_MS = 150;
-  const { t, getCurrentMode, getMenuState } = globalThis.StreamCropSession;
+  const { t, getCurrentMode, getMenuState, showPageToast } = globalThis.StreamCropSession;
   const { isCandidatePage } = globalThis.StreamCropVideo;
   const site = globalThis.StreamCropSites.getCurrentSite();
   const icon = site.id === "twitch" ? TWITCH_ICON : STANDARD_ICON;
@@ -142,9 +142,13 @@
         return;
       }
       const state = getMenuState();
-      if (state.view !== "crop" || state.suspended || state.adBreak) return;
-      const command = state.manualStream ? "return-to-crop" : state.streamVisible ? null : "show-stream";
-      if (!command || !mode.runMenuCommand) return;
+      const canToggle = state.view === "crop" && !state.suspended && !state.adBreak;
+      const command = !canToggle ? null
+        : state.manualStream ? "return-to-crop" : state.streamVisible ? null : "show-stream";
+      if (!command || !mode.runMenuCommand) {
+        showPageToast(t("Use the Reframe icon in the Chrome toolbar to open the menu."));
+        return;
+      }
       void Promise.resolve()
         .then(() => mode.runMenuCommand({ command, keepFocus: true }))
         .catch(() => {});

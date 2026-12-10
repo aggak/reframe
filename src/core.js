@@ -171,6 +171,7 @@
     "The player audio controls are temporarily unavailable.": "Os controles de áudio do player estão indisponíveis no momento.",
     "Waiting for the video to reconnect…": "Aguardando a reconexão do vídeo…",
     "Reopen Reframe to load the profiles changed in another tab.": "Reabra o Reframe para carregar os perfis alterados em outra aba.",
+    "Use the Reframe icon in the Chrome toolbar to open the menu.": "Use o ícone do Reframe na barra do Chrome para abrir o menu.",
     "Shortcut {number}": "Atalho {number}",
     "checking…": "verificando…",
     "not assigned": "não configurado",
