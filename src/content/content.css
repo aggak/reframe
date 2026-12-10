@@ -968,6 +968,28 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   display: none !important;
 }
 
+[data-stream-crop-player-menu] {
+  position: fixed !important;
+  z-index: 2147483647 !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  filter: drop-shadow(0 16px 32px rgb(0 0 0 / 56%)) !important;
+  pointer-events: auto !important;
+}
+
+[data-stream-crop-player-menu-frame] {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
 @container sc-root (max-width: 400px) {
   #__stream_crop_root [data-stream-crop-controls] {
     top: 0.533em !important;

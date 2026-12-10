@@ -8,6 +8,9 @@ const ui = globalThis.StreamCropUI.create({ t });
 const MIN_RETRY_LOADING_MS = 300;
 const DISCONNECTED = Object.freeze({ ok: false, reason: "disconnected" });
 const PENDING_SITE_ACCESS_KEY = "pendingSiteAccess";
+const FOCUSABLE = "button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
+const EMBEDDED = new URLSearchParams(location.search).get("embedded") === "1";
+const PARENT_ORIGIN = location.ancestorOrigins?.[0] ?? null;
 
 const popup = document.querySelector(".popup");
 const heading = document.querySelector("#popup-heading");
@@ -28,9 +31,11 @@ let port = null;
 let commandSequence = 0;
 let closing = false;
 let viewVersion = 0;
+let embeddedMenuFocused = false;
 const pendingCommands = new Map();
 
 document.documentElement.lang = language;
+if (EMBEDDED) document.documentElement.dataset.streamCropEmbedded = "true";
 document.title = t("Reframe");
 heading.textContent = t("Reframe");
 openSite.textContent = t("Open Twitch");
@@ -117,8 +122,28 @@ function disconnect() {
   previousPort?.disconnect();
 }
 
-function closePopup() {
+function postToParent(message) {
+  if (!EMBEDDED || window.parent === window || !PARENT_ORIGIN) return;
+  try {
+    window.parent.postMessage({ ...message, source: core.PLAYER_MENU_CHANNEL }, PARENT_ORIGIN);
+  } catch {}
+}
+
+function reportEmbeddedSize() {
+  if (!EMBEDDED) return;
+  const rect = popup.getBoundingClientRect();
+  const width = Math.ceil(rect.width);
+  const height = Math.ceil(Math.max(rect.height, popup.scrollHeight));
+  if (width > 0 && height > 0) postToParent({ type: "resize", width, height });
+}
+
+function closePopup({ restoreFocus = document.hasFocus() } = {}) {
   closing = true;
+  if (EMBEDDED) {
+    disconnect();
+    postToParent({ type: "close", restoreFocus });
+    return;
+  }
   window.close();
 }
 
@@ -171,6 +196,7 @@ function showStatus(state, titleText, descriptionText) {
   popup.setAttribute("aria-busy", String(state === "loading"));
   menuContainer.hidden = true;
   menu.hide();
+  embeddedMenuFocused = false;
   statusPanel.hidden = false;
   statusPanel.dataset.state = state;
   title.textContent = titleText;
@@ -234,10 +260,20 @@ function showMenu(state) {
   openActions.hidden = true;
   menuContainer.hidden = false;
   menu.setState(state);
+  focusEmbeddedMenu();
+}
+
+function focusEmbeddedMenu() {
+  if (!EMBEDDED || embeddedMenuFocused) return;
+  embeddedMenuFocused = true;
+  if (menuContainer.contains(document.activeElement)) return;
+  const first = [...menuContainer.querySelectorAll(FOCUSABLE)]
+    .find((element) => !element.disabled && element.checkVisibility());
+  first?.focus({ preventScroll: true });
 }
 
 function applyState(state) {
-  if (state?.view === "crop" || state?.view === "empty") {
+  if (state?.view === "crop" || state?.view === "empty" || state?.view === "choose-profile") {
     showMenu(state);
   } else if (state?.view === "starting") {
     setLoadingState({ waitingForVideo: state.waitingForVideo === true });
@@ -272,6 +308,15 @@ function connect(tabId) {
   });
 }
 
+async function getTargetTab() {
+  if (EMBEDDED) {
+    const current = await chrome.tabs.getCurrent();
+    return current ?? null;
+  }
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return tab ?? null;
+}
+
 async function openExtension({ isRetry = false, returnFocusTo = null, afterSiteAccess = false } = {}) {
   const minDelay = isRetry
     ? new Promise((resolve) => setTimeout(resolve, MIN_RETRY_LOADING_MS))
@@ -280,11 +325,11 @@ async function openExtension({ isRetry = false, returnFocusTo = null, afterSiteA
   setLoadingState({ immediate: isRetry });
   let tab = null;
   try {
-    [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    tab = await getTargetTab();
     targetTabId = Number.isInteger(tab?.id) ? tab.id : null;
     if (targetTabId !== null) {
       const response = await chrome.runtime.sendMessage({
-        type: "open-crop-in-tab",
+        type: EMBEDDED ? "open-menu-in-tab" : "open-crop-in-tab",
         tabId: targetTabId,
         afterSiteAccess
       });
@@ -320,5 +365,18 @@ reloadPage.addEventListener("click", () => {
 retryOpen.addEventListener("click", () => {
   void openExtension({ isRetry: true, returnFocusTo: retryOpen });
 });
+
+if (EMBEDDED) {
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    event.preventDefault();
+    closePopup({ restoreFocus: true });
+  });
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(reportEmbeddedSize).observe(popup);
+  }
+  window.addEventListener("load", reportEmbeddedSize);
+  reportEmbeddedSize();
+}
 
 void openExtension();

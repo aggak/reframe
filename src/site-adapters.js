@@ -165,7 +165,8 @@
     playerButton: Object.freeze({
       bar: ".player-controls__right-control-group",
       anchors: Object.freeze(['button[data-a-target="player-settings-button"]']),
-      buttonClass: null
+      buttonClass: null,
+      container: `${TWITCH_PLAYER}, .video-player`
     }),
     canAttachToParent() {
       return true;
@@ -269,7 +270,8 @@
     playerButton: Object.freeze({
       bar: `${YOUTUBE_PLAYER} .ytp-right-controls-left`,
       anchors: Object.freeze(["button.ytp-settings-button"]),
-      buttonClass: "ytp-button"
+      buttonClass: "ytp-button",
+      container: YOUTUBE_PLAYER
     }),
     canAttachToParent() {
       return true;
@@ -323,7 +325,8 @@
         'button[data-testid="video-player-pip"]',
         'button[data-testid="video-player-theatre-mode"]'
       ]),
-      buttonClass: null
+      buttonClass: null,
+      container: null
     }),
     canAttachToParent() {
       return true;

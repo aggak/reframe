@@ -14,7 +14,7 @@
     path: "M13.75 8.5a5.25 5.25 0 1 1-10.5 0 5.25 5.25 0 1 1 10.5 0Z M12.25 12.25 17 17 M6.25 8.5h4.5 M8.5 6.25v4.5"
   };
   const SYNC_DELAY_MS = 150;
-  const { t, getCurrentMode, getMenuState, showPageToast } = globalThis.StreamCropSession;
+  const { t, getCurrentMode } = globalThis.StreamCropSession;
   const { isCandidatePage } = globalThis.StreamCropVideo;
   const site = globalThis.StreamCropSites.getCurrentSite();
   const icon = site.id === "twitch" ? TWITCH_ICON : STANDARD_ICON;
@@ -77,6 +77,8 @@
     else copyClass(anchor, button);
     button.dataset.streamCropPlayerButton = "";
     button.setAttribute("aria-label", label);
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-expanded", "false");
     button.title = label;
 
     const referenceIcon = anchor.querySelector("svg");
@@ -129,41 +131,20 @@
     let element = null;
     let nextSlot = null;
     let timer;
+    const playerMenu = globalThis.StreamCropPlayerMenu?.create({
+      getButton: () => document.getElementById(BUTTON_ID)
+    });
     const tip = globalThis.StreamCropPlayerTip?.create({
-      getButton: () => (getCurrentMode() ? null : document.getElementById(BUTTON_ID))
+      getButton: () => (getCurrentMode() || playerMenu?.isOpen() ? null : document.getElementById(BUTTON_ID))
     });
 
-    function fallbackActivate() {
-      const mode = getCurrentMode();
-      if (!mode) {
-        try {
-          void chrome.runtime.sendMessage({ type: "open-crop-from-player" }).catch(() => {});
-        } catch {}
-        return;
-      }
-      const state = getMenuState();
-      const canToggle = state.view === "crop" && !state.suspended && !state.adBreak;
-      const command = !canToggle ? null
-        : state.manualStream ? "return-to-crop" : state.streamVisible ? null : "show-stream";
-      if (!command || !mode.runMenuCommand) {
-        showPageToast(t("Use the Reframe icon in the Chrome toolbar to open the menu."));
-        return;
-      }
-      void Promise.resolve()
-        .then(() => mode.runMenuCommand({ command, keepFocus: true }))
-        .catch(() => {});
-    }
-
-    async function activate() {
+    function activate() {
       tip?.markSeen();
-      try {
-        const response = await chrome.runtime.sendMessage({ type: "open-menu-from-player" });
-        if (response?.ok === true) return;
-      } catch {}
-      fallbackActivate();
+      playerMenu?.toggle();
     }
 
     function remove() {
+      playerMenu?.close({ restoreFocus: false });
       element?.remove();
       element = null;
       nextSlot = null;
@@ -189,6 +170,7 @@
         if (stale && stale !== element) stale.remove();
         if (!element?.isConnected) element = createButton(config, slotInfo, activate);
         bar.insertBefore(element, slot);
+        playerMenu?.syncButtonState();
       }
     }
 

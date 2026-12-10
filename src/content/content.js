@@ -11,7 +11,7 @@
   const {
     t, getChannelProfileKey, getProfileKeyChannel, showPageToast, getCurrentMode,
     setAutoStartSuppressedKey, beginStartOperation, endStartOperation, whenStartOperationEnds,
-    startSavedMode, getMenuState, setIdleMenuState, isMenuOpen
+    startSavedMode, showProfileChoice, getMenuState, setIdleMenuState
   } = globalThis.StreamCropSession;
   const {
     findMainVideo, waitForMainVideo, waitForProfileKey, isCandidatePage
@@ -21,7 +21,11 @@
     if (sender.id !== chrome.runtime.id) return undefined;
     if (isRuntimeMessage(message, "open-crop")) {
       setAutoStartSuppressedKey(null);
-      void openFromMenu({ fromPlayer: message.fromPlayer === true });
+      void openFromMenu();
+      return undefined;
+    }
+    if (isRuntimeMessage(message, "open-menu")) {
+      void openFromMenu({ startMode: false });
       return undefined;
     }
     if (
@@ -42,22 +46,7 @@
     void chrome.runtime.sendMessage({ type: "test-open-crop" });
   }, true);
 
-  function startSelectionFromPlayer(profileKey) {
-    const video = findMainVideo();
-    if (!video || profileKey !== getChannelProfileKey()) return false;
-    globalThis.StreamCropFrameEditor.start(video, { profileKey });
-    return true;
-  }
-
-  function reportFromPlayer(state) {
-    if (state.view !== "error" || isMenuOpen()) return;
-    showPageToast(t(state.reason === "storage"
-      ? "Reload the page to try loading your saved profiles again."
-      : state.reason === "no-video" ? "Start the video before opening Reframe."
-        : "Open a stream or video and wait for it to load."), { tone: "error" });
-  }
-
-  async function openFromMenu({ fromPlayer = false } = {}) {
+  async function openFromMenu({ startMode = true } = {}) {
     if (getCurrentMode()) {
       getCurrentMode().reveal?.();
       return;
@@ -69,7 +58,8 @@
         getCurrentMode().reveal?.();
         return;
       }
-      if (getMenuState().view !== "closed") return;
+      const { view } = getMenuState();
+      if (view !== "closed" && !(startMode && view === "choose-profile")) return;
       operation = beginStartOperation();
       if (!operation) return;
     }
@@ -91,14 +81,16 @@
           return;
         }
       }
+      if (!startMode) {
+        await showProfileChoice(profileKey);
+        return;
+      }
       const outcome = await startSavedMode(profileKey, { reportStorageError: false });
       if (outcome === "started" || getCurrentMode()) return;
-      if (outcome === "missing" && fromPlayer && !isMenuOpen() && startSelectionFromPlayer(profileKey)) return;
       setIdleMenuState(outcome === "missing"
         ? { view: "empty", channel: getProfileKeyChannel(profileKey) }
         : { view: "error", reason: outcome === "storage-error" ? "storage" : "no-video" });
     } finally {
-      if (fromPlayer) reportFromPlayer(getMenuState());
       endStartOperation(operation);
     }
   }

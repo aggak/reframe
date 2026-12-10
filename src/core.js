@@ -4,6 +4,7 @@
   const ROOT_ID = "__stream_crop_root";
   const PROFILE_KEY_PREFIX = "__stream_crop_profile:";
   const MENU_PORT_NAME = "reframe-menu";
+  const PLAYER_MENU_CHANNEL = "reframe-player-menu";
   const PROFILE_STORE_VERSION = 3;
   const DEFAULT_PROFILE_ID = "default";
   const THUMBNAIL_CORNERS = Object.freeze(["bottom-right", "bottom-left", "top-left", "top-right"]);
@@ -171,7 +172,6 @@
     "The player audio controls are temporarily unavailable.": "Os controles de áudio do player estão indisponíveis no momento.",
     "Waiting for the video to reconnect…": "Aguardando a reconexão do vídeo…",
     "Reopen Reframe to load the profiles changed in another tab.": "Reabra o Reframe para carregar os perfis alterados em outra aba.",
-    "Use the Reframe icon in the Chrome toolbar to open the menu.": "Use o ícone do Reframe na barra do Chrome para abrir o menu.",
     "Shortcut {number}": "Atalho {number}",
     "checking…": "verificando…",
     "not assigned": "não configurado",
@@ -183,6 +183,8 @@
     "Finish the current task before switching profiles.": "Conclua a tarefa atual antes de trocar de perfil.",
     "Could not open Chrome shortcut settings.": "Não foi possível abrir as configurações de atalhos do Chrome.",
     "Ad break: showing the full stream": "Intervalo comercial: mostrando a transmissão inteira",
+    "Choose a profile to enlarge the stream.": "Escolha um perfil para ampliar a transmissão.",
+    "Select new frame": "Selecionar novo enquadramento",
   };
   const MESSAGE_CATALOGS = Object.freeze({ "pt-BR": Object.freeze(PT_BR_MESSAGES) });
 
@@ -371,6 +373,22 @@
     };
   }
 
+  function appendNewProfile(store, translate = (message) => message) {
+    const profiles = Array.isArray(store?.profiles) ? store.profiles : [];
+    const shortcutSlot = getAvailableProfileShortcutSlot(profiles);
+    const source = profiles.find(({ id }) => id === store?.activeProfileId) ?? profiles[0];
+    if (!source || shortcutSlot === null || profiles.length >= MAX_PROFILES_PER_CHANNEL) return null;
+    const usedNames = new Set(profiles.map(({ name }) => String(name).toLocaleLowerCase("en")));
+    let number = shortcutSlot;
+    let name = normalizeProfileName(translate("Profile {number}", { number }));
+    while (usedNames.has(name.toLocaleLowerCase("en"))) {
+      number += 1;
+      name = normalizeProfileName(translate("Profile {number}", { number }));
+    }
+    const profile = { ...source, crop: { ...source.crop }, id: createProfileId(), name, shortcutSlot };
+    return { ...store, activeProfileId: profile.id, profiles: [...profiles, profile] };
+  }
+
   function normalizeProfileStore(stored, translate = (message) => message) {
     if (!stored) return null;
     if (![2, PROFILE_STORE_VERSION].includes(stored.version) || !Array.isArray(stored.profiles)) {
@@ -459,6 +477,7 @@
     ROOT_ID,
     PROFILE_KEY_PREFIX,
     MENU_PORT_NAME,
+    PLAYER_MENU_CHANNEL,
     PROFILE_STORE_VERSION,
     DEFAULT_PROFILE_ID,
     MAX_PROFILES_PER_CHANNEL,
@@ -491,6 +510,7 @@
     createProfileId,
     getAvailableProfileShortcutSlot,
     createProfileStore,
+    appendNewProfile,
     normalizeProfileStore,
     stringifyCanonicalStorageValue,
     getOwnedStorageKeys,

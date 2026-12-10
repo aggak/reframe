@@ -207,3 +207,32 @@ test("normalizeProfile keeps a hidden second thumbnail when there is no first on
     secondaryThumbnail: { enabled: false, corner: "top-left", crop: area } }));
   assert.deepEqual(profile.thumbnail, { enabled: false, crop: area, corner: "top-left", size: "small" });
 });
+
+test("appendNewProfile adds an active profile with the next free shortcut and a unique name", () => {
+  const store = core.normalizeProfileStore({
+    version: 3,
+    activeProfileId: "b",
+    profiles: [storedProfile("a", { name: "Profile 2", shortcutSlot: 1 }), storedProfile("b", { shortcutSlot: 3 })]
+  });
+  const next = plain(core.appendNewProfile(store, (text, values) => text.replace("{number}", values.number)));
+  assert.equal(next.profiles.length, 3);
+  const added = next.profiles[2];
+  assert.equal(next.activeProfileId, added.id);
+  assert.notEqual(added.id, "a");
+  assert.notEqual(added.id, "b");
+  assert.equal(added.shortcutSlot, 2);
+  assert.equal(added.name, "Profile 3");
+  assert.deepEqual(added.crop, plain(store.profiles[1].crop));
+  assert.equal(store.profiles.length, 2);
+  assert.equal(store.activeProfileId, "b");
+});
+
+test("appendNewProfile refuses a full or empty store", () => {
+  const full = core.normalizeProfileStore({
+    version: 3,
+    profiles: [storedProfile("a"), storedProfile("b"), storedProfile("c")]
+  });
+  assert.equal(core.appendNewProfile(full), null);
+  assert.equal(core.appendNewProfile(null), null);
+  assert.equal(core.appendNewProfile({ profiles: [] }), null);
+});

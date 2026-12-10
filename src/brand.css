@@ -1,7 +1,8 @@
 :root[data-stream-crop-page],
 #__stream_crop_root,
 [data-stream-crop-page-toast],
-[data-stream-crop-player-tip] {
+[data-stream-crop-player-tip],
+[data-stream-crop-player-menu] {
   --sc-bg: #121918;
   --sc-panel: #1b2523;
   --sc-raised: #293632;

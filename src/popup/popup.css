@@ -3,6 +3,23 @@
   padding: var(--sc-space-5);
 }
 
+:root[data-stream-crop-embedded="true"],
+:root[data-stream-crop-embedded="true"] body {
+  background: transparent;
+}
+
+:root[data-stream-crop-embedded="true"] {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+:root[data-stream-crop-embedded="true"] .popup {
+  max-width: 100%;
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-panel);
+  background: var(--sc-panel);
+}
+
 .popup[data-phase="loading"] {
   min-block-size: 13rem;
 }
@@ -292,6 +309,22 @@
 .menu-profile:has(> input[data-unavailable]) {
   opacity: var(--sc-opacity-disabled);
   cursor: not-allowed;
+}
+
+[data-menu="choose-profile-switcher"] > .menu-profile-options {
+  grid-auto-flow: row;
+}
+
+[data-menu="choose-profile-switcher"] .menu-profile {
+  justify-content: space-between;
+  gap: var(--sc-space-3);
+}
+
+.menu-profile > .menu-profile-shortcut {
+  flex: 0 0 auto;
+  color: var(--sc-muted);
+  font: inherit;
+  font-size: var(--sc-font-caption);
 }
 
 .menu-profiles > .button {
@@ -639,7 +672,8 @@
   text-wrap: pretty;
 }
 
-.menu-view > [data-menu="select-frame"] {
+.menu-view > [data-menu="select-frame"],
+.menu-view > [data-menu="select-new-frame"] {
   width: 100%;
   white-space: normal;
 }

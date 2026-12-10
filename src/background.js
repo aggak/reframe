@@ -16,7 +16,7 @@ let siteScriptsSync = Promise.resolve();
 let siteAccessOpening = Promise.resolve();
 const PENDING_SITE_ACCESS_KEY = "pendingSiteAccess";
 const SITE_ACCESS_WAIT_MS = 5 * 60 * 1000;
-const POPUP_URL = chrome.runtime.getURL("src/popup/popup.html");
+const POPUP_PATH = new URL(chrome.runtime.getURL("src/popup/popup.html")).pathname;
 const RETIRED_STORAGE_KEYS = new Set([
   "__stream_crop_view_hint_seen",
   "__stream_crop_onboarding_complete"
@@ -186,6 +186,10 @@ function openCropInTab(tabId) {
   return sendCropMessageToTab(tabId, { type: "open-crop" });
 }
 
+function openMenuInTab(tabId) {
+  return sendCropMessageToTab(tabId, { type: "open-menu" });
+}
+
 async function openAfterSiteAccessNow(requestedTabId) {
   const { [PENDING_SITE_ACCESS_KEY]: pending } = await chrome.storage.session.get(PENDING_SITE_ACCESS_KEY);
   if (requestedTabId !== null) {
@@ -216,7 +220,13 @@ function openAfterSiteAccess(requestedTabId = null) {
 }
 
 function isPopupSender(sender) {
-  return sender.id === chrome.runtime.id && sender.url === POPUP_URL;
+  if (sender.id !== chrome.runtime.id || typeof sender.url !== "string") return false;
+  try {
+    const url = new URL(sender.url);
+    return url.protocol === "chrome-extension:" && url.pathname === POPUP_PATH;
+  } catch {
+    return false;
+  }
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -224,7 +234,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return undefined;
   }
 
-  if (isRuntimeMessage(message, "open-crop-in-tab")) {
+  if (isRuntimeMessage(message, "open-crop-in-tab") || isRuntimeMessage(message, "open-menu-in-tab")) {
+    const opensMenu = message.type === "open-menu-in-tab";
     const validPopupRequest = isPopupSender(sender)
       && Number.isInteger(message.tabId)
       && message.tabId >= 0;
@@ -235,9 +246,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     (async () => {
       try {
-        sendResponse(await (message.afterSiteAccess === true
-          ? openAfterSiteAccess(message.tabId)
-          : openCropInTab(message.tabId)));
+        sendResponse(await (opensMenu ? openMenuInTab(message.tabId)
+          : message.afterSiteAccess === true ? openAfterSiteAccess(message.tabId)
+            : openCropInTab(message.tabId)));
       } catch (error) {
         console.error("Extension: could not handle the popup request.", error);
         sendResponse({ ok: false, reason: "unavailable" });
@@ -246,31 +257,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (isRuntimeMessage(message, "open-menu-from-player")) {
-    const windowId = sender.tab?.windowId;
-    if (!Number.isInteger(windowId) || windowId < 0) {
-      sendResponse({ ok: false, reason: "invalid-request" });
-      return false;
-    }
-    if (typeof chrome.action?.openPopup !== "function") {
-      sendResponse({ ok: false, reason: "unavailable" });
-      return false;
-    }
-
-    (async () => {
-      try {
-        await chrome.action.openPopup({ windowId });
-        sendResponse({ ok: true });
-      } catch {
-        sendResponse({ ok: false, reason: "unavailable" });
-      }
-    })();
-    return true;
-  }
-
-  if (isRuntimeMessage(message, "test-open-crop") || isRuntimeMessage(message, "open-crop-from-player")) {
+  if (isRuntimeMessage(message, "test-open-crop")) {
     const tabId = sender.tab?.id;
-    const fromPlayer = isRuntimeMessage(message, "open-crop-from-player");
     if (!Number.isInteger(tabId) || tabId < 0) {
       sendResponse({ ok: false, reason: "invalid-request" });
       return false;
@@ -278,9 +266,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     (async () => {
       try {
-        sendResponse(await (fromPlayer
-          ? sendCropMessageToTab(tabId, { type: "open-crop", fromPlayer: true })
-          : openCropInTab(tabId)));
+        sendResponse(await openCropInTab(tabId));
       } catch (error) {
         console.error("Extension: could not handle the request from the page.", error);
         sendResponse({ ok: false, reason: "unavailable" });

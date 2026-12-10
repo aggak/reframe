@@ -306,6 +306,9 @@ test("each site anchors the player button by stable attributes, never by label t
   assert.equal(anchors.twitch.bar, ".player-controls__right-control-group");
   assert.deepEqual([...anchors.twitch.anchors], ['button[data-a-target="player-settings-button"]']);
   assert.equal(anchors.kick.bar, null);
+  assert.equal(anchors.youtube.container, "#movie_player");
+  assert.equal(anchors.twitch.container, '[data-a-target="video-player"], .video-player');
+  assert.equal(anchors.kick.container, null);
   assert.deepEqual([...anchors.kick.anchors], [
     'button[data-testid="video-player-clip"]',
     'button[data-testid="video-player-pip"]',

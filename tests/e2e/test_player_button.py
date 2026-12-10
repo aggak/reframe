@@ -1,13 +1,16 @@
-from harness import CROP, EDITOR, ROOT, check, e2e, profile_store, wait_until, with_site_access
+from harness import CROP, EDITOR, ROOT, Menu, check, e2e, profile_store, wait_until, with_site_access
 
 BUTTON = "#reframe-player-button"
 PLAYER_BUTTON = "[data-stream-crop-player-button]"
+PLAYER_MENU = "#reframe-player-menu"
+PLAYER_MENU_FRAME = "[data-stream-crop-player-menu-frame]"
 PLACE = """() => { const own = document.querySelectorAll('#reframe-player-button');
   if (own.length !== 1) return own.length ? 'duplicated' : null;
   const element = own[0];
   const button = element.matches('button') ? element : element.querySelector('button');
   return { bar: element.parentElement.className, next: element.nextElementSibling?.outerHTML.slice(0, 80) ?? null,
     label: button.getAttribute('aria-label'), title: button.title, pressed: button.getAttribute('aria-pressed'),
+    expanded: button.getAttribute('aria-expanded'),
     icon: button.querySelector('svg path')?.getAttribute('d') ?? null, classes: button.className,
     depth: element.querySelectorAll('*').length }; }"""
 
@@ -24,12 +27,74 @@ def click_button(env):
     env.pg.click(f"{BUTTON} button, button{BUTTON}", timeout=5000)
 
 
-def wait_popup_open(env, message="clicking the player button did not open Reframe's native popup"):
-    popup_url = f"chrome-extension://{env.extension_id}/src/popup/popup.html"
-    wait_until(lambda: env.sw.evaluate("""async url => {
-        const contexts = await chrome.runtime.getContexts({ contextTypes: ['POPUP'], documentUrls: [url] });
-        return contexts.length === 1;
-    }""", popup_url), message)
+def button_focused(env):
+    return env.js("""() => {
+        const el = document.querySelector('#reframe-player-button');
+        const button = el?.matches('button') ? el : el?.querySelector('button');
+        return Boolean(button && document.activeElement === button);
+    }""")
+
+
+def wait_player_menu(env, view="home", container=None, message="clicking the player button did not open the in-page menu"):
+    wait_until(lambda: env.exists(PLAYER_MENU), message)
+    if container:
+        check(env.exists(f"{container} {PLAYER_MENU}"),
+              f"the in-page menu should sit inside {container}")
+    def get_frame():
+        handle = env.pg.query_selector(PLAYER_MENU_FRAME)
+        if not handle:
+            return None
+        frame = handle.content_frame()
+        if not frame:
+            return None
+        try:
+            ready = frame.evaluate("Boolean(document.querySelector('.popup'))")
+        except Exception:
+            return None
+        return frame if ready else None
+    frame = wait_until(get_frame, "the in-page menu iframe did not load")
+    menu = Menu(frame)
+    if view:
+        menu.wait_view(view)
+    return menu
+
+
+CHOICE = '[data-menu="choose-profile-switcher"]'
+
+
+def choose_profile(menu, profile_id="p1"):
+    menu.page.click(f'.popup {CHOICE} input[value="{profile_id}"]', timeout=5000)
+
+
+def open_crop_from_player(env, container=None):
+    click_button(env)
+    menu = wait_player_menu(env, "choose-profile", container=container)
+    choose_profile(menu)
+    menu.wait_view("home")
+    env.pg.wait_for_selector(CROP, state="attached")
+    env.wait_drawing()
+    return menu
+
+
+def menu_focused(env, menu):
+    in_frame = env.js(f"document.activeElement === document.querySelector('{PLAYER_MENU_FRAME}')")
+    return in_frame and menu.js("""(() => {
+        const active = document.activeElement;
+        return Boolean(active && active !== document.body && document.querySelector('#popup-menu').contains(active));
+    })()""")
+
+
+def wait_player_menu_closed(env, message="the in-page menu did not close"):
+    wait_until(lambda: not env.exists(PLAYER_MENU), message)
+
+
+def menu_box(env):
+    return env.js("""() => {
+        const panel = document.querySelector('#reframe-player-menu');
+        if (!panel) return null;
+        const r = panel.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height };
+    }""")
 
 
 def check_native_control_over_crop(env, selector):
@@ -48,18 +113,39 @@ def twitch_player_button_opens_menu(env):
         f"document.querySelector('{BUTTON}').nextElementSibling.innerHTML"), f"not before the settings button: {found}")
     check(found["label"] == "Open Reframe menu" and found["title"] == "Open Reframe menu", f"wrong label: {found}")
     check(found["pressed"] is None, f"the menu button should not have aria-pressed: {found}")
+    check(found["expanded"] == "false", f"the menu button should start collapsed: {found}")
     check(found["icon"], f"missing icon path: {found}")
     check(found["classes"] == "tw-button", f"the button should copy the neighbor classes: {found}")
     check(env.js(f"document.querySelector('{BUTTON}').className") == "tw-slot", "the wrapper should copy the neighbor")
     check(env.popup_contexts() == 0, "the popup should start closed")
-    click_button(env)
-    wait_popup_open(env)
-    env.pg.wait_for_selector(CROP, state="attached")
-    env.wait_drawing()
+    env.sw.evaluate("""() => {
+        globalThis.__openPopupCalls = 0;
+        chrome.action.openPopup = () => {
+            globalThis.__openPopupCalls += 1;
+            return Promise.resolve();
+        };
+    }""")
+    menu = open_crop_from_player(env, container="#player")
+    check(env.sw.evaluate("globalThis.__openPopupCalls") == 0, "chrome.action.openPopup should not be called")
+    check(env.popup_contexts() == 0, "no browser toolbar popup should open")
     check_native_control_over_crop(env, '[data-a-target="player-settings-button"]')
     after = place(env)
     check(after["label"] == "Open Reframe menu" and after["pressed"] is None and after["icon"] == found["icon"],
           f"the button changed while Reframe was open: {after}")
+    check(after["expanded"] == "true", f"the menu button should be expanded: {after}")
+    home_box = menu_box(env)
+    check(home_box["width"] >= 300 and home_box["height"] > 150, f"unexpected home menu size: {home_box}")
+
+    menu.show("profiles")
+    check(menu.js("document.querySelector('#popup-heading').textContent") == "Profiles", "profiles view did not render")
+    menu.click("back")
+    menu.wait_view("home")
+    menu.show("display")
+    check(menu.js("document.querySelector('#popup-heading').textContent") == "Display", "display view did not render")
+    wait_until(lambda: (menu_box(env) or {}).get("height") != home_box["height"],
+               f"menu height did not adapt between views: {home_box} vs {menu_box(env)}")
+    menu.click("back")
+    menu.wait_view("home")
 
 
 @e2e
@@ -89,10 +175,7 @@ def youtube_player_button_sits_before_settings(env):
     check(found["classes"] == "ytp-button", f"the button should only use ytp-button: {found}")
     env.js("window.__buildControls()")
     wait_until(lambda: place(env) and place(env) != "duplicated", "the button did not return on YouTube")
-    click_button(env)
-    wait_popup_open(env)
-    env.pg.wait_for_selector(CROP, state="attached")
-    env.wait_drawing()
+    open_crop_from_player(env, container="#movie_player")
     check_native_control_over_crop(env, ".ytp-settings-button")
 
 
@@ -114,10 +197,7 @@ def kick_player_button_uses_the_fallback_anchor(env):
           f"not before the theatre button: {found}")
     check(found["bar"] == "kick-wrap" and found["classes"] == "kick-btn",
           f"the theatre fallback should anchor on the button, not its wrapper: {found}")
-    click_button(env)
-    wait_popup_open(env)
-    env.pg.wait_for_selector(CROP, state="attached")
-    env.wait_drawing()
+    open_crop_from_player(env, container="#injected-channel-player")
     check_native_control_over_crop(env, 'button[data-testid="video-player-theatre-mode"]')
     check(env.js(f"document.querySelectorAll('{ROOT}').length") == 1, "expected one overlay")
 
@@ -159,38 +239,109 @@ def player_button_stays_visible_across_reframe_states(env):
 
 
 @e2e
-def player_button_falls_back_when_open_popup_fails(env):
+def player_menu_closes_and_restores_focus_and_runs_commands(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
     wait_button(env)
-    window_id = env.sw_tab_call("tab.windowId")
-    env.sw.evaluate("""() => {
-        globalThis.__openPopupCalls = [];
-        chrome.action.openPopup = (options) => {
-            globalThis.__openPopupCalls.push(options);
-            return Promise.reject(new Error('blocked'));
-        };
-    }""")
+
+    open_crop_from_player(env, container="#player")
+    click_button(env)
+    wait_player_menu_closed(env, "a second click on the button did not close the menu")
+    wait_until(lambda: button_focused(env), "focus did not return to the button after a second click")
 
     click_button(env)
+    menu = wait_player_menu(env, "home")
+    menu.click("display-link")
+    menu.wait_view("display")
+    env.pg.keyboard.press("Escape")
+    menu.wait_view("home")
+    env.pg.keyboard.press("Escape")
+    wait_player_menu_closed(env, "Escape inside the menu did not close it")
+    wait_until(lambda: button_focused(env), "focus did not return to the button after Escape")
+
+    click_button(env)
+    wait_player_menu(env, "home")
+    env.pg.click("#chat-messages", timeout=5000)
+    wait_player_menu_closed(env, "clicking outside did not close the menu")
+    wait_until(lambda: button_focused(env), "focus did not return to the button after clicking outside")
+
+    click_button(env)
+    wait_player_menu(env, "home")
+    env.pg.click("#chat-input", timeout=5000)
+    wait_player_menu_closed(env, "clicking the chat input did not close the menu")
+    env.pg.wait_for_timeout(100)
+    check(env.js("document.activeElement?.id") == "chat-input",
+          "clicking the chat input should leave the cursor in the chat")
+    env.pg.keyboard.type("hi")
+    check(env.js("document.querySelector('#chat-input').value") == "hi", "typing after the click did not reach the chat")
+
+    env.pg.click(f"{ROOT} [data-stream-crop-watch-stream]", timeout=5000)
+    wait_until(lambda: env.stream_visible() == "true", "clicking the crop did not show the full stream")
+    click_button(env)
+    menu = wait_player_menu(env, "home")
+    check(not menu.hidden("return-to-crop"), "return-to-crop should be visible while watching the full stream")
+    menu.click("return-to-crop")
+    wait_until(lambda: env.stream_visible() == "false", "return-to-crop from the in-page menu did not restore the crop")
+
+    menu.show("display")
+    menu.click("expand-window")
+    wait_until(lambda: env.menu_state().get("viewMode") == "fullscreen",
+               "toggling expand-window from the in-page menu did not update viewMode")
+    menu.click("back")
+    menu.wait_view("home")
+    menu.click("close-view")
+    wait_until(lambda: not env.exists(ROOT), "close-view from the in-page menu did not close Reframe")
+    wait_player_menu_closed(env, "closing Reframe did not close the in-page menu")
+    wait_until(lambda: button_focused(env), "focus did not return to the button when the menu closed itself")
+
+
+@e2e
+def player_menu_takes_focus_when_opened_from_the_keyboard(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    wait_button(env)
+    env.js("""(() => { const el = document.querySelector('#reframe-player-button');
+        (el.matches('button') ? el : el.querySelector('button')).focus(); })()""")
+    env.pg.keyboard.press("Enter")
+    menu = wait_player_menu(env, "choose-profile", container="#player")
+    wait_until(lambda: menu_focused(env, menu), "opening the menu did not move focus to its first control")
+    check(menu.js("document.activeElement.matches('input[value=\"p1\"]:checked')"),
+          "the active profile should take focus when the profile list opens")
+    menu.js("void (window.__firstFocused = document.activeElement)")
+    env.pg.keyboard.press("Tab")
+    check(menu_focused(env, menu), "Tab left the menu instead of moving to its next control")
+    check(menu.js("document.activeElement !== window.__firstFocused"), "Tab did not move inside the menu")
+    env.pg.keyboard.press("Escape")
+    wait_player_menu_closed(env, "Escape did not close the menu opened from the keyboard")
+    wait_until(lambda: button_focused(env), "focus did not return to the button after Escape")
+
+    env.pg.keyboard.press("Enter")
+    menu = wait_player_menu(env, "choose-profile")
+    wait_until(lambda: menu_focused(env, menu), "reopening the menu did not move focus into it")
+    env.pg.keyboard.press("Space")
+    menu.wait_view("home", "choosing a profile with the keyboard did not open the crop view")
     env.pg.wait_for_selector(CROP, state="attached")
-    env.wait_drawing()
-    calls = env.sw.evaluate("globalThis.__openPopupCalls")
-    check(calls == [{"windowId": window_id}], f"expected one openPopup call with windowId {window_id}, got {calls}")
-    check(env.popup_contexts() == 0, "no popup should have opened when openPopup rejected")
+    wait_until(lambda: menu_focused(env, menu), "focus left the menu after choosing a profile")
 
-    click_button(env)
-    wait_until(lambda: env.stream_visible() == "true", "fallback did not show the full stream")
-    click_button(env)
-    wait_until(lambda: env.stream_visible() == "false", "fallback did not return to the zoomed region")
-    calls = env.sw.evaluate("globalThis.__openPopupCalls")
-    check(len(calls) == 3, f"expected openPopup to be attempted on every click, got {calls}")
 
-    env.js("window.__showAd()")
-    wait_until(lambda: env.menu_state().get("adBreak") is True, "the ad break did not start")
+@e2e
+def player_menu_sits_by_the_button_inside_a_transformed_player(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    wait_button(env)
+    env.js("document.body.style.paddingTop = '120px'; document.querySelector('#layout').style.transform = 'translateX(40px)'")
     click_button(env)
-    wait_until(lambda: env.toast() == "Use the Reframe icon in the Chrome toolbar to open the menu.",
-               "the button did nothing during an ad break when openPopup rejected")
+    wait_player_menu(env, "choose-profile", container="#player")
+
+    def placed():
+        menu = menu_box(env)
+        button = env.js("""(() => { const el = document.querySelector('#reframe-player-button');
+            const r = (el.matches('button') ? el : el.querySelector('button')).getBoundingClientRect();
+            return { top: r.top, right: r.right }; })()""")
+        ok = abs(menu["bottom"] - (button["top"] - 10)) <= 1 and abs(menu["right"] - button["right"]) <= 1
+        return {"menu": menu, "button": button} if ok else None
+
+    wait_until(placed, f"the menu is not next to the button in a transformed player: {menu_box(env)}")
 
 
 TIP = "[data-stream-crop-player-tip]"
@@ -261,21 +412,277 @@ def player_button_without_profile_opens_menu(env):
     env.open_twitch()
     wait_until(lambda: tip_place(env), "the tip did not appear")
     click_button(env)
-    wait_popup_open(env)
+    menu = wait_player_menu(env, "empty", container="#player")
     wait_until(lambda: not env.exists(TIP), "the tip stayed after clicking the button")
     wait_until(lambda: tip_seen(env) is True, "clicking the button did not mark it as seen")
     check(env.toast() is None, f"unexpected toast: {env.toast()}")
     check(env.stored() is None, "opening the menu should not save a profile")
+    menu.click("select-frame")
+    wait_player_menu_closed(env, "starting frame selection did not close the in-page menu")
+    env.pg.wait_for_selector(EDITOR, timeout=5000)
+
+
+CHOICES = f"""() => [...document.querySelectorAll('.popup {CHOICE} .menu-profile')].map(option => ({{
+  id: option.querySelector('input').value, checked: option.querySelector('input').checked,
+  name: option.querySelector('input').parentElement.textContent.replace(
+    option.querySelector('.menu-profile-shortcut')?.textContent ?? '', '').trim(),
+  shortcut: option.querySelector('.menu-profile-shortcut')?.textContent ?? null }}))"""
+
+SHORTCUTS = """() => chrome.commands.getAll().then(commands => Object.fromEntries(commands
+  .filter(({ name }) => name.startsWith('activate-profile-')).map(({ name, shortcut }) => [name, shortcut])))"""
 
 
 @e2e
-def player_button_without_profile_falls_back_to_editor(env):
+def player_button_lists_profiles_without_starting_the_crop(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two"], active=1)})
     env.open_twitch()
-    wait_until(lambda: tip_place(env), "the tip did not appear")
-    env.sw.evaluate("chrome.action.openPopup = undefined")
     click_button(env)
+    menu = wait_player_menu(env, "choose-profile", container="#player")
+    env.pg.wait_for_timeout(400)
+    check(not env.exists(CROP), "opening the menu from the player button started the crop")
+    check(env.stored()["activeProfileId"] == "p2", "opening the menu changed the active profile")
+    choices = wait_until(lambda: (lambda found: len(found) == 2 and found)(menu.js(CHOICES)),
+                         "the menu did not list the channel profiles")
+    check([choice["id"] for choice in choices] == ["p1", "p2"], f"unexpected profile order {choices}")
+    check([choice["checked"] for choice in choices] == [False, True], f"the active profile is not marked {choices}")
+    shortcuts = menu.js(SHORTCUTS)
+    expected = [shortcuts.get(f"activate-profile-{slot}") or "" for slot in (1, 2)]
+    wait_until(lambda: [choice["shortcut"] for choice in menu.js(CHOICES)] == expected,
+               f"the profile shortcuts were not shown, expected {expected}, got {menu.js(CHOICES)}")
+    check(not menu.hidden("select-new-frame"), "the new frame button should be offered below the profile limit")
+    choose_profile(menu, "p1")
+    menu.wait_view("home")
+    env.pg.wait_for_selector(CROP, state="attached")
+    env.wait_drawing()
+    wait_until(lambda: env.menu_state()["profiles"]["activeProfileId"] == "p1",
+               "the chosen profile was not used to start the crop")
+    wait_until(lambda: env.stored()["activeProfileId"] == "p1", "the chosen profile was not saved as active")
+
+
+@e2e
+def player_menu_refuses_unknown_profiles(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    click_button(env)
+    menu = wait_player_menu(env, "choose-profile")
+    result = menu.send("start-profile", {"profileId": "nope"})
+    check(result.get("ok") is False and result.get("reason") == "unknown-profile",
+          f"an unknown profile should be refused, got {result}")
+    env.pg.wait_for_timeout(300)
+    check(not env.exists(CROP), "an unknown profile started the crop")
+    menu.wait_view("choose-profile")
+
+
+@e2e
+def player_menu_selects_a_new_frame_as_a_new_profile(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    click_button(env)
+    menu = wait_player_menu(env, "choose-profile")
+    menu.click("select-new-frame")
+    wait_player_menu_closed(env, "selecting a new frame did not close the in-page menu")
     env.pg.wait_for_selector(EDITOR, timeout=5000)
-    wait_until(lambda: not env.exists(TIP), "the tip stayed after clicking the button")
-    wait_until(lambda: tip_seen(env) is True, "clicking the button did not mark it as seen")
-    check(env.toast() is None, f"unexpected toast: {env.toast()}")
-    check(env.stored() is None, "opening the editor should not save a profile")
+    check(len(env.stored()["profiles"]) == 1, "the new frame should only be saved after confirming it")
+
+
+@e2e
+def player_menu_hides_new_frame_at_the_profile_limit(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two", "Three"])})
+    env.open_twitch()
+    click_button(env)
+    menu = wait_player_menu(env, "choose-profile")
+    wait_until(lambda: len(menu.js(CHOICES)) == 3, "the menu did not list the three profiles")
+    check(menu.hidden("select-new-frame"), "the new frame button should be hidden at the profile limit")
+
+
+@e2e
+def toolbar_menu_still_starts_the_crop(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two"], active=1)})
+    env.open_twitch()
+    menu = env.open_menu()
+    check(menu.view() == "home", f"the toolbar menu showed {menu.view()}")
+    wait_until(lambda: env.menu_state()["profiles"]["activeProfileId"] == "p2",
+               "the toolbar menu did not start the active profile")
+
+
+COUNT_COMMANDS = """() => { window.__commands = [];
+  const send = port.postMessage.bind(port);
+  port.postMessage = (message) => { window.__commands.push(message.command); return send(message); }; }"""
+
+STATUS = """() => ({ state: document.querySelector('.status').dataset.state,
+  title: document.querySelector('#popup-title').textContent })"""
+
+RESTORE_VIDEO = """() => { const video = document.createElement('video'); video.id = 'v'; video.autoplay = true;
+  video.muted = true; video.style.cssText = 'width:100%;height:100%'; video.srcObject = makeStream();
+  document.getElementById('player').prepend(video); }"""
+
+
+def started_profiles(menu):
+    return [command for command in menu.js("window.__commands") if command == "start-profile"]
+
+
+def focused_hook(menu):
+    return menu.js("""(() => { const active = document.activeElement;
+      return active?.dataset.menu ?? (active?.type === 'radio' ? `radio:${active.value}` : active?.tagName); })()""")
+
+
+def wait_status(menu, title):
+    return wait_until(lambda: (s := menu.js(STATUS))["state"] == "error" and s["title"] == title and s,
+                      f"the in-page menu did not show the error {title!r}", timeout=16)
+
+
+@e2e
+def player_menu_arrow_keys_only_move_between_profiles(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two", "Three"])})
+    env.open_twitch()
+    click_button(env)
+    menu = wait_player_menu(env, "choose-profile")
+    wait_until(lambda: focused_hook(menu) == "radio:p1", "the active profile did not get the focus")
+    menu.js(COUNT_COMMANDS)
+    env.pg.keyboard.press("ArrowDown")
+    env.pg.keyboard.press("ArrowDown")
+    wait_until(lambda: focused_hook(menu) == "radio:p3", "the arrow keys did not move to the third profile")
+    env.pg.wait_for_timeout(400)
+    check(started_profiles(menu) == [], f"the arrow keys started a profile: {menu.js('window.__commands')}")
+    check(not env.exists(CROP), "the arrow keys started the crop")
+    check(menu.view() == "choose-profile", f"the arrow keys left the profile list for {menu.view()}")
+    env.pg.keyboard.press("Enter")
+    menu.wait_view("home")
+    env.pg.wait_for_selector(CROP, state="attached")
+    wait_until(lambda: env.menu_state()["profiles"]["activeProfileId"] == "p3",
+               "Enter did not start the focused profile")
+    check(started_profiles(menu) == ["start-profile"], f"Enter sent {menu.js('window.__commands')}")
+
+
+@e2e
+def player_menu_sends_one_start_per_activation(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two"])})
+    env.open_twitch()
+    click_button(env)
+    menu = wait_player_menu(env, "choose-profile")
+    menu.js(COUNT_COMMANDS)
+    choose_profile(menu, "p2")
+    menu.wait_view("home")
+    env.pg.wait_for_timeout(300)
+    check(started_profiles(menu) == ["start-profile"], f"a click sent {menu.js('window.__commands')}")
+    check(env.in_content_script("() => StreamCropSession.getAutoStartSuppressedKey()") is None,
+          "starting from the player menu kept automatic start suppressed")
+    env.close_crop()
+    wait_player_menu_closed(env)
+    click_button(env)
+    menu = wait_player_menu(env, "choose-profile")
+    wait_until(lambda: focused_hook(menu) == "radio:p2", "the active profile did not get the focus")
+    check(env.in_content_script("() => StreamCropSession.getAutoStartSuppressedKey()") is not None,
+          "closing the crop should suppress automatic start")
+    menu.js(COUNT_COMMANDS)
+    env.pg.keyboard.press(" ")
+    menu.wait_view("home")
+    env.pg.wait_for_timeout(300)
+    check(started_profiles(menu) == ["start-profile"], f"Space sent {menu.js('window.__commands')}")
+    check(env.in_content_script("() => StreamCropSession.getAutoStartSuppressedKey()") is None,
+          "starting from the player menu kept automatic start suppressed")
+
+
+@e2e
+def toolbar_menu_starts_the_crop_while_the_player_menu_loads(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    wait_button(env)
+    env.js("document.getElementById('v').remove()")
+    click_button(env)
+    menu = wait_player_menu(env, "loading")
+    wait_until(lambda: env.menu_state() == {"view": "starting", "waitingForVideo": True},
+               "the player menu did not wait for the video")
+    result = env.sw_tab_call("openCropInTab(tab.id)")
+    check(result == {"ok": True}, f"openCropInTab returned {result}")
+    env.js(RESTORE_VIDEO)
+    env.pg.wait_for_selector(CROP, state="attached", timeout=8000)
+    env.wait_drawing()
+    menu.wait_view("home")
+
+
+@e2e
+def player_menu_keeps_focus_when_the_profile_list_empties(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    click_button(env)
+    menu = wait_player_menu(env, "choose-profile")
+    wait_until(lambda: focused_hook(menu) == "radio:p1", "the active profile did not get the focus")
+    env.sw.evaluate("chrome.storage.local.remove('__stream_crop_profile:canala')")
+    env.pg.keyboard.press(" ")
+    menu.wait_view("empty")
+    wait_until(lambda: focused_hook(menu) == "select-frame",
+               f"the focus did not move to select frame, it is on {focused_hook(menu)}")
+
+
+@e2e
+def player_menu_reloads_when_a_new_frame_cannot_be_added(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two"])})
+    env.open_twitch()
+    click_button(env)
+    menu = wait_player_menu(env, "choose-profile")
+    env.seed({"__stream_crop_profile:canala": profile_store(["One", "Two", "Three"])})
+    menu.page.focus('.popup [data-menu="select-new-frame"]')
+    env.pg.keyboard.press("Enter")
+    wait_until(lambda: len(menu.js(CHOICES)) == 3, "the menu did not reload the profiles")
+    check(menu.hidden("select-new-frame"), "the new frame button stayed at the profile limit")
+    check(not env.exists(EDITOR), "the frame editor opened beyond the profile limit")
+    wait_until(lambda: focused_hook(menu) == "radio:p1",
+               f"the focus did not stay in the profile list, it is on {focused_hook(menu)}")
+
+
+@e2e
+def player_menu_explains_a_missing_video(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    wait_button(env)
+    env.js("document.getElementById('v').remove()")
+    click_button(env)
+    menu = wait_player_menu(env, None)
+    wait_status(menu, "Could not find the video")
+    check(not env.exists(CROP), "the crop started without a video")
+    env.js(RESTORE_VIDEO)
+    env.pg.wait_for_function("document.getElementById('v').videoWidth > 0")
+    menu.page.focus("#retry-open")
+    env.pg.keyboard.press("Enter")
+    menu.wait_view("choose-profile", "Try again did not show the profile list once the video was back")
+    wait_until(lambda: focused_hook(menu) == "radio:p1",
+               f"the focus did not reach the profile list, it is on {focused_hook(menu)}")
+
+
+FAIL_READS = """() => { globalThis.__get ??= chrome.storage.local.get;
+  chrome.storage.local.get = () => Promise.reject(new Error("storage failed")); }"""
+
+RESTORE_READS = "() => { chrome.storage.local.get = globalThis.__get; }"
+
+
+def forget_read_errors(env):
+    env.page_errors[:] = [error for error in env.page_errors if "could not read saved profiles" not in error]
+
+
+@e2e
+def player_menu_explains_unreadable_profiles(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    wait_button(env)
+    env.in_content_script(FAIL_READS)
+    click_button(env)
+    menu = wait_player_menu(env, None)
+    wait_status(menu, "Could not load your profiles")
+    forget_read_errors(env)
+    check(not env.exists(CROP), "the crop started without the saved profiles")
+    env.in_content_script(RESTORE_READS)
+    menu.page.focus("#retry-open")
+    env.pg.keyboard.press("Enter")
+    menu.wait_view("choose-profile", "Try again did not show the profile list")
+    wait_until(lambda: focused_hook(menu) == "radio:p1", "the active profile did not get the focus")
+    env.in_content_script(FAIL_READS)
+    env.pg.keyboard.press(" ")
+    wait_status(menu, "Could not load your profiles")
+    forget_read_errors(env)
+    env.in_content_script(RESTORE_READS)
+    result = env.sw_tab_call("openCropInTab(tab.id)")
+    check(result == {"ok": True}, f"openCropInTab returned {result}")
+    menu.wait_view("home")
+    wait_until(lambda: menu_focused(env, menu),
+               f"the focus did not reach the menu after the error, it is on {focused_hook(menu)}")
