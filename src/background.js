@@ -246,6 +246,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (isRuntimeMessage(message, "open-menu-from-player")) {
+    const windowId = sender.tab?.windowId;
+    if (!Number.isInteger(windowId) || windowId < 0) {
+      sendResponse({ ok: false, reason: "invalid-request" });
+      return false;
+    }
+    if (typeof chrome.action?.openPopup !== "function") {
+      sendResponse({ ok: false, reason: "unavailable" });
+      return false;
+    }
+
+    (async () => {
+      try {
+        await chrome.action.openPopup({ windowId });
+        sendResponse({ ok: true });
+      } catch {
+        sendResponse({ ok: false, reason: "unavailable" });
+      }
+    })();
+    return true;
+  }
+
   if (isRuntimeMessage(message, "test-open-crop") || isRuntimeMessage(message, "open-crop-from-player")) {
     const tabId = sender.tab?.id;
     const fromPlayer = isRuntimeMessage(message, "open-crop-from-player");

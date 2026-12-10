@@ -7,7 +7,8 @@ PLACE = """() => { const own = document.querySelectorAll('#reframe-player-button
   const element = own[0];
   const button = element.matches('button') ? element : element.querySelector('button');
   return { bar: element.parentElement.className, next: element.nextElementSibling?.outerHTML.slice(0, 80) ?? null,
-    label: button.getAttribute('aria-label'), title: button.title, classes: button.className,
+    label: button.getAttribute('aria-label'), title: button.title, pressed: button.getAttribute('aria-pressed'),
+    icon: button.querySelector('svg path')?.getAttribute('d') ?? null, classes: button.className,
     depth: element.querySelectorAll('*').length }; }"""
 
 
@@ -23,17 +24,12 @@ def click_button(env):
     env.pg.click(f"{BUTTON} button, button{BUTTON}", timeout=5000)
 
 
-def pressed(env):
-    return env.js(f"document.querySelector('{PLAYER_BUTTON}')?.getAttribute('aria-pressed') ?? null")
-
-
-def wait_pressed(env, value, message):
-    wait_until(lambda: pressed(env) == value, message)
-
-
-def check_button_focused(env):
-    check(env.js(f"document.activeElement?.matches('{PLAYER_BUTTON}') === true"),
-          f"the player button lost focus: {env.active_element()}")
+def wait_popup_open(env, message="clicking the player button did not open Reframe's native popup"):
+    popup_url = f"chrome-extension://{env.extension_id}/src/popup/popup.html"
+    wait_until(lambda: env.sw.evaluate("""async url => {
+        const contexts = await chrome.runtime.getContexts({ contextTypes: ['POPUP'], documentUrls: [url] });
+        return contexts.length === 1;
+    }""", popup_url), message)
 
 
 def check_native_control_over_crop(env, selector):
@@ -43,42 +39,27 @@ def check_native_control_over_crop(env, selector):
 
 
 @e2e
-def player_button_changes_zoom_state(env):
-    env.open_twitch()
-    wait_button(env)
-    button = env.pg.locator(PLAYER_BUTTON)
-    path = button.locator("svg path")
-    zoom_in = path.get_attribute("d")
-    check(zoom_in and button.get_attribute("aria-pressed") == "false", "expected the initial zoom-in icon")
-
-    for zoomed, label in ((True, "Show full stream"), (False, "Show zoomed region")):
-        env.in_content_script(f"""() => StreamCropPlayerButton.setZoomedRegionVisible(
-          document.querySelector('{PLAYER_BUTTON}'), {str(zoomed).lower()})""")
-        check(button.get_attribute("aria-pressed") == str(zoomed).lower(), "unexpected pressed state")
-        check(button.get_attribute("aria-label") == button.get_attribute("title") == label,
-              "unexpected action label or tooltip")
-        changed_path = path.get_attribute("d")
-        check(changed_path and (changed_path != zoom_in) == zoomed, "unexpected zoom icon")
-
-
-@e2e
-def twitch_player_button_opens_reframe(env):
+def twitch_player_button_opens_menu(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
     found = wait_button(env)
     check(found["bar"] == "player-controls__right-control-group", f"wrong bar: {found}")
     check('data-a-target="player-settings-button"' in env.js(
         f"document.querySelector('{BUTTON}').nextElementSibling.innerHTML"), f"not before the settings button: {found}")
-    check(found["label"] == "Show zoomed region" and found["title"] == "Show zoomed region", f"wrong label: {found}")
+    check(found["label"] == "Open Reframe menu" and found["title"] == "Open Reframe menu", f"wrong label: {found}")
+    check(found["pressed"] is None, f"the menu button should not have aria-pressed: {found}")
+    check(found["icon"], f"missing icon path: {found}")
     check(found["classes"] == "tw-button", f"the button should copy the neighbor classes: {found}")
     check(env.js(f"document.querySelector('{BUTTON}').className") == "tw-slot", "the wrapper should copy the neighbor")
+    check(env.popup_contexts() == 0, "the popup should start closed")
     click_button(env)
+    wait_popup_open(env)
     env.pg.wait_for_selector(CROP, state="attached")
     env.wait_drawing()
     check_native_control_over_crop(env, '[data-a-target="player-settings-button"]')
-    wait_until(lambda: pressed(env) == "true", "the button left the bar or the zoomed state while Reframe was open")
-    env.close_crop()
-    wait_until(lambda: pressed(env) == "false", "the button did not return to the closed state after closing Reframe")
+    after = place(env)
+    check(after["label"] == "Open Reframe menu" and after["pressed"] is None and after["icon"] == found["icon"],
+          f"the button changed while Reframe was open: {after}")
 
 
 @e2e
@@ -109,6 +90,7 @@ def youtube_player_button_sits_before_settings(env):
     env.js("window.__buildControls()")
     wait_until(lambda: place(env) and place(env) != "duplicated", "the button did not return on YouTube")
     click_button(env)
+    wait_popup_open(env)
     env.pg.wait_for_selector(CROP, state="attached")
     env.wait_drawing()
     check_native_control_over_crop(env, ".ytp-settings-button")
@@ -133,6 +115,7 @@ def kick_player_button_uses_the_fallback_anchor(env):
     check(found["bar"] == "kick-wrap" and found["classes"] == "kick-btn",
           f"the theatre fallback should anchor on the button, not its wrapper: {found}")
     click_button(env)
+    wait_popup_open(env)
     env.pg.wait_for_selector(CROP, state="attached")
     env.wait_drawing()
     check_native_control_over_crop(env, 'button[data-testid="video-player-theatre-mode"]')
@@ -140,128 +123,67 @@ def kick_player_button_uses_the_fallback_anchor(env):
 
 
 @e2e
-def player_button_toggles_the_open_crop(env):
+def player_button_stays_visible_across_reframe_states(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
-    wait_button(env)
-    click_button(env)
-    env.pg.wait_for_selector(CROP, state="attached")
-    env.wait_drawing()
-    wait_pressed(env, "true", "the button did not show the zoomed state")
-    found = place(env)
-    check(found["label"] == found["title"] == "Show full stream", f"wrong label with the region shown: {found}")
-
-    env.pg.locator(PLAYER_BUTTON).focus()
-    env.pg.keyboard.press("Enter")
-    wait_until(lambda: env.stream_visible() == "true", "the button did not show the full stream")
-    wait_pressed(env, "false", "the button did not switch to the full stream state")
-    check(place(env)["label"] == "Show zoomed region", f"wrong label with the stream shown: {place(env)}")
-    check_button_focused(env)
-    check(env.exists(BUTTON), "the button left the bar while the full stream was shown")
-
-    click_button(env)
-    wait_until(lambda: env.stream_visible() == "false", "the button did not return to the zoomed region")
-    wait_pressed(env, "true", "the button did not switch back to the zoomed state")
-    check_button_focused(env)
-    env.wait_drawing()
-    check(env.js(f"document.querySelectorAll('{ROOT}').length") == 1, "expected one overlay")
-
-
-@e2e
-def player_button_follows_other_view_changes(env):
-    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
-    env.open_twitch()
+    initial = wait_button(env)
     env.open_crop()
-    wait_button(env)
-    wait_pressed(env, "true", "the button did not show the zoomed state after opening from the popup")
     env.pg.wait_for_timeout(400)
     check(tip_place(env) is None, "the first-use tip appeared over the open crop")
 
-    env.click("[data-stream-crop-watch-stream]")
-    wait_until(lambda: env.stream_visible() == "true", "clicking the image did not show the full stream")
-    wait_pressed(env, "false", "the button did not follow the click on the image")
-    env.pg.keyboard.press("Escape")
-    wait_until(lambda: env.stream_visible() == "false", "Escape did not return to the zoomed region")
-    wait_pressed(env, "true", "the button did not follow the Escape key")
+    def check_unchanged(context):
+        current = place(env)
+        check(current and current != "duplicated", f"the button disappeared {context}: {current}")
+        check(current["label"] == "Open Reframe menu" and current["title"] == "Open Reframe menu",
+              f"unexpected label {context}: {current}")
+        check(current["pressed"] is None, f"unexpected aria-pressed {context}: {current}")
+        check(current["icon"] == initial["icon"], f"the icon changed {context}: {current}")
 
-    click_button(env)
-    wait_pressed(env, "false", "the button did not show the full stream")
-    menu = env.open_menu(expect="home")
-    menu.page.get_by_role("button", name="Return to crop", exact=True).click()
-    wait_until(lambda: env.stream_visible() == "false", "the popup did not return to the zoomed region")
-    wait_pressed(env, "true", "the button did not follow the popup")
-    menu.page.close()
-
-
-@e2e
-def player_button_hides_when_the_crop_cannot_toggle(env):
-    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
-    env.open_twitch()
-    env.open_crop()
-    wait_button(env)
+    check_unchanged("with the crop open")
 
     env.js("window.__showAd()")
     wait_until(lambda: env.stream_visible() == "true", "the ad did not show the full stream")
-    wait_until(lambda: not env.exists(BUTTON), "the button stayed during the ad break")
+    check_unchanged("during an ad break")
     env.js("window.__hideAd()")
     wait_until(lambda: env.stream_visible() == "false", "the crop did not come back after the ad")
-    wait_pressed(env, "true", "the button did not come back after the ad")
 
     env.js("window.savedVideo = document.querySelector('#v'); savedVideo.remove()")
     env.pg.locator(f'{ROOT}[data-stream-crop-suspended-state="true"]').wait_for(state="attached")
-    wait_until(lambda: not env.exists(BUTTON), "the button stayed while the crop was suspended")
+    check_unchanged("while suspended")
     env.js("document.querySelector('#player').prepend(savedVideo); savedVideo.play()")
-    wait_pressed(env, "true", "the button did not come back after the video returned")
+    wait_until(lambda: env.menu_state().get("suspended") is False, "the crop did not resume after the video returned")
 
     env.open_frame_editor()
-    wait_until(lambda: not env.exists(BUTTON), "the button stayed in the frame editor")
+    check_unchanged("in the frame editor")
 
 
 @e2e
-def player_button_returns_focus_to_the_full_window_crop(env):
-    store = profile_store(["One"])
-    store["profiles"][0]["viewMode"] = "fullscreen"
-    env.seed({"__stream_crop_profile:canala": store})
-    env.open_twitch()
-    env.open_crop()
-    wait_button(env)
-    wait_pressed(env, "true", "the button did not show the zoomed state")
-
-    env.pg.locator(PLAYER_BUTTON).focus()
-    env.pg.keyboard.press("Enter")
-    wait_until(lambda: env.stream_visible() == "true", "the button did not show the full stream")
-    wait_pressed(env, "false", "the button did not switch to the full stream state")
-    check_button_focused(env)
-
-    env.pg.keyboard.press("Enter")
-    wait_until(lambda: env.stream_visible() == "false", "the button did not return to the zoomed region")
-    check(env.menu_state()["viewMode"] == "fullscreen", "returning from the button left the entire window")
-    check(env.js(f"document.querySelector('{ROOT}').contains(document.activeElement)"),
-          f"focus stayed behind the full window crop: {env.active_element()}")
-
-
-@e2e
-def player_button_hides_during_an_ad_over_the_full_stream(env):
+def player_button_falls_back_when_open_popup_fails(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
-    env.open_crop()
     wait_button(env)
+    window_id = env.sw_tab_call("tab.windowId")
+    env.sw.evaluate("""() => {
+        globalThis.__openPopupCalls = [];
+        chrome.action.openPopup = (options) => {
+            globalThis.__openPopupCalls.push(options);
+            return Promise.reject(new Error('blocked'));
+        };
+    }""")
+
     click_button(env)
-    wait_until(lambda: env.stream_visible() == "true", "the button did not show the full stream")
-    wait_pressed(env, "false", "the button did not switch to the full stream state")
+    env.pg.wait_for_selector(CROP, state="attached")
+    env.wait_drawing()
+    calls = env.sw.evaluate("globalThis.__openPopupCalls")
+    check(calls == [{"windowId": window_id}], f"expected one openPopup call with windowId {window_id}, got {calls}")
+    check(env.popup_contexts() == 0, "no popup should have opened when openPopup rejected")
 
-    env.js("window.__showAd()")
-    wait_until(lambda: env.menu_state().get("adBreak") is True, "the ad break was not detected")
-    wait_until(lambda: not env.exists(BUTTON), "the button stayed during the ad break")
-    check(env.stream_visible() == "true", "the ad break hid the full stream")
-
-    env.js("window.__hideAd()")
-    wait_until(lambda: env.menu_state().get("adBreak") is False, "the ad break did not end")
-    wait_button(env, "the button did not come back after the ad")
-    wait_pressed(env, "false", "the button did not keep the full stream state after the ad")
-    env.pg.wait_for_timeout(300)
-    check(env.stream_visible() == "true", "the end of the ad changed the view chosen with the button")
-    check(env.menu_state()["manualStream"] is True, "the full stream stopped being the user's choice")
+    click_button(env)
+    wait_until(lambda: env.stream_visible() == "true", "fallback did not show the full stream")
+    click_button(env)
+    wait_until(lambda: env.stream_visible() == "false", "fallback did not return to the zoomed region")
+    calls = env.sw.evaluate("globalThis.__openPopupCalls")
+    check(len(calls) == 3, f"expected openPopup to be attempted on every click, got {calls}")
 
 
 TIP = "[data-stream-crop-player-tip]"
@@ -328,12 +250,25 @@ def player_tip_follows_the_player_controls(env):
 
 
 @e2e
-def player_button_without_profile_opens_the_editor(env):
+def player_button_without_profile_opens_menu(env):
     env.open_twitch()
     wait_until(lambda: tip_place(env), "the tip did not appear")
     click_button(env)
+    wait_popup_open(env)
+    wait_until(lambda: not env.exists(TIP), "the tip stayed after clicking the button")
+    wait_until(lambda: tip_seen(env) is True, "clicking the button did not mark it as seen")
+    check(env.toast() is None, f"unexpected toast: {env.toast()}")
+    check(env.stored() is None, "opening the menu should not save a profile")
+
+
+@e2e
+def player_button_without_profile_falls_back_to_editor(env):
+    env.open_twitch()
+    wait_until(lambda: tip_place(env), "the tip did not appear")
+    env.sw.evaluate("chrome.action.openPopup = undefined")
+    click_button(env)
     env.pg.wait_for_selector(EDITOR, timeout=5000)
     wait_until(lambda: not env.exists(TIP), "the tip stayed after clicking the button")
-    wait_until(lambda: tip_seen(env) is True, "clicking the button did not mark the tip as seen")
+    wait_until(lambda: tip_seen(env) is True, "clicking the button did not mark it as seen")
     check(env.toast() is None, f"unexpected toast: {env.toast()}")
     check(env.stored() is None, "opening the editor should not save a profile")

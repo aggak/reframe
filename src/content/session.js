@@ -32,9 +32,6 @@
   let startOperation = null;
   let autoStartSuppressedKey = null;
   let idleMenuState = CLOSED_MENU_STATE;
-  const modeListeners = new Set();
-  const menuStateListeners = new Set();
-  let menuStateNotifyQueued = false;
   const menuLink = globalThis.StreamCropMenuLink.create({
     getState: getMenuState,
     runCommand: runMenuCommand,
@@ -89,44 +86,10 @@
     });
     idleMenuState = CLOSED_MENU_STATE;
     publishMenuState();
-    notifyModeChange();
-  }
-
-  function notifyModeChange() {
-    for (const listener of modeListeners) {
-      try {
-        listener(currentMode);
-      } catch (error) {
-        console.error("Extension: a mode listener failed.", error);
-      }
-    }
   }
 
   function publishMenuState() {
     menuLink.publish();
-    if (menuStateNotifyQueued) return;
-    menuStateNotifyQueued = true;
-    queueMicrotask(() => {
-      menuStateNotifyQueued = false;
-      const state = getMenuState();
-      for (const listener of menuStateListeners) {
-        try {
-          listener(state);
-        } catch (error) {
-          console.error("Extension: a menu state listener failed.", error);
-        }
-      }
-    });
-  }
-
-  function onMenuStateChange(listener) {
-    menuStateListeners.add(listener);
-    return () => menuStateListeners.delete(listener);
-  }
-
-  function onModeChange(listener) {
-    modeListeners.add(listener);
-    return () => modeListeners.delete(listener);
   }
 
   function getCurrentMode() {
@@ -239,7 +202,6 @@
     idleMenuState = CLOSED_MENU_STATE;
     mode?.teardown();
     publishMenuState();
-    notifyModeChange();
   }
 
   function dismissCurrentMode() {
@@ -262,11 +224,11 @@
   globalThis.StreamCropSession = Object.freeze({
     t, resolvedUILanguage, ui, showPageToast, reportMissingProfileShortcut,
     getChannelProfileKey, getProfileKeyChannel, normalizeProfileName, createProfileStore,
-    normalizeProfileStore, setCurrentMode, getCurrentMode, onModeChange, clearCurrentMode, dismissCurrentMode,
+    normalizeProfileStore, setCurrentMode, getCurrentMode, clearCurrentMode, dismissCurrentMode,
     getAutoStartSuppressedKey, setAutoStartSuppressedKey, isStarting, beginStartOperation,
     endStartOperation, whenStartOperationEnds, loadProfileStore, startSavedMode, restartSavedMode,
     startModeFromProfileStore, getMenuState, setIdleMenuState, invalidateStaleEmptyMenu,
-    publishMenuState, onMenuStateChange,
+    publishMenuState,
     closeMenu: menuLink.close,
     isMenuOpen: () => menuLink.open
   });

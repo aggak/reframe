@@ -6,17 +6,15 @@
   const STANDARD_ICON = {
     size: 24,
     stroke: 2,
-    lens: "M16 10a6 6 0 1 1-12 0 6 6 0 1 1 12 0Z M14.25 14.25 20 20 M7.5 10h5",
-    plus: " M10 7.5v5"
+    path: "M16 10a6 6 0 1 1-12 0 6 6 0 1 1 12 0Z M14.25 14.25 20 20 M7.5 10h5 M10 7.5v5"
   };
   const TWITCH_ICON = {
     size: 20,
     stroke: 1.75,
-    lens: "M13.75 8.5a5.25 5.25 0 1 1-10.5 0 5.25 5.25 0 1 1 10.5 0Z M12.25 12.25 17 17 M6.25 8.5h4.5",
-    plus: " M8.5 6.25v4.5"
+    path: "M13.75 8.5a5.25 5.25 0 1 1-10.5 0 5.25 5.25 0 1 1 10.5 0Z M12.25 12.25 17 17 M6.25 8.5h4.5 M8.5 6.25v4.5"
   };
   const SYNC_DELAY_MS = 150;
-  const { t, getCurrentMode, onModeChange, getMenuState, onMenuStateChange } = globalThis.StreamCropSession;
+  const { t, getCurrentMode, getMenuState } = globalThis.StreamCropSession;
   const { isCandidatePage } = globalThis.StreamCropVideo;
   const site = globalThis.StreamCropSites.getCurrentSite();
   const icon = site.id === "twitch" ? TWITCH_ICON : STANDARD_ICON;
@@ -62,6 +60,7 @@
     svg.setAttribute("focusable", "false");
     svg.style.setProperty("pointer-events", "none");
     const path = document.createElementNS(SVG_NAMESPACE, "path");
+    path.setAttribute("d", icon.path);
     path.style.setProperty("fill", "none");
     path.style.setProperty("stroke", "currentColor");
     path.setAttribute("stroke-width", site.id === "kick" ? "2.25" : String(icon.stroke));
@@ -70,20 +69,15 @@
     return svg;
   }
 
-  function setZoomedRegionVisible(button, visible) {
-    const label = t(visible ? "Show full stream" : "Show zoomed region");
-    button.querySelector("svg path").setAttribute("d", icon.lens + (visible ? "" : icon.plus));
-    button.setAttribute("aria-pressed", String(visible));
-    button.setAttribute("aria-label", label);
-    button.title = label;
-  }
-
   function createButton(config, { slot, anchor }, onActivate) {
     const button = document.createElement("button");
+    const label = t("Open Reframe menu");
     button.type = "button";
     if (config.buttonClass) button.className = config.buttonClass;
     else copyClass(anchor, button);
     button.dataset.streamCropPlayerButton = "";
+    button.setAttribute("aria-label", label);
+    button.title = label;
 
     const referenceIcon = anchor.querySelector("svg");
     let iconParent = button;
@@ -99,7 +93,6 @@
       }
     }
     iconParent.append(createIcon(referenceIcon));
-    setZoomedRegionVisible(button, false);
 
     button.addEventListener("click", (event) => {
       event.preventDefault();
@@ -140,19 +133,7 @@
       getButton: () => (getCurrentMode() ? null : document.getElementById(BUTTON_ID))
     });
 
-    let shownState = null;
-
-    function getButtonState() {
-      if (!isCandidatePage()) return null;
-      if (!getCurrentMode()) return "closed";
-      const state = getMenuState();
-      if (state.view !== "crop" || state.suspended || state.adBreak) return null;
-      if (state.manualStream) return "stream";
-      return state.streamVisible ? null : "region";
-    }
-
-    function activate() {
-      tip?.markSeen();
+    function fallbackActivate() {
       const mode = getCurrentMode();
       if (!mode) {
         try {
@@ -160,41 +141,38 @@
         } catch {}
         return;
       }
-      const buttonState = getButtonState();
-      const command = buttonState === "region" ? "show-stream"
-        : buttonState === "stream" ? "return-to-crop" : null;
+      const state = getMenuState();
+      if (state.view !== "crop" || state.suspended || state.adBreak) return;
+      const command = state.manualStream ? "return-to-crop" : state.streamVisible ? null : "show-stream";
       if (!command || !mode.runMenuCommand) return;
       void Promise.resolve()
         .then(() => mode.runMenuCommand({ command, keepFocus: true }))
         .catch(() => {});
     }
 
-    function showState(buttonState) {
-      if (shownState === buttonState) return;
-      shownState = buttonState;
-      const button = element?.matches("button") ? element : element?.querySelector("button");
-      if (button) setZoomedRegionVisible(button, buttonState === "region");
+    async function activate() {
+      tip?.markSeen();
+      try {
+        const response = await chrome.runtime.sendMessage({ type: "open-menu-from-player" });
+        if (response?.ok === true) return;
+      } catch {}
+      fallbackActivate();
     }
 
     function remove() {
       element?.remove();
       element = null;
       nextSlot = null;
-      shownState = null;
     }
 
     function sync() {
       clearTimeout(timer);
       timer = undefined;
-      const buttonState = getButtonState();
-      if (!buttonState) {
+      if (!isCandidatePage()) {
         remove();
         return;
       }
-      if (element?.isConnected && element.nextElementSibling === nextSlot) {
-        showState(buttonState);
-        return;
-      }
+      if (element?.isConnected && element.nextElementSibling === nextSlot) return;
       const slotInfo = findSlot(config);
       if (!slotInfo) {
         if (element && !element.isConnected) element = null;
@@ -205,13 +183,9 @@
       if (!(element?.isConnected && element.parentElement === bar && element.nextElementSibling === slot)) {
         const stale = document.getElementById(BUTTON_ID);
         if (stale && stale !== element) stale.remove();
-        if (!element?.isConnected) {
-          element = createButton(config, slotInfo, activate);
-          shownState = null;
-        }
+        if (!element?.isConnected) element = createButton(config, slotInfo, activate);
         bar.insertBefore(element, slot);
       }
-      showState(buttonState);
     }
 
     function scheduleSync() {
@@ -220,18 +194,16 @@
     }
 
     function onMutations() {
-      if (!getButtonState()) return;
+      if (!isCandidatePage()) return;
       if (element?.isConnected && element.nextElementSibling === nextSlot) return;
       scheduleSync();
     }
 
     new MutationObserver(onMutations).observe(document.documentElement, { childList: true, subtree: true });
-    onModeChange(sync);
-    onMenuStateChange(sync);
     globalThis.navigation?.addEventListener?.("navigatesuccess", scheduleSync);
     window.addEventListener("popstate", scheduleSync);
     sync();
   }
 
-  globalThis.StreamCropPlayerButton = Object.freeze({ create, setZoomedRegionVisible });
+  globalThis.StreamCropPlayerButton = Object.freeze({ create });
 })();
