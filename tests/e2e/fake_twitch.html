@@ -69,8 +69,7 @@ window.__idleHideControls = (delayMs) => {
   const player = document.getElementById("player");
   let timer = null;
   const hide = () => { clearTimeout(timer); window.__hideControls(true); };
-  const wake = (event) => {
-    if (event && !event.isTrusted) return;
+  const wake = () => {
     window.__hideControls(false);
     clearTimeout(timer);
     timer = setTimeout(hide, delayMs);

@@ -419,6 +419,39 @@ def player_menu_keeps_twitch_controls_visible(env):
 
 
 @e2e
+def player_menu_closes_on_the_twitch_video_without_flashing_the_controls(env):
+    env.open_twitch()
+    wait_button(env)
+    env.js(f"window.__idleHideControls({IDLE_HIDE_MS})")
+    click_button(env)
+    wait_player_menu(env, None, container="#player")
+    point = player_point(env, "#player", 60, 60)
+    env.pg.mouse.move(point["x"], point["y"], steps=4)
+    env.pg.wait_for_timeout(IDLE_HIDE_MS * 1.6)
+    check(env.exists(PLAYER_MENU), "the Reframe menu closed while the pointer rested over the video")
+    check(not env.js("document.querySelector('.video-player__default-player').classList.contains('video-player__inactive')"),
+          "the Twitch player went idle while the Reframe menu was open, unlike its own menus")
+    env.js("""() => {
+        window.__closeFrames = [];
+        document.addEventListener('pointerdown', () => {
+            const sample = () => {
+                window.__closeFrames.push(window.__controlsHidden());
+                if (window.__closeFrames.length < 20) requestAnimationFrame(sample);
+            };
+            requestAnimationFrame(sample);
+        }, { capture: true, once: true });
+    }""")
+    env.pg.mouse.down()
+    env.pg.mouse.up()
+    wait_player_menu_closed(env, "a click on the video did not close the Reframe menu")
+    wait_until(lambda: len(env.js("window.__closeFrames")) >= 20, "the frames after the click were not sampled")
+    frames = env.js("window.__closeFrames")
+    check(not any(frames), f"the Twitch controls flashed hidden when the Reframe menu closed: {frames}")
+    wait_until(lambda: env.js("window.__controlsHidden()"),
+               "the Twitch controls never hid again after the Reframe menu closed", timeout=IDLE_HIDE_MS / 1000 + 3)
+
+
+@e2e
 @with_site_access
 def player_menu_keeps_youtube_controls_visible(env):
     env.open_site("youtube", "/watch?v=jNQXAC9IVRw")
