@@ -35,6 +35,7 @@
     let renderedName = "";
     let volumeDragging = false;
     let shown = false;
+    let choiceFocusLost = false;
     let announcedFeedbackId = 0;
     const undoStates = new WeakMap();
 
@@ -164,10 +165,11 @@
       } finally {
         pending = false;
         render();
+        if (choiceFocusLost) restoreChoiceFocus();
       }
     }
 
-    function createProfileSwitcher(name, addButton = null) {
+    function createProfileSwitcher(name, addButton = null, { command = "select-profile", describe = null } = {}) {
       const group = element("div", "menu-profiles");
       group.dataset.menu = `${name}-profile-switcher`;
       const options = element("div", "menu-profile-options");
@@ -176,15 +178,34 @@
       group.append(options);
       if (addButton) group.append(addButton);
       let signature = "";
-      options.addEventListener("change", (event) => {
+      function choose(event) {
         const choice = event.target;
         if (!(choice instanceof HTMLInputElement)) return;
         if (isBlocked(choice)) {
           render();
           return;
         }
-        void run("select-profile", { profileId: choice.value });
-      });
+        void run(command, { profileId: choice.value });
+      }
+      if (command === "start-profile") {
+        let navigating = false;
+        options.addEventListener("click", (event) => {
+          if (!navigating) choose(event);
+        });
+        options.addEventListener("keydown", (event) => {
+          if (!(event.target instanceof HTMLInputElement)) return;
+          if (event.key.startsWith("Arrow")) {
+            navigating = true;
+            setTimeout(() => { navigating = false; });
+            return;
+          }
+          if (event.key !== " " && event.key !== "Enter") return;
+          event.preventDefault();
+          if (!event.repeat) choose(event);
+        });
+      } else {
+        options.addEventListener("change", choose);
+      }
       return {
         element: group,
         render(profiles, controlState) {
@@ -199,6 +220,7 @@
               choice.value = profile.id;
               const text = element("span", "", profile.name);
               option.append(choice, text);
+              if (describe) option.append(element("kbd", "menu-profile-shortcut"));
               option.addEventListener("pointerenter", () => {
                 if (text.scrollWidth > text.clientWidth) option.title = profile.name;
                 else option.removeAttribute("title");
@@ -209,6 +231,11 @@
           for (const choice of options.querySelectorAll("input")) {
             choice.checked = choice.value === profiles.activeProfileId;
             setControlState(choice, controlState);
+            const detail = choice.parentElement.querySelector(".menu-profile-shortcut");
+            if (!detail) continue;
+            const profile = profiles.profiles.find(({ id }) => id === choice.value);
+            detail.textContent = describe(profile);
+            detail.hidden = !detail.textContent;
           }
         }
       };
@@ -219,7 +246,7 @@
     back.hidden = true;
     mark.before(back);
 
-    const notice = element("p", "menu-notice", t("Waiting for the Twitch video to reconnect…"));
+    const notice = element("p", "menu-notice", t("Waiting for the video to reconnect…"));
     notice.setAttribute("role", "status");
     notice.hidden = true;
 
@@ -324,6 +351,15 @@
     shortcutHint.append(shortcutLabel, shortcutKey);
     shortcutHint.hidden = true;
 
+    const choiceText = element("p", "menu-empty-text", t("Choose a profile to enlarge the stream."));
+    const choiceSwitcher = createProfileSwitcher("choose", null, {
+      command: "start-profile",
+      describe: (profile) => shortcuts?.find(({ shortcutSlot }) => shortcutSlot === profile.shortcutSlot)
+        ?.shortcut ?? ""
+    });
+    const selectNewFrame = createButton("Select new frame", "crop", { kind: "secondary" });
+    selectNewFrame.dataset.menu = "select-new-frame";
+
     const feedback = element("div", "menu-feedback");
     feedback.dataset.menu = "feedback";
     feedback.hidden = true;
@@ -341,13 +377,15 @@
       home: element("div", "menu-view"),
       profiles: element("div", "menu-view"),
       display: element("div", "menu-view"),
-      empty: element("div", "menu-view")
+      empty: element("div", "menu-view"),
+      "choose-profile": element("div", "menu-view")
     };
     const links = { profiles: profilesLink, display: displayLink };
     views.home.append(homeSwitcher.element, stream, list, closeList);
     views.profiles.append(profilesSwitcher.element, form, shortcutLine, autoStart.label);
     views.display.append(expandWindow.label, expandHint, thumbnail.row);
     views.empty.append(emptyText, selectFrame, shortcutHint);
+    views["choose-profile"].append(choiceText, choiceSwitcher.element, selectNewFrame);
     for (const [key, node] of Object.entries(views)) {
       node.dataset.view = key;
       node.hidden = true;
@@ -589,23 +627,34 @@
       shortcutHint.hidden = false;
     }
 
+    function renderChoice() {
+      choiceSwitcher.render(state.profiles, { busy: pending });
+      selectNewFrame.hidden = state.canAddProfile !== true;
+      setControlState(selectNewFrame, { busy: pending });
+    }
+
+    function getCurrentView() {
+      return state.view === "empty" || state.view === "choose-profile" ? state.view : view;
+    }
+
     function render() {
       if (!state) return;
       const feedbackHadFocus = document.activeElement === feedbackAction;
-      const current = state.view === "empty" ? "empty" : view;
+      const current = getCurrentView();
       for (const [key, node] of Object.entries(views)) node.hidden = key !== current;
       container.dataset.view = current;
-      back.hidden = current === "empty" || current === "home";
+      back.hidden = current === "empty" || current === "choose-profile" || current === "home";
       mark.hidden = !back.hidden;
       heading.textContent = current === "profiles" ? t("Profiles")
         : current === "display" ? t("Display") : t("Reframe");
       context.textContent = current === "profiles"
         ? t("{total} of {count}", { total: state.profiles.profiles.length, count: state.profiles.limit })
         : state.channel ?? "";
-      if (current === "empty") {
+      if (current === "empty" || current === "choose-profile") {
         notice.hidden = true;
         container.setAttribute("aria-busy", String(pending));
-        renderEmpty();
+        if (current === "empty") renderEmpty();
+        else renderChoice();
       } else {
         const controlState = { unavailable: state.suspended, busy: pending || state.busy };
         notice.hidden = !state.suspended;
@@ -617,10 +666,34 @@
       renderFeedback();
       if (feedbackHadFocus && (feedback.hidden || feedbackAction.hidden)) {
         const controls = current === "empty" ? [selectFrame]
+          : current === "choose-profile" ? [selectNewFrame]
           : current === "home" ? [profilesLink, closeView, playPause] : [back];
         controls.find((control) => !control.disabled && !isBlocked(control))
           ?.focus({ preventScroll: true });
       }
+    }
+
+    function focusHome() {
+      const checked = homeSwitcher.element.hidden ? null : homeSwitcher.element.querySelector("input:checked");
+      [checked, profilesLink, closeView, playPause]
+        .find((control) => control && !control.disabled && !isBlocked(control) && control.checkVisibility())
+        ?.focus({ preventScroll: true });
+    }
+
+    function restoreChoiceFocus() {
+      const current = getCurrentView();
+      if (current === "empty") {
+        selectFrame.focus({ preventScroll: true });
+      } else if (current !== "choose-profile") {
+        focusHome();
+      } else if (!views["choose-profile"].contains(document.activeElement)
+        || !document.activeElement.checkVisibility()) {
+        [views["choose-profile"].querySelector("input:checked"), selectNewFrame]
+          .find((control) => control && !control.disabled && control.checkVisibility())
+          ?.focus({ preventScroll: true });
+      }
+      const active = document.activeElement;
+      choiceFocusLost = !container.contains(active) || !active.checkVisibility();
     }
 
     onActivate(back, () => show("home", { focus: true }));
@@ -639,6 +712,7 @@
     onActivate(mute, () => { void send("toggle-mute"); });
     onActivate(feedbackAction, () => { void send("feedback-action"); });
     onActivate(selectFrame, () => { void run("select-frame"); });
+    onActivate(selectNewFrame, () => { void run("select-frame"); });
     volumeInput.addEventListener("input", () => {
       void send("set-volume", { value: volumeInput.valueAsNumber });
     });
@@ -718,17 +792,23 @@
 
     return {
       setState(next) {
+        const choiceHadFocus = views["choose-profile"].contains(document.activeElement);
         state = next;
-        if (next.view === "empty") {
+        if (next.view === "empty" || next.view === "choose-profile") {
           view = "home";
           creating = false;
         }
         render();
         if (!shown && next.view === "empty") selectFrame.focus({ preventScroll: true });
+        if (!shown && next.view === "choose-profile") {
+          views["choose-profile"].querySelector("input:checked")?.focus({ preventScroll: true });
+        }
+        if (choiceHadFocus || choiceFocusLost) restoreChoiceFocus();
         shown = true;
       },
       hide() {
         shown = false;
+        choiceFocusLost = false;
         back.hidden = true;
         mark.hidden = false;
         heading.textContent = t("Reframe");

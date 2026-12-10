@@ -3,6 +3,23 @@
   padding: var(--sc-space-5);
 }
 
+:root[data-stream-crop-embedded="true"],
+:root[data-stream-crop-embedded="true"] body {
+  background: transparent;
+}
+
+:root[data-stream-crop-embedded="true"] {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+:root[data-stream-crop-embedded="true"] .popup {
+  max-width: 100%;
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-panel);
+  background: var(--sc-panel);
+}
+
 .popup[data-phase="loading"] {
   min-block-size: 13rem;
 }
@@ -64,6 +81,10 @@
   animation: status-appear var(--sc-motion-fast) var(--sc-ease) 300ms both;
 }
 
+:root[data-stream-crop-embedded="true"] .status[data-state="loading"]:not([data-immediate="true"]) {
+  animation: none;
+}
+
 @keyframes status-appear {
   from {
     opacity: 0;
@@ -121,10 +142,50 @@
   margin-block-start: var(--sc-space-6);
 }
 
+.site-access {
+  display: contents;
+}
+
+.site-access[hidden] {
+  display: none;
+}
+
 .actions .button {
   width: 100%;
   white-space: normal;
   text-wrap: balance;
+}
+
+.site-hint {
+  --sc-control-size: var(--sc-control-compact);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sc-space-1) var(--sc-space-3);
+  margin-block-start: var(--sc-space-5);
+  padding-block-start: var(--sc-space-3);
+  border-block-start: 1px solid var(--sc-border-subtle);
+}
+
+.site-hint p {
+  flex: 1 1 10rem;
+  min-width: 0;
+  font-size: var(--sc-font-caption);
+  line-height: var(--sc-line-tight);
+  text-wrap: pretty;
+}
+
+.site-hint-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--sc-space-1);
+  margin-inline: calc(-1 * var(--sc-space-3));
+}
+
+.site-hint .button {
+  padding-inline: var(--sc-space-3);
+  font-size: var(--sc-font-small);
 }
 
 .menu,
@@ -284,6 +345,22 @@
 .menu-profile:has(> input[data-unavailable]) {
   opacity: var(--sc-opacity-disabled);
   cursor: not-allowed;
+}
+
+[data-menu="choose-profile-switcher"] > .menu-profile-options {
+  grid-auto-flow: row;
+}
+
+[data-menu="choose-profile-switcher"] .menu-profile {
+  justify-content: space-between;
+  gap: var(--sc-space-3);
+}
+
+.menu-profile > .menu-profile-shortcut {
+  flex: 0 0 auto;
+  color: var(--sc-muted);
+  font: inherit;
+  font-size: var(--sc-font-caption);
 }
 
 .menu-profiles > .button {
@@ -631,7 +708,8 @@
   text-wrap: pretty;
 }
 
-.menu-view > [data-menu="select-frame"] {
+.menu-view > [data-menu="select-frame"],
+.menu-view > [data-menu="select-new-frame"] {
   width: 100%;
   white-space: normal;
 }
@@ -709,6 +787,7 @@
 @media (pointer: coarse) {
   .popup,
   .menu,
+  .site-hint,
   .popup-header .button {
     --sc-control-size: var(--sc-control-touch);
   }

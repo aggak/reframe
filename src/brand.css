@@ -1,6 +1,8 @@
 :root[data-stream-crop-page],
 #__stream_crop_root,
-[data-stream-crop-page-toast] {
+[data-stream-crop-page-toast],
+[data-stream-crop-player-tip],
+[data-stream-crop-player-menu] {
   --sc-bg: #121918;
   --sc-panel: #1b2523;
   --sc-raised: #293632;
@@ -95,7 +97,8 @@
 @media (prefers-contrast: more) {
   :root[data-stream-crop-page],
   #__stream_crop_root,
-  [data-stream-crop-page-toast] {
+  [data-stream-crop-page-toast],
+  [data-stream-crop-player-tip] {
     --sc-border: #a0b9ad;
     --sc-border-subtle: #7e968b;
     --sc-muted: #d9e8e0;
@@ -106,7 +109,8 @@
 @media (forced-colors: active) {
   :root[data-stream-crop-page],
   #__stream_crop_root,
-  [data-stream-crop-page-toast] {
+  [data-stream-crop-page-toast],
+  [data-stream-crop-player-tip] {
     --sc-bg: Canvas;
     --sc-panel: Canvas;
     --sc-raised: ButtonFace;

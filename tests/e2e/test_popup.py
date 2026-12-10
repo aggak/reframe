@@ -21,16 +21,19 @@ def wait_error(page):
 def popup_outside_twitch_offers_to_open_twitch(env):
     page = env.popup({"id": UNKNOWN_TAB_ID, "url": "https://example.com/"})
     state = wait_error(page)
-    check(state["title"] == "Open a Twitch stream", f"unexpected title {state['title']!r}")
-    check(state["actions"] == ["open-twitch"], f"unexpected actions {state['actions']}")
+    check(state["title"] == "Open a stream or video", f"unexpected title {state['title']!r}")
+    check(state["actions"] == ["open-site", "site-access"], f"unexpected actions {state['actions']}")
+    href = page.evaluate("document.querySelector('#open-site').href")
+    check(href == "https://www.twitch.tv/directory", f"unexpected link {href!r}")
 
 
 @e2e
-def popup_outside_channel_explains_live_only(env):
-    for path in ("/directory", "/login", "/popout/gaules/chat", "/gaules/about", "/gaules/clip/abc"):
+def popup_outside_channel_explains_where_it_works(env):
+    for path in ("/directory", "/login", "/popout/gaules/chat", "/gaules/about", "/gaules/clip/abc",
+                 "/videos", "/videos/abc"):
         page = env.popup({"id": UNKNOWN_TAB_ID, "url": f"https://www.twitch.tv{path}"})
         state = wait_error(page)
-        check(state["title"] == "Open a live channel", f"unexpected title {state['title']!r} for {path}")
+        check(state["title"] == "Open a channel or video", f"unexpected title {state['title']!r} for {path}")
         check(state["actions"] == [], f"there should be no actions for {path}, got {state['actions']}")
         page.close()
 
@@ -57,7 +60,7 @@ def popup_waits_for_the_video_and_explains_when_it_never_comes(env):
     env.open_twitch()
     env.js("document.getElementById('v').remove()")
     menu = env.open_menu(expect="loading")
-    wait_until(lambda: popup_state(menu.page)["description"] == "Waiting for the Twitch video to load…",
+    wait_until(lambda: popup_state(menu.page)["description"] == "Waiting for the video to load…",
                "the popup did not say it was waiting for the video")
     state = wait_until(lambda: (s := popup_state(menu.page))["state"] == "error" and s,
                        "the popup kept waiting for a video that never came", timeout=16)

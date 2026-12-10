@@ -7,15 +7,18 @@
   );
   const t = core.createTranslator(resolvedUILanguage);
   const ui = globalThis.StreamCropUI.create({ t });
-  const { findMainVideo } = globalThis.StreamCropVideo;
+  const { findMainVideo, getChannelProfileKey } = globalThis.StreamCropVideo;
+  const site = globalThis.StreamCropSites.getCurrentSite();
   const { settleProfileWrites } = globalThis.StreamCropProfileStorage;
   const { showPageToast } = globalThis.StreamCropPageToast.create({
     t, resolvedUILanguage, setButtonContent: ui.setButtonContent
   });
-  const getChannelProfileKey = () => core.getChannelProfileKey(location.pathname);
-  const getProfileKeyChannel = (profileKey) => (
-    (profileKey ?? "").replace(core.PROFILE_KEY_PREFIX, "")
-  );
+  const getProfileKeyChannel = (profileKey) => {
+    const scope = site.getScope();
+    return scope && scope.key === profileKey
+      ? scope.label
+      : (profileKey ?? "").replace(core.PROFILE_KEY_PREFIX, "");
+  };
   const normalizeProfileName = (name, fallback = t("Profile")) => (
     core.normalizeProfileName(name, fallback)
   );
@@ -25,6 +28,9 @@
   const startSelection = (...args) => globalThis.StreamCropFrameEditor.start(...args);
   const CLOSED_MENU_STATE = Object.freeze({ view: "closed" });
   const STARTING_MENU_STATE = Object.freeze({ view: "starting" });
+  const DONE = Object.freeze({ ok: true });
+  const BUSY = Object.freeze({ ok: false, reason: "busy" });
+  const NOT_READY = Object.freeze({ ok: false, reason: "not-ready" });
   let currentMode = null;
   let startOperation = null;
   let autoStartSuppressedKey = null;
@@ -50,24 +56,112 @@
 
   function runMenuCommand(message) {
     if (currentMode) return currentMode.runMenuCommand?.(message);
-    if (message.command !== "select-frame" || idleMenuState.view !== "empty" || startOperation) return null;
+    if (startOperation) return null;
+    const { command } = message;
+    const choosing = idleMenuState.view === "choose-profile";
+    if (command === "select-frame" && idleMenuState.view === "empty") return selectFirstFrame();
+    if (command === "select-frame" && choosing && idleMenuState.canAddProfile) return selectNewFrame();
+    if (command === "start-profile" && choosing) return startChosenProfile(message.profileId);
+    return null;
+  }
+
+  function getIdleMenuProfileKey() {
     const profileKey = getChannelProfileKey();
-    if (!profileKey || idleMenuState.channel !== getProfileKeyChannel(profileKey)) {
-      return { ok: false, reason: "not-ready" };
-    }
+    return profileKey && idleMenuState.channel === getProfileKeyChannel(profileKey) ? profileKey : null;
+  }
+
+  function selectFirstFrame() {
+    const profileKey = getIdleMenuProfileKey();
     const video = findMainVideo();
-    if (!video) return { ok: false, reason: "not-ready" };
+    if (!profileKey || !video) return NOT_READY;
+    autoStartSuppressedKey = null;
     startSelection(video, { profileKey });
-    return { ok: true };
+    return DONE;
+  }
+
+  async function selectNewFrame() {
+    const profileKey = getIdleMenuProfileKey();
+    if (!profileKey || !findMainVideo()) return NOT_READY;
+    const operation = beginStartOperation();
+    if (!operation) return BUSY;
+    try {
+      await settleProfileWrites(profileKey);
+      const result = await loadProfileStore(profileKey);
+      if (!result.ok) {
+        setIdleMenuState({ view: "error", reason: "storage" });
+        return { ok: false, reason: "storage" };
+      }
+      const video = findMainVideo();
+      const profileStore = core.appendNewProfile(result.store, t);
+      if (currentMode || profileKey !== getChannelProfileKey()) return NOT_READY;
+      if (!video || !profileStore) {
+        await showProfileChoice(profileKey);
+        return NOT_READY;
+      }
+      autoStartSuppressedKey = null;
+      startSelection(video, { profileKey, profileStore });
+      return DONE;
+    } finally {
+      endStartOperation(operation);
+    }
+  }
+
+  async function startChosenProfile(profileId) {
+    const choice = idleMenuState.profiles;
+    if (typeof profileId !== "string" || !choice.profiles.some(({ id }) => id === profileId)) {
+      return { ok: false, reason: "unknown-profile" };
+    }
+    const profileKey = getIdleMenuProfileKey();
+    if (!profileKey) return NOT_READY;
+    const operation = beginStartOperation();
+    if (!operation) return BUSY;
+    autoStartSuppressedKey = null;
+    try {
+      const outcome = await startSavedMode(profileKey, { profileId, reportStorageError: false });
+      if (outcome === "started" || currentMode) return DONE;
+      if (outcome === "storage-error") {
+        setIdleMenuState({ view: "error", reason: "storage" });
+        return { ok: false, reason: "storage" };
+      }
+      if (profileKey === getChannelProfileKey()) await showProfileChoice(profileKey);
+      return { ok: false, reason: outcome === "missing" ? "unknown-profile" : "not-ready" };
+    } finally {
+      endStartOperation(operation);
+    }
+  }
+
+  async function showProfileChoice(profileKey) {
+    await settleProfileWrites(profileKey);
+    const result = await loadProfileStore(profileKey);
+    if (currentMode || profileKey !== getChannelProfileKey()) return;
+    const channel = getProfileKeyChannel(profileKey);
+    if (!result.ok) {
+      setIdleMenuState({ view: "error", reason: "storage" });
+    } else if (!result.store?.profiles.length) {
+      setIdleMenuState({ view: "empty", channel });
+    } else {
+      const { store } = result;
+      setIdleMenuState({
+        view: "choose-profile",
+        channel,
+        canAddProfile: store.profiles.length < core.MAX_PROFILES_PER_CHANNEL,
+        profiles: Object.freeze({
+          activeProfileId: store.activeProfileId,
+          profiles: Object.freeze(store.profiles.map(({ id, name, shortcutSlot }) => (
+            Object.freeze({ id, name, shortcutSlot })
+          )))
+        })
+      });
+    }
   }
 
   function setIdleMenuState(state) {
     idleMenuState = state.view === "closed" ? CLOSED_MENU_STATE : Object.freeze({ ...state });
-    menuLink.publish();
+    publishMenuState();
   }
 
   function invalidateStaleEmptyMenu() {
-    if (idleMenuState.view === "empty"
+    if ((idleMenuState.view === "empty" || idleMenuState.view === "choose-profile")
       && idleMenuState.channel !== getProfileKeyChannel(getChannelProfileKey())) {
       setIdleMenuState(CLOSED_MENU_STATE);
     }
@@ -82,6 +176,10 @@
       syncMenuPresence, activateProfileShortcut
     });
     idleMenuState = CLOSED_MENU_STATE;
+    publishMenuState();
+  }
+
+  function publishMenuState() {
     menuLink.publish();
   }
 
@@ -106,7 +204,7 @@
     const operation = {};
     operation.finished = new Promise((resolve) => { operation.finish = resolve; });
     startOperation = operation;
-    menuLink.publish();
+    publishMenuState();
     return operation;
   }
 
@@ -114,7 +212,7 @@
     if (startOperation !== operation) return;
     startOperation = null;
     operation.finish();
-    menuLink.publish();
+    publishMenuState();
   }
 
   function whenStartOperationEnds() {
@@ -130,7 +228,9 @@
 
   async function startSavedMode(
     profileKey = getChannelProfileKey(),
-    { reportStorageError = true, shortcutSlot = null, requireAutoStart = false } = {}
+    {
+      reportStorageError = true, shortcutSlot = null, profileId = null, requireAutoStart = false
+    } = {}
   ) {
     await settleProfileWrites(profileKey);
     const result = await loadProfileStore(profileKey);
@@ -151,23 +251,24 @@
     const currentVideo = findMainVideo();
     if (!currentVideo) return "stale";
 
-    let shortcutActiveProfileChanged = false;
-    if (shortcutSlot !== null) {
-      const shortcutProfile = result.store?.profiles.find(
-        (profile) => profile.shortcutSlot === shortcutSlot
-      );
-      if (!shortcutProfile) {
-        reportMissingProfileShortcut(shortcutSlot);
+    let chosenProfile = null;
+    let activeProfileChanged = false;
+    if (shortcutSlot !== null || profileId !== null) {
+      chosenProfile = result.store?.profiles.find((profile) => (
+        profileId !== null ? profile.id === profileId : profile.shortcutSlot === shortcutSlot
+      ));
+      if (!chosenProfile) {
+        if (shortcutSlot !== null) reportMissingProfileShortcut(shortcutSlot);
         return "missing";
       }
-      shortcutActiveProfileChanged = result.store.activeProfileId !== shortcutProfile.id;
-      result.store.activeProfileId = shortcutProfile.id;
+      activeProfileChanged = result.store.activeProfileId !== chosenProfile.id;
+      result.store.activeProfileId = chosenProfile.id;
     }
 
     if (!startModeFromProfileStore(currentVideo, profileKey, result.store)) return "missing";
-    if (shortcutSlot !== null) {
-      await currentMode?.activateProfileShortcut?.(shortcutSlot, {
-        persistActiveSelection: shortcutActiveProfileChanged
+    if (chosenProfile) {
+      await currentMode?.activateProfileShortcut?.(chosenProfile.shortcutSlot, {
+        persistActiveSelection: activeProfileChanged
       });
     }
     return "started";
@@ -194,7 +295,7 @@
     currentMode = null;
     idleMenuState = CLOSED_MENU_STATE;
     mode?.teardown();
-    menuLink.publish();
+    publishMenuState();
   }
 
   function dismissCurrentMode() {
@@ -220,8 +321,9 @@
     normalizeProfileStore, setCurrentMode, getCurrentMode, clearCurrentMode, dismissCurrentMode,
     getAutoStartSuppressedKey, setAutoStartSuppressedKey, isStarting, beginStartOperation,
     endStartOperation, whenStartOperationEnds, loadProfileStore, startSavedMode, restartSavedMode,
+    showProfileChoice,
     startModeFromProfileStore, getMenuState, setIdleMenuState, invalidateStaleEmptyMenu,
-    publishMenuState: menuLink.publish,
+    publishMenuState,
     closeMenu: menuLink.close,
     isMenuOpen: () => menuLink.open
   });

@@ -3,6 +3,7 @@
 
   function create({ video, t, showFeedback, onChange }) {
     const { clamp, createEventScope } = globalThis.StreamCropCore;
+    const { audioControls, setPageVolume } = globalThis.StreamCropSites.getCurrentSite();
     const events = createEventScope();
     let playbackIntent = null;
     let playbackIntentTimer = null;
@@ -70,31 +71,67 @@
     }
 
     function findStreamAudioControl(selector) {
-      const player = video.closest('[data-a-target="video-player"], .video-player');
+      const player = video.closest(audioControls.player);
       return player?.querySelector(selector) ?? null;
     }
 
     function toggleMute() {
-      const button = findStreamAudioControl('[data-a-target="player-mute-unmute-button"]');
+      if (!audioControls) {
+        video.muted = !video.muted;
+        notify();
+        return;
+      }
+      const button = findStreamAudioControl(audioControls.mute);
       if (button && !button.disabled) {
         button.click();
       } else {
-        showFeedback(t("Twitch audio controls are temporarily unavailable."), "error");
+        showFeedback(t("The player audio controls are temporarily unavailable."), "error");
       }
+      notify();
+    }
+
+    function setVideoVolume(volume) {
+      if (volume > 0 && video.muted) {
+        const button = audioControls ? findStreamAudioControl(audioControls.mute) : null;
+        if (button && !button.disabled) {
+          button.click();
+        } else {
+          video.muted = false;
+        }
+      }
+      video.volume = volume;
+    }
+
+    async function setPlayerVolume(volume) {
+      let response = null;
+      try {
+        response = await chrome.runtime.sendMessage({ type: "set-page-volume", volume });
+      } catch {}
+      if (destroyed || response?.ok === true) return;
+      setVideoVolume(volume);
       notify();
     }
 
     function setVolume(value) {
       const nextVolume = clamp(Number(value), 0, 1);
       if (!Number.isFinite(nextVolume)) return;
-      const slider = findStreamAudioControl('input[data-a-target="player-volume-slider"]');
+      if (!audioControls?.volume) {
+        if (setPageVolume) {
+          void setPlayerVolume(nextVolume);
+        } else {
+          setVideoVolume(nextVolume);
+        }
+        notify();
+        return;
+      }
+      const slider = findStreamAudioControl(audioControls.volume);
       if (slider && !slider.disabled) {
         const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
         setValue.call(slider, String(nextVolume));
         slider.dispatchEvent(new Event("input", { bubbles: true }));
         slider.dispatchEvent(new Event("change", { bubbles: true }));
       } else {
-        showFeedback(t("Twitch audio controls are temporarily unavailable."), "error");
+        showFeedback(t("The player audio controls are temporarily unavailable."), "error");
       }
       notify();
     }

@@ -1,16 +1,23 @@
 (() => {
   if (globalThis.StreamCropAdBreak) return;
 
-  const AD_MARKERS = '[data-a-target="video-ad-countdown"], [data-a-target="video-ad-label"]';
-  const PLAYER = '[data-a-target="video-player"]';
   const SCAN_DELAY_MS = 150;
   const POLL_MS = 2000;
 
+  function createInert() {
+    return { refresh() {}, playing: false, destroy() {} };
+  }
+
   function create({ onChange } = {}) {
+    const site = globalThis.StreamCropSites.getCurrentSite();
+    if (site.createAdBreakWatcher) return site.createAdBreakWatcher({ onChange });
+    if (!site.adMarkers) return createInert();
+    const { player: PLAYER, markers: AD_MARKERS, playerAttributes = null } = site.adMarkers;
     let destroyed = false;
     let playing = false;
     let player = null;
     let observer = null;
+    let attributeObserver = null;
     let scanTimer = null;
     let pollTimer = null;
 
@@ -30,10 +37,16 @@
       if (next === player) return;
       observer?.disconnect();
       observer = null;
+      attributeObserver?.disconnect();
+      attributeObserver = null;
       player = next;
       if (!player) return;
       observer = new MutationObserver(scheduleScan);
       observer.observe(player, { childList: true, subtree: true });
+      if (playerAttributes) {
+        attributeObserver = new MutationObserver(scheduleScan);
+        attributeObserver.observe(player, { attributes: true, attributeFilter: [...playerAttributes] });
+      }
     }
 
     function scheduleScan() {
@@ -66,6 +79,8 @@
         clearTimeout(scanTimer);
         observer?.disconnect();
         observer = null;
+        attributeObserver?.disconnect();
+        attributeObserver = null;
         player = null;
       }
     };

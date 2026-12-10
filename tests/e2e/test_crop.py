@@ -281,7 +281,7 @@ def shortcut_wait_ends_when_leaving_channel(env):
     env.open_twitch()
     env.js("document.querySelector('#v').remove()")
     env.send({"type": "activate-profile-shortcut", "shortcutSlot": 1})
-    wait_until(lambda: env.toast() == "Waiting for the Twitch video to load…", "missing waiting notice")
+    wait_until(lambda: env.toast() == "Waiting for the video to load…", "missing waiting notice")
     env.js("window.__goto('/directory', false)")
     wait_until(lambda: env.toast() is None, "the abandoned shortcut left a notice in the directory")
 

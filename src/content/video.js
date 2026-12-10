@@ -1,16 +1,17 @@
 (() => {
   if (globalThis.StreamCropVideo) return;
   const core = globalThis.StreamCropCore;
-  const getChannelProfileKey = () => core.getChannelProfileKey(location.pathname);
+  const sites = globalThis.StreamCropSites;
+  const site = sites.getCurrentSite();
+  const getChannelProfileKey = () => site.getScope()?.key ?? null;
+  const isCandidatePage = () => sites.isCandidatePage(site, location.href);
 
   function findMainVideo() {
     let mainVideo;
     let largestArea = 0;
     for (const video of document.querySelectorAll("video")) {
       const rect = video.getBoundingClientRect();
-      const isSecondaryPlayer = Boolean(video.closest(
-        ".persistent-player__border--mini, .pbyp-player-instance, #pbyp-player-instance"
-      ));
+      const isSecondaryPlayer = site.isSecondaryVideo(video);
       const hasLoadedSource = video.readyState >= HTMLMediaElement.HAVE_METADATA
         && video.videoWidth > 0
         && video.videoHeight > 0;
@@ -96,13 +97,16 @@
     let checkTimer;
     let followUpTimer;
     let lastUrl = location.href;
+    let lastProfileKey = profileKey;
 
     async function checkConnection() {
       if (stopped || reconnecting) return;
 
       const nextProfileKey = getChannelProfileKey();
+      lastProfileKey = nextProfileKey;
       if (!nextProfileKey) {
         setOffChannel?.(true);
+        if (isCandidatePage()) scheduleCheck(500, false);
         return;
       }
       setOffChannel?.(false);
@@ -168,14 +172,22 @@
     function onMutations(records) {
       const urlChanged = location.href !== lastUrl;
       if (urlChanged) lastUrl = location.href;
+      const nextProfileKey = getChannelProfileKey();
+      const scopeChanged = nextProfileKey !== lastProfileKey;
+      if (scopeChanged) lastProfileKey = nextProfileKey;
       const videoTreeChanged = records.some(({ addedNodes, removedNodes }) => (
         [...addedNodes, ...removedNodes].some(nodeContainsVideo)
       ));
-      if (urlChanged || videoTreeChanged) scheduleCheck();
+      if (urlChanged || videoTreeChanged || scopeChanged) scheduleCheck();
     }
 
     const observer = new MutationObserver(onMutations);
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["href", "video-id"]
+    });
     const navigationApi = globalThis.navigation;
     events.listen(navigationApi, "navigatesuccess", onNavigationChange);
     events.listen(window, "popstate", onNavigationChange);
@@ -193,6 +205,48 @@
       observer.disconnect();
       events.clear();
     };
+  }
+
+  function waitForProfileKey(timeoutMs = 12000) {
+    const immediateKey = getChannelProfileKey();
+    if (immediateKey || !isCandidatePage()) return Promise.resolve(immediateKey);
+    const startUrl = location.href;
+
+    return new Promise((resolve) => {
+      let finished = false;
+      let checkFrame = null;
+      let timeout;
+
+      function finish(profileKey = null) {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timeout);
+        if (checkFrame !== null) cancelAnimationFrame(checkFrame);
+        observer.disconnect();
+        resolve(profileKey);
+      }
+
+      function check() {
+        checkFrame = null;
+        if (location.href !== startUrl) {
+          finish(getChannelProfileKey());
+          return;
+        }
+        const profileKey = getChannelProfileKey();
+        if (profileKey) finish(profileKey);
+      }
+
+      const observer = new MutationObserver(() => {
+        if (!finished && checkFrame === null) checkFrame = requestAnimationFrame(check);
+      });
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["href", "video-id"]
+      });
+      timeout = setTimeout(() => finish(), timeoutMs);
+    });
   }
 
   function getVisibleVideoRect(video) {
@@ -250,6 +304,7 @@
   }
 
   globalThis.StreamCropVideo = Object.freeze({
+    getChannelProfileKey, isCandidatePage, waitForProfileKey,
     findMainVideo, waitForMainVideo, createAutoReconnectMonitor,
     getVisibleVideoRect, drawCropFrame, getVideoThumbnailLayout
   });

@@ -39,17 +39,25 @@
       </section>
 
       <div class="actions" id="popup-actions" hidden>
-        <a class="button primary" id="open-twitch" href="https://www.twitch.tv/directory" target="_blank" rel="noopener noreferrer" hidden>
+        <a class="button primary" id="open-site" target="_blank" rel="noopener noreferrer" hidden>
           Open Twitch
         </a>
+        <span class="site-access" id="site-access" hidden></span>
         <button class="button primary" id="reload-page" type="button" hidden>Reload page</button>
         <button class="button secondary" id="retry-open" type="button" hidden>Try again</button>
       </div>
 
       <div class="menu" id="popup-menu" hidden></div>
+
+      <aside class="site-hint" id="site-hint" aria-labelledby="site-hint-text" hidden>
+        <p id="site-hint-text"></p>
+        <div class="site-hint-actions" id="site-hint-actions"></div>
+      </aside>
     </main>
 
     <script src="../core.js"></script>
+    <script src="../site-adapters.js"></script>
+    <script src="../site-access.js"></script>
     <script src="../ui.js"></script>
     <script src="menu.js"></script>
     <script src="popup.js"></script>

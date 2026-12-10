@@ -1,15 +1,15 @@
 # Reframe Privacy Policy
 
-Last updated: December 3, 2026
+Last updated: December 9, 2026
 
-Reframe enlarges a region you select in a Twitch stream.
+Reframe enlarges a region you select in a stream or video on Twitch, YouTube or Kick.
 
 ## Saved profiles and preferences
 
 Reframe saves profiles and preferences in the extension’s local storage on your device.
 These include profile names, crop coordinates, display modes, thumbnail settings,
 the active profile and per-channel automatic start.
-The channel identifier from the open Twitch page keeps profiles separate by channel.
+The channel identifier from the open page keeps profiles separate by channel and by site.
 
 Saved data is not synchronized to other devices and stays until you remove it or uninstall
 Reframe. Delete an individual profile in **Profiles**, or use **Delete all data** on the
@@ -28,8 +28,12 @@ developer server, analytics, telemetry or advertising.
 ## Permissions
 
 - `storage` saves profiles and preferences on your device.
-- `scripting` starts the interface in a Twitch tab you already have open.
+- `scripting` starts the interface in a tab you already have open and, after you allow
+  YouTube or Kick, registers it to start on that site's pages.
 - `https://www.twitch.tv/*` limits access to Twitch pages.
+- `https://www.youtube.com/*` and `https://kick.com/*` are optional. Chrome asks for each one
+  only when you choose to use Reframe on that site, and you can remove the access at any time
+  in the extension's site access settings, which stops Reframe on that site.
 
 ## Limited Use
 
@@ -40,4 +44,4 @@ for personalized advertising, transfer it for unrelated purposes or allow humans
 
 Open an issue at <https://github.com/aggak/reframe/issues>.
 
-Reframe is not affiliated with, sponsored by or endorsed by Twitch.
+Reframe is not affiliated with, sponsored by or endorsed by Twitch, YouTube or Kick.

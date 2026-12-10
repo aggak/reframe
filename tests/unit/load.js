@@ -30,8 +30,14 @@ function loadCore(globals = {}) {
   return context.StreamCropCore;
 }
 
+function loadSites(globals = {}) {
+  const context = runScript(createContext(globals), "src/core.js");
+  runScript(context, "src/site-adapters.js");
+  return { core: context.StreamCropCore, sites: context.StreamCropSites };
+}
+
 function plain(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
 
-module.exports = { ROOT, readSource, createContext, runScript, loadCore, plain };
+module.exports = { ROOT, readSource, createContext, runScript, loadCore, loadSites, plain };

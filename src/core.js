@@ -4,6 +4,7 @@
   const ROOT_ID = "__stream_crop_root";
   const PROFILE_KEY_PREFIX = "__stream_crop_profile:";
   const MENU_PORT_NAME = "reframe-menu";
+  const PLAYER_MENU_CHANNEL = "reframe-player-menu";
   const PROFILE_STORE_VERSION = 3;
   const DEFAULT_PROFILE_ID = "default";
   const THUMBNAIL_CORNERS = Object.freeze(["bottom-right", "bottom-left", "top-left", "top-right"]);
@@ -21,14 +22,6 @@
   const LEGACY_KEY_PREFIX = "__twitch_facecam_";
   const LEGACY_PROFILE_KEY_PREFIX = `${LEGACY_KEY_PREFIX}profile:`;
   const RETIRED_CHANNEL_POINTS_KEY_PREFIX = "__stream_crop_channel_points";
-  const RESERVED_TWITCH_PATHS = new Set([
-    "bits", "browse", "clip", "collections", "communities", "community",
-    "creatorcamp", "dashboard", "directory", "downloads", "drops", "embed",
-    "event", "following", "friends", "inventory", "jobs", "login", "messages",
-    "moderator", "p", "popout", "prime", "products", "search", "settings",
-    "signup", "store", "subscriptions", "team", "teams", "turbo", "u",
-    "videos", "wallet"
-  ]);
 
   const PT_BR_MESSAGES = {
     "Reframe": "Reframe",
@@ -36,11 +29,11 @@
     "Adjust crop": "Ajustar recorte",
     "Frame preview": "Prévia do enquadramento",
     "Check the frame before saving.": "Confira o enquadramento antes de salvar.",
-    "Open a Twitch stream and wait for the video to load.": "Abra uma transmissão da Twitch e aguarde o vídeo carregar.",
-    "Waiting for the Twitch video to load…": "Aguardando o vídeo da Twitch carregar…",
-    "Start the Twitch stream before opening Reframe.": "Inicie a transmissão da Twitch para abrir o Reframe.",
+    "Open a stream or video and wait for it to load.": "Abra uma transmissão ou vídeo e aguarde o carregamento.",
+    "Waiting for the video to load…": "Aguardando o vídeo carregar…",
+    "Start the video before opening Reframe.": "Inicie o vídeo para abrir o Reframe.",
     "Reload the page to try loading your saved profiles again.": "Recarregue a página para tentar carregar os perfis novamente.",
-    "Enlarged region of the Twitch stream": "Região ampliada da transmissão da Twitch",
+    "Enlarged region of the video": "Região ampliada do vídeo",
     "Cancel": "Cancelar",
     "Use the entire window": "Usar toda a janela",
     "Display": "Exibição",
@@ -135,11 +128,18 @@
     "Profile restored": "Perfil restaurado",
     "Could not restore the profile.": "Não foi possível restaurar o perfil.",
     "Opening Reframe": "Abrindo o Reframe",
-    "Open a Twitch stream": "Abra uma transmissão da Twitch",
-    "Reframe works on live Twitch channels.": "O Reframe funciona em canais ao vivo da Twitch.",
+    "Open Reframe menu": "Abrir o menu do Reframe",
+    "Open Reframe here to enlarge part of the video": "Abra o Reframe por aqui para ampliar uma parte do vídeo",
+    "Open a stream or video": "Abra uma transmissão ou vídeo",
+    "Reframe works on Twitch, YouTube and Kick.": "O Reframe funciona na Twitch, no YouTube e na Kick.",
     "Open Twitch": "Abrir a Twitch",
-    "Open a live channel": "Abra um canal ao vivo",
-    "Reframe only works on live streams.": "O Reframe só funciona em transmissões ao vivo.",
+    "Allow {site}": "Liberar {site}",
+    "To use it on YouTube or Kick, allow access to the site once.": "Para usar no YouTube ou na Kick, libere o acesso ao site uma única vez.",
+    "To use it on {site}, allow access to the site once.": "Para usar no site {site}, libere o acesso a ele uma única vez.",
+    "Access not allowed": "Acesso não liberado",
+    "Without access to {site}, Reframe cannot enlarge its videos.": "Sem acesso ao site {site}, o Reframe não consegue ampliar os vídeos.",
+    "Open a channel or video": "Abra um canal ou vídeo",
+    "Reframe works on live streams and videos.": "O Reframe funciona em transmissões ao vivo e vídeos.",
     "Could not start on this tab": "Não foi possível iniciar nesta aba",
     "Reload the page and try again.": "Recarregue a página e tente novamente.",
     "Reload page": "Recarregar a página",
@@ -169,8 +169,8 @@
     "bottom left corner": "canto inferior esquerdo",
     "top left corner": "canto superior esquerdo",
     "top right corner": "canto superior direito",
-    "Twitch audio controls are temporarily unavailable.": "Os controles de áudio da Twitch estão indisponíveis no momento.",
-    "Waiting for the Twitch video to reconnect…": "Aguardando a reconexão do vídeo da Twitch…",
+    "The player audio controls are temporarily unavailable.": "Os controles de áudio do player estão indisponíveis no momento.",
+    "Waiting for the video to reconnect…": "Aguardando a reconexão do vídeo…",
     "Reopen Reframe to load the profiles changed in another tab.": "Reabra o Reframe para carregar os perfis alterados em outra aba.",
     "Shortcut {number}": "Atalho {number}",
     "checking…": "verificando…",
@@ -183,6 +183,18 @@
     "Finish the current task before switching profiles.": "Conclua a tarefa atual antes de trocar de perfil.",
     "Could not open Chrome shortcut settings.": "Não foi possível abrir as configurações de atalhos do Chrome.",
     "Ad break: showing the full stream": "Intervalo comercial: mostrando a transmissão inteira",
+    "Choose a profile to enlarge the stream.": "Escolha um perfil para ampliar a transmissão.",
+    "Select new frame": "Selecionar novo enquadramento",
+    "Reframe also works on {site}.": "O Reframe também funciona no site {site}.",
+    "Reframe also works on YouTube and Kick.": "O Reframe também funciona no YouTube e na Kick.",
+    "Welcome to Reframe": "Boas-vindas ao Reframe",
+    "Enlarge the part of a stream or video you want to follow.": "Amplie a parte da transmissão ou do vídeo que você quer acompanhar.",
+    "Where it works": "Onde funciona",
+    "Checking access…": "Verificando o acesso…",
+    "Ready to use": "Pronto para usar",
+    "Needs your permission": "Precisa da sua permissão",
+    "Keep Reframe at hand": "Deixe o Reframe à mão",
+    "Chrome keeps new extensions in the puzzle piece menu next to the address bar. Open it and click the pin beside Reframe to keep its icon on the toolbar.": "O Chrome guarda as extensões novas no menu da peça de quebra-cabeça, ao lado da barra de endereço. Abra esse menu e clique no alfinete ao lado do Reframe para deixar o ícone dele na barra de ferramentas.",
   };
   const MESSAGE_CATALOGS = Object.freeze({ "pt-BR": Object.freeze(PT_BR_MESSAGES) });
 
@@ -202,16 +214,6 @@
         Object.hasOwn(replacements, token) ? String(replacements[token]) : match
       ));
     };
-  }
-
-  function getChannelProfileKey(pathname = "") {
-    const segments = String(pathname).split("/").filter(Boolean);
-    if (segments.length !== 1) return null;
-    const channel = segments[0].toLowerCase();
-    if (RESERVED_TWITCH_PATHS.has(channel) || !/^[a-z0-9_]+$/.test(channel)) {
-      return null;
-    }
-    return `${PROFILE_KEY_PREFIX}${channel}`;
   }
 
   function createEventScope() {
@@ -381,6 +383,22 @@
     };
   }
 
+  function appendNewProfile(store, translate = (message) => message) {
+    const profiles = Array.isArray(store?.profiles) ? store.profiles : [];
+    const shortcutSlot = getAvailableProfileShortcutSlot(profiles);
+    const source = profiles.find(({ id }) => id === store?.activeProfileId) ?? profiles[0];
+    if (!source || shortcutSlot === null || profiles.length >= MAX_PROFILES_PER_CHANNEL) return null;
+    const usedNames = new Set(profiles.map(({ name }) => String(name).toLocaleLowerCase("en")));
+    let number = shortcutSlot;
+    let name = normalizeProfileName(translate("Profile {number}", { number }));
+    while (usedNames.has(name.toLocaleLowerCase("en"))) {
+      number += 1;
+      name = normalizeProfileName(translate("Profile {number}", { number }));
+    }
+    const profile = { ...source, crop: { ...source.crop }, id: createProfileId(), name, shortcutSlot };
+    return { ...store, activeProfileId: profile.id, profiles: [...profiles, profile] };
+  }
+
   function normalizeProfileStore(stored, translate = (message) => message) {
     if (!stored) return null;
     if (![2, PROFILE_STORE_VERSION].includes(stored.version) || !Array.isArray(stored.profiles)) {
@@ -469,6 +487,7 @@
     ROOT_ID,
     PROFILE_KEY_PREFIX,
     MENU_PORT_NAME,
+    PLAYER_MENU_CHANNEL,
     PROFILE_STORE_VERSION,
     DEFAULT_PROFILE_ID,
     MAX_PROFILES_PER_CHANNEL,
@@ -484,7 +503,6 @@
     clamp,
     resolveUILanguage,
     createTranslator,
-    getChannelProfileKey,
     createEventScope,
     normalizeCrop,
     resizeSelectionCrop,
@@ -502,6 +520,7 @@
     createProfileId,
     getAvailableProfileShortcutSlot,
     createProfileStore,
+    appendNewProfile,
     normalizeProfileStore,
     stringifyCanonicalStorageValue,
     getOwnedStorageKeys,

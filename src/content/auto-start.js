@@ -6,12 +6,15 @@
     isStarting, beginStartOperation, endStartOperation, loadProfileStore,
     startModeFromProfileStore, invalidateStaleEmptyMenu
   } = globalThis.StreamCropSession;
-  const { findMainVideo } = globalThis.StreamCropVideo;
+  const { findMainVideo, isCandidatePage } = globalThis.StreamCropVideo;
+  const SCOPE_RETRY_MS = 500;
+  const SCOPE_RETRIES = 24;
 
   function createAutoStartMonitor() {
     let checkTimer;
     let followUpTimer;
     let checkInProgress = false;
+    let scopeRetries = SCOPE_RETRIES;
 
     async function checkAutoStart() {
       checkTimer = undefined;
@@ -19,8 +22,13 @@
       let operation = null;
 
       const profileKey = getChannelProfileKey();
-      if (getAutoStartSuppressedKey() && profileKey !== getAutoStartSuppressedKey()) {
+      const suppressedKey = getAutoStartSuppressedKey();
+      if (suppressedKey && profileKey && profileKey !== suppressedKey) {
         setAutoStartSuppressedKey(null);
+      }
+      if (!profileKey && isCandidatePage() && scopeRetries > 0) {
+        scopeRetries -= 1;
+        scheduleCheck(SCOPE_RETRY_MS, false);
       }
       if (!profileKey || profileKey === getAutoStartSuppressedKey()) return;
 
@@ -64,6 +72,7 @@
     }
 
     function onNavigationChange() {
+      scopeRetries = SCOPE_RETRIES;
       invalidateStaleEmptyMenu();
       scheduleCheck();
     }

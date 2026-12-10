@@ -87,7 +87,7 @@
     suspendedNotice.hidden = true;
     suspendedNotice.setAttribute("role", "status");
     suspendedNotice.setAttribute("aria-live", "polite");
-    suspendedMessage.textContent = t("Waiting for the Twitch video to reconnect…");
+    suspendedMessage.textContent = t("Waiting for the video to reconnect…");
     selection.hidden = true;
 
     cancelSelectionButton.setAttribute("aria-keyshortcuts", "Escape");

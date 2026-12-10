@@ -282,6 +282,8 @@
         channel,
         suspended: state.cropSuspended,
         manualStream: isManualStream(),
+        streamVisible: state.streamVisible,
+        adBreak: adBreakPlaying,
         busy: state.profileActionInProgress,
         viewMode: state.viewMode,
         profiles: getProfileState(),
@@ -349,7 +351,11 @@
       switch (command) {
         case "return-to-crop":
           if (!isManualStream()) return NOT_READY;
-          returnToCrop();
+          returnToCrop(message);
+          return DONE;
+        case "show-stream":
+          if (state.streamVisible) return NOT_READY;
+          onWatchStreamClick(message);
           return DONE;
         case "select-profile":
           return await switchProfile(message.profileId) ? DONE : { ok: false, reason: "storage" };
@@ -417,17 +423,17 @@
       renderFrame();
     }
 
-    function onWatchStreamClick() {
+    function onWatchStreamClick({ keepFocus = false } = {}) {
       if (state.streamVisible || state.cropSuspended || state.cropOffChannel
         || state.profileActionInProgress) return;
       setStreamVisible(true);
-      root.focus({ preventScroll: true });
+      if (!keepFocus) root.focus({ preventScroll: true });
       viewNavigation.showHint();
     }
 
-    function returnToCrop() {
+    function returnToCrop({ keepFocus = false } = {}) {
       setStreamVisible(false);
-      viewNavigation.button.focus({ preventScroll: true });
+      if (!keepFocus || getRootViewMode() !== "player") viewNavigation.button.focus({ preventScroll: true });
     }
 
     const playerResizeObserver = typeof ResizeObserver === "function"
@@ -495,6 +501,7 @@
         if (!state.active) return;
         adBreakPlaying = playing;
         syncAdBreakView();
+        publishMenuState();
       }
     });
     syncAdBreakView();

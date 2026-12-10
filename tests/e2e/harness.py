@@ -1,4 +1,5 @@
 import json
+import shutil
 import tempfile
 import time
 from pathlib import Path
@@ -7,7 +8,17 @@ ROOT = "#__stream_crop_root"
 CROP = f"{ROOT}[data-stream-crop-stream-visible]"
 EDITOR = f"{ROOT}[data-stream-crop-frame-editor]"
 PROFILE_KEY = "__stream_crop_profile:"
-FAKE_PAGE = (Path(__file__).parent / "fake_twitch.html").read_text(encoding="utf-8")
+HERE = Path(__file__).parent
+FAKE_PAGE = (HERE / "fake_twitch.html").read_text(encoding="utf-8")
+FAKE_YOUTUBE = (HERE / "fake_youtube.html").read_text(encoding="utf-8")
+FAKE_KICK = (HERE / "fake_kick.html").read_text(encoding="utf-8")
+SITE_ORIGINS = {
+    "twitch": "https://www.twitch.tv",
+    "youtube": "https://www.youtube.com",
+    "kick": "https://kick.com",
+}
+SITE_SCRIPT_IDS = {"reframe-site-youtube", "reframe-site-kick"}
+WELCOME_PATH = "/src/welcome/welcome.html"
 
 
 class TestFailure(AssertionError):
@@ -106,29 +117,70 @@ class Menu:
         wait_until(self.closed, message)
 
 
+def copy_with_site_access(extension, folder):
+    target = Path(folder) / "extension"
+    shutil.copytree(extension, target, ignore=shutil.ignore_patterns(".git", "tests", "__pycache__"))
+    manifest_path = target / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["host_permissions"] = manifest["host_permissions"] + manifest["optional_host_permissions"]
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return str(target)
+
+
 class Env:
-    def __init__(self, playwright, extension):
+    def __init__(self, playwright, extension, site_access=False, keep_welcome=False, language="en-US"):
         self._profile_dir = tempfile.TemporaryDirectory(prefix="reframe-e2e-")
+        self._extension_dir = None
+        if site_access:
+            self._extension_dir = tempfile.TemporaryDirectory(prefix="reframe-e2e-ext-", dir="/var/tmp")
+            extension = copy_with_site_access(extension, self._extension_dir.name)
         self.extension = extension
         self.page_errors = []
         self.ctx = playwright.chromium.launch_persistent_context(
-            self._profile_dir.name, channel="chromium", headless=True, locale="en-US",
+            self._profile_dir.name, channel="chromium", headless=True, locale=language,
             viewport={"width": 1400, "height": 800},
             args=[f"--disable-extensions-except={extension}", f"--load-extension={extension}",
-                  "--autoplay-policy=no-user-gesture-required", "--lang=en-US"])
+                  "--autoplay-policy=no-user-gesture-required", f"--lang={language}"])
         self.ctx.route("https://www.twitch.tv/**",
                        lambda route: route.fulfill(status=200, content_type="text/html", body=FAKE_PAGE))
+        self.ctx.route("https://www.youtube.com/**",
+                       lambda route: route.fulfill(status=200, content_type="text/html", body=FAKE_YOUTUBE))
+        self.ctx.route("https://kick.com/**",
+                       lambda route: route.fulfill(status=200, content_type="text/html", body=FAKE_KICK))
         self.ctx.route("https://example.com/**",
                        lambda route: route.fulfill(status=200, content_type="text/html", body="<p>example</p>"))
         self.sw = self.ctx.service_workers[0] if self.ctx.service_workers else self.ctx.wait_for_event("serviceworker")
         self.extension_id = self.sw.url.split("/")[2]
         self.pg = None
+        self.site = "twitch"
+        self.welcome = self.watch(self.wait_welcome())
+        if not keep_welcome:
+            self.welcome.close()
+            self.welcome = None
+        if site_access:
+            ids = {script["id"] for script in self.registered_scripts()}
+            check(ids == SITE_SCRIPT_IDS, f"the site scripts were not registered at startup, got {ids}")
+
+    def is_welcome(self, page):
+        return page.url.startswith(f"chrome-extension://{self.extension_id}{WELCOME_PATH}")
+
+    def welcome_pages(self):
+        return [page for page in self.ctx.pages if self.is_welcome(page)]
+
+    def wait_welcome(self, timeout=10.0):
+        pages = wait_until(lambda: self.sw.evaluate("0") == 0 and self.welcome_pages(),
+                           "the welcome page did not open after the install", timeout=timeout)
+        check(len(pages) == 1, f"expected one welcome page, got {len(pages)}")
+        pages[0].wait_for_load_state()
+        return pages[0]
 
     def close(self):
         try:
             self.ctx.close()
         finally:
             self._profile_dir.cleanup()
+            if self._extension_dir is not None:
+                self._extension_dir.cleanup()
 
     def watch(self, page):
         page.on("pageerror", lambda error: self.page_errors.append(f"{page.url}: {error}"))
@@ -144,17 +196,45 @@ class Env:
         return self.sw.evaluate("key => chrome.storage.local.get(key)", key).get(key)
 
     def open_twitch(self, path="/canala"):
+        return self.open_site("twitch", path)
+
+    def open_site(self, site, path, wait_for_script=True):
         page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
         self.watch(page)
-        page.goto("https://www.twitch.tv" + path)
-        page.wait_for_function("document.getElementById('v').videoWidth > 0")
-        wait_until(self.content_script_ready, "content script did not load")
+        self.site = site
+        page.goto(SITE_ORIGINS[site] + path)
+        page.wait_for_function("[...document.querySelectorAll('video')].some(video => video.videoWidth > 0)")
         self.pg = page
+        if wait_for_script:
+            wait_until(self.content_script_ready, "content script did not load")
         return page
 
+    def extensions_page(self):
+        page = self.ctx.new_page()
+        page.goto(f"chrome://extensions/?id={self.extension_id}")
+        return page
+
+    def set_site_access(self, site, allowed):
+        page = self.extensions_page()
+        try:
+            method = "addHostPermission" if allowed else "removeHostPermission"
+            page.evaluate(f"([id, host]) => chrome.developerPrivate.{method}(id, host)",
+                          [self.extension_id, SITE_ORIGINS[site] + "/*"])
+        finally:
+            page.close()
+
+    def has_site_access(self, site):
+        return self.sw.evaluate("origin => chrome.permissions.contains({origins: [origin]})",
+                                SITE_ORIGINS[site] + "/*")
+
+    def registered_scripts(self):
+        return self.sw.evaluate("queueSiteScriptsSync().then(() => chrome.scripting.getRegisteredContentScripts())"
+                                ".then(scripts => scripts.map(({id, matches}) => ({id, matches})))")
+
     def sw_tab_call(self, expression):
+        url = SITE_ORIGINS[self.site] + "/*"
         return self.sw.evaluate(
-            "(async () => { const [tab] = await chrome.tabs.query({url: 'https://www.twitch.tv/*'});"
+            f"(async () => {{ const [tab] = await chrome.tabs.query({{url: {json.dumps(url)}}});"
             f" return await ({expression}); }})()")
 
     def in_content_script(self, function):
@@ -279,3 +359,20 @@ TESTS = []
 def e2e(function):
     TESTS.append(function)
     return function
+
+
+def with_site_access(function):
+    function.site_access = True
+    return function
+
+
+def keep_welcome(function):
+    function.keep_welcome = True
+    return function
+
+
+def with_language(language):
+    def decorate(function):
+        function.language = language
+        return function
+    return decorate

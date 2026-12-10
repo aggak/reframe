@@ -1,14 +1,23 @@
-importScripts("core.js");
+importScripts("core.js", "site-adapters.js");
 
 const {
   PROFILE_KEY_PREFIX,
   LEGACY_KEY_PREFIX,
   LEGACY_PROFILE_KEY_PREFIX,
   RETIRED_CHANNEL_POINTS_KEY_PREFIX,
-  getChannelProfileKey,
   isRuntimeMessage
 } = globalThis.StreamCropCore;
-const POPUP_URL = chrome.runtime.getURL("src/popup/popup.html");
+const { sites, matchSite, isCandidatePage } = globalThis.StreamCropSites;
+const CONTENT_SCRIPT = chrome.runtime.getManifest().content_scripts[0];
+const SITE_SCRIPT_ID_PREFIX = "reframe-site-";
+const OPTIONAL_SITES = sites.filter((site) => site.optionalOrigins);
+const injections = new Map();
+let siteScriptsSync = Promise.resolve();
+let siteAccessOpening = Promise.resolve();
+const PENDING_SITE_ACCESS_KEY = "pendingSiteAccess";
+const SITE_ACCESS_WAIT_MS = 5 * 60 * 1000;
+const WELCOME_URL = chrome.runtime.getURL("src/welcome/welcome.html");
+const POPUP_PATH = new URL(chrome.runtime.getURL("src/popup/popup.html")).pathname;
 const RETIRED_STORAGE_KEYS = new Set([
   "__stream_crop_view_hint_seen",
   "__stream_crop_onboarding_complete"
@@ -17,6 +26,18 @@ const PROFILE_SHORTCUT_COMMANDS = Object.freeze({
   "activate-profile-1": 1,
   "activate-profile-2": 2,
   "activate-profile-3": 3
+});
+
+function openWelcomeOnInstall({ reason } = {}) {
+  if (reason !== chrome.runtime.OnInstalledReason.INSTALL) return Promise.resolve(false);
+  return chrome.tabs.create({ url: WELCOME_URL }).then(() => true, (error) => {
+    console.error("Extension: could not open the welcome page.", error);
+    return false;
+  });
+}
+
+chrome.runtime.onInstalled.addListener((details) => {
+  void openWelcomeOnInstall(details);
 });
 
 chrome.runtime.onInstalled.addListener(async () => {
@@ -51,14 +72,109 @@ chrome.commands.onCommand.addListener((command, tab) => {
   });
 });
 
+function hasSiteAccess(site) {
+  if (!site?.optionalOrigins) return Promise.resolve(Boolean(site));
+  return chrome.permissions.contains({ origins: [...site.optionalOrigins] });
+}
+
+function getSiteScript(site) {
+  return {
+    id: `${SITE_SCRIPT_ID_PREFIX}${site.id}`,
+    matches: [...site.optionalOrigins],
+    css: CONTENT_SCRIPT.css,
+    js: CONTENT_SCRIPT.js,
+    runAt: CONTENT_SCRIPT.run_at,
+    persistAcrossSessions: true
+  };
+}
+
+function sameList(first = [], second = []) {
+  return first.length === second.length && first.every((value, index) => value === second[index]);
+}
+
+async function syncSiteScripts() {
+  const registered = await chrome.scripting.getRegisteredContentScripts();
+  const registeredById = new Map(registered.map((script) => [script.id, script]));
+  const wantedIds = new Set();
+  for (const site of OPTIONAL_SITES) {
+    if (!await hasSiteAccess(site)) continue;
+    const script = getSiteScript(site);
+    wantedIds.add(script.id);
+    const current = registeredById.get(script.id);
+    if (!current) {
+      await chrome.scripting.registerContentScripts([script]);
+    } else if (!sameList(current.js, script.js) || !sameList(current.css, script.css)
+      || !sameList(current.matches, script.matches) || current.runAt !== script.runAt) {
+      await chrome.scripting.updateContentScripts([script]);
+    }
+  }
+  const staleIds = registered
+    .map(({ id }) => id)
+    .filter((id) => id.startsWith(SITE_SCRIPT_ID_PREFIX) && !wantedIds.has(id));
+  if (staleIds.length) await chrome.scripting.unregisterContentScripts({ ids: staleIds });
+}
+
+function queueSiteScriptsSync() {
+  siteScriptsSync = siteScriptsSync
+    .then(syncSiteScripts)
+    .catch((error) => console.error("Extension: could not update the site scripts.", error));
+  return siteScriptsSync;
+}
+
+async function injectContentScript(tabId, { skipIfLoaded }) {
+  if (skipIfLoaded) {
+    const [frame] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => globalThis.__streamCropLoaded === true
+    });
+    if (frame?.result === true) return;
+  }
+  await chrome.scripting.insertCSS({ target: { tabId }, files: CONTENT_SCRIPT.css });
+  await chrome.scripting.executeScript({ target: { tabId }, files: CONTENT_SCRIPT.js });
+}
+
+function ensureContentScript(tabId, { skipIfLoaded = false } = {}) {
+  let pending = injections.get(tabId);
+  if (!pending) {
+    pending = injectContentScript(tabId, { skipIfLoaded }).finally(() => injections.delete(tabId));
+    injections.set(tabId, pending);
+  }
+  return pending;
+}
+
+async function injectIntoOpenTabs(site) {
+  const tabs = await chrome.tabs.query({ url: [...site.optionalOrigins] });
+  await Promise.all(tabs.map(async (tab) => {
+    if (!Number.isInteger(tab.id) || matchSite(tab.url) !== site) return;
+    try {
+      await ensureContentScript(tab.id, { skipIfLoaded: true });
+    } catch (error) {
+      console.error("Extension: could not start on an open tab.", error);
+    }
+  }));
+}
+
+async function onSiteAccessAdded() {
+  await queueSiteScriptsSync();
+  for (const site of OPTIONAL_SITES) {
+    if (await hasSiteAccess(site)) await injectIntoOpenTabs(site);
+  }
+  await openAfterSiteAccess();
+}
+
+chrome.permissions.onAdded.addListener(onSiteAccessAdded);
+
+chrome.permissions.onRemoved.addListener(() => {
+  void queueSiteScriptsSync();
+});
+
+void queueSiteScriptsSync();
+
 async function sendCropMessageToTab(tabId, message) {
   try {
     const tab = await chrome.tabs.get(tabId);
-    const url = new URL(tab.url ?? "");
-    const supportedPage = tab.active
-      && url.protocol === "https:"
-      && url.hostname === "www.twitch.tv"
-      && Boolean(getChannelProfileKey(url.pathname));
+    const site = matchSite(tab.url);
+    const supportedPage = tab.active && isCandidatePage(site, tab.url) && await hasSiteAccess(site);
     if (!supportedPage) return { ok: false, reason: "unsupported-page" };
   } catch {
     return { ok: false, reason: "unsupported-page" };
@@ -68,15 +184,7 @@ async function sendCropMessageToTab(tabId, message) {
     await chrome.tabs.sendMessage(tabId, message);
   } catch {
     try {
-      const contentScript = chrome.runtime.getManifest().content_scripts[0];
-      await chrome.scripting.insertCSS({
-        target: { tabId },
-        files: contentScript.css
-      });
-      await chrome.scripting.executeScript({
-        target: { tabId },
-        files: contentScript.js
-      });
+      await ensureContentScript(tabId);
       await chrome.tabs.sendMessage(tabId, message);
     } catch (error) {
       console.error("Extension: could not start.", error);
@@ -91,8 +199,47 @@ function openCropInTab(tabId) {
   return sendCropMessageToTab(tabId, { type: "open-crop" });
 }
 
+function openMenuInTab(tabId) {
+  return sendCropMessageToTab(tabId, { type: "open-menu" });
+}
+
+async function openAfterSiteAccessNow(requestedTabId) {
+  const { [PENDING_SITE_ACCESS_KEY]: pending } = await chrome.storage.session.get(PENDING_SITE_ACCESS_KEY);
+  if (requestedTabId !== null) {
+    if (pending?.tabId === requestedTabId) {
+      await chrome.storage.session.remove(PENDING_SITE_ACCESS_KEY);
+      if (pending.opened && pending.result?.ok === true) return pending.result;
+    }
+    return openCropInTab(requestedTabId);
+  }
+  if (!pending || pending.opened || !(Date.now() - pending.requestedAt <= SITE_ACCESS_WAIT_MS)) return null;
+  const site = OPTIONAL_SITES.find(({ id }) => id === pending.siteId);
+  if (!site || !await hasSiteAccess(site)) return null;
+  let result = { ok: false, reason: "unsupported-page" };
+  try {
+    const tab = await chrome.tabs.get(pending.tabId);
+    if (matchSite(tab.url) === site) result = await openCropInTab(pending.tabId);
+  } catch {}
+  await chrome.storage.session.set({ [PENDING_SITE_ACCESS_KEY]: { ...pending, opened: true, result } });
+  return result;
+}
+
+function openAfterSiteAccess(requestedTabId = null) {
+  const opening = siteAccessOpening.then(() => openAfterSiteAccessNow(requestedTabId));
+  siteAccessOpening = opening.catch((error) => {
+    console.error("Extension: could not open after site access was allowed.", error);
+  });
+  return opening;
+}
+
 function isPopupSender(sender) {
-  return sender.id === chrome.runtime.id && sender.url === POPUP_URL;
+  if (sender.id !== chrome.runtime.id || typeof sender.url !== "string") return false;
+  try {
+    const url = new URL(sender.url);
+    return url.protocol === "chrome-extension:" && url.pathname === POPUP_PATH;
+  } catch {
+    return false;
+  }
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -100,7 +247,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return undefined;
   }
 
-  if (isRuntimeMessage(message, "open-crop-in-tab")) {
+  if (isRuntimeMessage(message, "open-crop-in-tab") || isRuntimeMessage(message, "open-menu-in-tab")) {
+    const opensMenu = message.type === "open-menu-in-tab";
     const validPopupRequest = isPopupSender(sender)
       && Number.isInteger(message.tabId)
       && message.tabId >= 0;
@@ -111,12 +259,54 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     (async () => {
       try {
-        sendResponse(await openCropInTab(message.tabId));
+        sendResponse(await (opensMenu ? openMenuInTab(message.tabId)
+          : message.afterSiteAccess === true ? openAfterSiteAccess(message.tabId)
+            : openCropInTab(message.tabId)));
       } catch (error) {
         console.error("Extension: could not handle the popup request.", error);
         sendResponse({ ok: false, reason: "unavailable" });
       }
     })();
+    return true;
+  }
+
+  if (isRuntimeMessage(message, "test-open-crop")) {
+    const tabId = sender.tab?.id;
+    if (!Number.isInteger(tabId) || tabId < 0) {
+      sendResponse({ ok: false, reason: "invalid-request" });
+      return false;
+    }
+
+    (async () => {
+      try {
+        sendResponse(await openCropInTab(tabId));
+      } catch (error) {
+        console.error("Extension: could not handle the request from the page.", error);
+        sendResponse({ ok: false, reason: "unavailable" });
+      }
+    })();
+    return true;
+  }
+
+  if (isRuntimeMessage(message, "set-page-volume")) {
+    const tabId = sender.tab?.id;
+    const site = matchSite(sender.url);
+    const volume = message.volume;
+    const validRequest = Number.isInteger(tabId) && typeof site?.setPageVolume === "function"
+      && typeof volume === "number" && volume >= 0 && volume <= 1;
+    if (!validRequest) {
+      sendResponse({ ok: false, reason: "invalid-request" });
+      return false;
+    }
+    chrome.scripting.executeScript({
+      target: { tabId, frameIds: [sender.frameId ?? 0] },
+      world: "MAIN",
+      func: site.setPageVolume,
+      args: [volume]
+    }).then(
+      ([frame] = []) => sendResponse({ ok: frame?.result === true }),
+      () => sendResponse({ ok: false, reason: "unavailable" })
+    );
     return true;
   }
 
