@@ -10,11 +10,12 @@
   const REVEAL_FALLBACK_MS = 1000;
   const KEEP_AWAKE_MS = 1000;
   const CLOSE_FADE_MS = 100;
+  const WAKE_RELEASE_MS = 150;
   const HOLDS_CONTROLS_ATTRIBUTE = "data-stream-crop-holds-controls";
   const DEFAULT_BEHAVIOR = Object.freeze({ gap: 10, rightInset: null, holdsControls: false,
-    keepsAwakeOnHover: false, fadesOut: false });
+    keepsAwakeOnHover: false, keepsAwakeWhileOpen: false, fadesOut: false, wakesControlsOnClose: false });
   const BEHAVIORS = Object.freeze({
-    twitch: Object.freeze({ ...DEFAULT_BEHAVIOR, gap: 4.75, holdsControls: true }),
+    twitch: Object.freeze({ ...DEFAULT_BEHAVIOR, gap: 4.75, holdsControls: true, keepsAwakeWhileOpen: true, wakesControlsOnClose: true }),
     youtube: Object.freeze({ ...DEFAULT_BEHAVIOR, gap: 14, rightInset: 12, holdsControls: true,
       fadesOut: true }),
     kick: Object.freeze({ ...DEFAULT_BEHAVIOR, gap: 4.75, keepsAwakeOnHover: true })
@@ -69,6 +70,7 @@
     let revealTimer = null;
     let keepAwakeTimer = null;
     let heldContainer = null;
+    let releaseTimer = null;
     let fading = null;
 
     function getActionButton() {
@@ -161,8 +163,16 @@
     }
 
     function releaseControls() {
+      clearTimeout(releaseTimer);
+      releaseTimer = null;
       heldContainer?.removeAttribute(HOLDS_CONTROLS_ATTRIBUTE);
       heldContainer = null;
+    }
+
+    function wakeControlsThenRelease() {
+      if (!heldContainer) return;
+      nudgePlayer();
+      releaseTimer = setTimeout(releaseControls, WAKE_RELEASE_MS);
     }
 
     function nudgePlayer() {
@@ -275,7 +285,8 @@
       revealTimer = null;
       revealed = false;
       stopKeepingAwake();
-      releaseControls();
+      if (behavior.wakesControlsOnClose) wakeControlsThenRelease();
+      else releaseControls();
       events.clear();
       resizeObserver?.disconnect();
       resizeObserver = null;
@@ -313,6 +324,7 @@
       place();
       revealTimer = setTimeout(reveal, REVEAL_FALLBACK_MS);
       if (behavior.holdsControls) holdControls();
+      if (behavior.keepsAwakeWhileOpen) startKeepingAwake();
 
       events.listen(window, "message", onWindowMessage);
       events.listen(document, "pointerdown", onPointerDown, true);
