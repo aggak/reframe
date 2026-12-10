@@ -185,6 +185,16 @@
     "Ad break: showing the full stream": "Intervalo comercial: mostrando a transmissão inteira",
     "Choose a profile to enlarge the stream.": "Escolha um perfil para ampliar a transmissão.",
     "Select new frame": "Selecionar novo enquadramento",
+    "Reframe also works on {site}.": "O Reframe também funciona no site {site}.",
+    "Reframe also works on YouTube and Kick.": "O Reframe também funciona no YouTube e na Kick.",
+    "Welcome to Reframe": "Boas-vindas ao Reframe",
+    "Enlarge the part of a stream or video you want to follow.": "Amplie a parte da transmissão ou do vídeo que você quer acompanhar.",
+    "Where it works": "Onde funciona",
+    "Checking access…": "Verificando o acesso…",
+    "Ready to use": "Pronto para usar",
+    "Needs your permission": "Precisa da sua permissão",
+    "Keep Reframe at hand": "Deixe o Reframe à mão",
+    "Chrome keeps new extensions in the puzzle piece menu next to the address bar. Open it and click the pin beside Reframe to keep its icon on the toolbar.": "O Chrome guarda as extensões novas no menu da peça de quebra-cabeça, ao lado da barra de endereço. Abra esse menu e clique no alfinete ao lado do Reframe para deixar o ícone dele na barra de ferramentas.",
   };
   const MESSAGE_CATALOGS = Object.freeze({ "pt-BR": Object.freeze(PT_BR_MESSAGES) });
 

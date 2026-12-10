@@ -16,6 +16,7 @@ let siteScriptsSync = Promise.resolve();
 let siteAccessOpening = Promise.resolve();
 const PENDING_SITE_ACCESS_KEY = "pendingSiteAccess";
 const SITE_ACCESS_WAIT_MS = 5 * 60 * 1000;
+const WELCOME_URL = chrome.runtime.getURL("src/welcome/welcome.html");
 const POPUP_PATH = new URL(chrome.runtime.getURL("src/popup/popup.html")).pathname;
 const RETIRED_STORAGE_KEYS = new Set([
   "__stream_crop_view_hint_seen",
@@ -25,6 +26,18 @@ const PROFILE_SHORTCUT_COMMANDS = Object.freeze({
   "activate-profile-1": 1,
   "activate-profile-2": 2,
   "activate-profile-3": 3
+});
+
+function openWelcomeOnInstall({ reason } = {}) {
+  if (reason !== chrome.runtime.OnInstalledReason.INSTALL) return Promise.resolve(false);
+  return chrome.tabs.create({ url: WELCOME_URL }).then(() => true, (error) => {
+    console.error("Extension: could not open the welcome page.", error);
+    return false;
+  });
+}
+
+chrome.runtime.onInstalled.addListener((details) => {
+  void openWelcomeOnInstall(details);
 });
 
 chrome.runtime.onInstalled.addListener(async () => {

@@ -23,6 +23,7 @@ import test_popup
 import test_vod
 import test_sites
 import test_player_button
+import test_welcome
 
 
 def main():
@@ -46,7 +47,9 @@ def main():
             env = None
             error = None
             try:
-                env = harness.Env(playwright, extension, site_access=getattr(test, "site_access", False))
+                env = harness.Env(playwright, extension, site_access=getattr(test, "site_access", False),
+                                  keep_welcome=getattr(test, "keep_welcome", False),
+                                  language=getattr(test, "language", "en-US"))
                 test(env)
                 if env.page_errors:
                     raise harness.TestFailure("page errors: " + " | ".join(env.page_errors[:3]))

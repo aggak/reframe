@@ -18,6 +18,7 @@ SITE_ORIGINS = {
     "kick": "https://kick.com",
 }
 SITE_SCRIPT_IDS = {"reframe-site-youtube", "reframe-site-kick"}
+WELCOME_PATH = "/src/welcome/welcome.html"
 
 
 class TestFailure(AssertionError):
@@ -127,7 +128,7 @@ def copy_with_site_access(extension, folder):
 
 
 class Env:
-    def __init__(self, playwright, extension, site_access=False):
+    def __init__(self, playwright, extension, site_access=False, keep_welcome=False, language="en-US"):
         self._profile_dir = tempfile.TemporaryDirectory(prefix="reframe-e2e-")
         self._extension_dir = None
         if site_access:
@@ -136,10 +137,10 @@ class Env:
         self.extension = extension
         self.page_errors = []
         self.ctx = playwright.chromium.launch_persistent_context(
-            self._profile_dir.name, channel="chromium", headless=True, locale="en-US",
+            self._profile_dir.name, channel="chromium", headless=True, locale=language,
             viewport={"width": 1400, "height": 800},
             args=[f"--disable-extensions-except={extension}", f"--load-extension={extension}",
-                  "--autoplay-policy=no-user-gesture-required", "--lang=en-US"])
+                  "--autoplay-policy=no-user-gesture-required", f"--lang={language}"])
         self.ctx.route("https://www.twitch.tv/**",
                        lambda route: route.fulfill(status=200, content_type="text/html", body=FAKE_PAGE))
         self.ctx.route("https://www.youtube.com/**",
@@ -152,9 +153,26 @@ class Env:
         self.extension_id = self.sw.url.split("/")[2]
         self.pg = None
         self.site = "twitch"
+        self.welcome = self.watch(self.wait_welcome())
+        if not keep_welcome:
+            self.welcome.close()
+            self.welcome = None
         if site_access:
             ids = {script["id"] for script in self.registered_scripts()}
             check(ids == SITE_SCRIPT_IDS, f"the site scripts were not registered at startup, got {ids}")
+
+    def is_welcome(self, page):
+        return page.url.startswith(f"chrome-extension://{self.extension_id}{WELCOME_PATH}")
+
+    def welcome_pages(self):
+        return [page for page in self.ctx.pages if self.is_welcome(page)]
+
+    def wait_welcome(self, timeout=10.0):
+        pages = wait_until(lambda: self.sw.evaluate("0") == 0 and self.welcome_pages(),
+                           "the welcome page did not open after the install", timeout=timeout)
+        check(len(pages) == 1, f"expected one welcome page, got {len(pages)}")
+        pages[0].wait_for_load_state()
+        return pages[0]
 
     def close(self):
         try:
@@ -346,3 +364,15 @@ def e2e(function):
 def with_site_access(function):
     function.site_access = True
     return function
+
+
+def keep_welcome(function):
+    function.keep_welcome = True
+    return function
+
+
+def with_language(language):
+    def decorate(function):
+        function.language = language
+        return function
+    return decorate

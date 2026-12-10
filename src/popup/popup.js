@@ -25,6 +25,10 @@ const reloadPage = document.querySelector("#reload-page");
 const retryOpen = document.querySelector("#retry-open");
 const siteAccess = document.querySelector("#site-access");
 const menuContainer = document.querySelector("#popup-menu");
+const siteHint = document.querySelector("#site-hint");
+const siteHintText = document.querySelector("#site-hint-text");
+const siteHintActions = document.querySelector("#site-hint-actions");
+const access = globalThis.StreamCropSiteAccess;
 
 let targetTabId = null;
 let port = null;
@@ -43,20 +47,21 @@ openSite.href = globalThis.StreamCropSites.sites[0].homeUrl;
 reloadPage.textContent = t("Reload page");
 retryOpen.textContent = t("Try again");
 
-const OPTIONAL_SITES = globalThis.StreamCropSites.sites.filter((site) => site.optionalOrigins);
-const siteAccessButtons = OPTIONAL_SITES.map((site) => {
-  const button = document.createElement("button");
-  button.className = "button secondary";
-  button.type = "button";
-  button.dataset.site = site.id;
-  button.textContent = t("Allow {site}", { site: site.brand });
+const siteAccessButtons = access.optionalSites.map((site) => {
+  const button = access.createButton(site, { t, onClick: requestSiteAccess });
   button.hidden = true;
-  button.addEventListener("click", () => {
-    requestSiteAccess(site, button);
-  });
   siteAccess.append(button);
   return button;
 });
+const siteHintButtons = access.optionalSites.map((site) => {
+  const button = access.createButton(site, { t, className: "button tertiary", onClick: requestHintAccess });
+  button.hidden = true;
+  siteHintActions.append(button);
+  return button;
+});
+let siteHintVersion = 0;
+let siteHintActive = false;
+let hintRequesting = false;
 
 const menu = globalThis.StreamCropPopupMenu.create({
   container: menuContainer, heading, context, mark, t, ui, send: sendCommand
@@ -153,16 +158,6 @@ function setActionsDisabled(disabled) {
   for (const button of siteAccessButtons) button.disabled = disabled;
 }
 
-async function getMissingSites() {
-  const missing = [];
-  for (const site of OPTIONAL_SITES) {
-    try {
-      if (!await chrome.permissions.contains({ origins: [...site.optionalOrigins] })) missing.push(site);
-    } catch {}
-  }
-  return missing;
-}
-
 function rememberSiteAccessTab(site) {
   if (targetTabId === null) return Promise.resolve();
   return chrome.storage.session.set({
@@ -172,12 +167,9 @@ function rememberSiteAccessTab(site) {
 
 function requestSiteAccess(site, button) {
   setActionsDisabled(true);
-  const request = chrome.permissions.request({ origins: [...site.optionalOrigins] });
+  const request = access.request(site);
   void rememberSiteAccessTab(site);
-  request.then(
-    (granted) => granted,
-    () => false
-  ).then(async (granted) => {
+  request.then(async (granted) => {
     if (granted) {
       await openExtension({ isRetry: true, returnFocusTo: button, afterSiteAccess: true });
       return;
@@ -190,8 +182,55 @@ function requestSiteAccess(site, button) {
   });
 }
 
+async function requestHintAccess(site, button) {
+  if (hintRequesting) return;
+  hintRequesting = true;
+  button.setAttribute("aria-busy", "true");
+  button.setAttribute("aria-disabled", "true");
+  try {
+    await access.request(site);
+    await refreshSiteHint();
+  } finally {
+    hintRequesting = false;
+    button.removeAttribute("aria-busy");
+    button.removeAttribute("aria-disabled");
+  }
+}
+
+function hideSiteHint() {
+  siteHintVersion += 1;
+  siteHintActive = false;
+  siteHint.hidden = true;
+}
+
+async function refreshSiteHint() {
+  if (EMBEDDED || popup.dataset.phase !== "menu") {
+    hideSiteHint();
+    return;
+  }
+  siteHintActive = true;
+  siteHintVersion += 1;
+  const version = siteHintVersion;
+  const missingSites = await access.getMissingSites();
+  if (version !== siteHintVersion || popup.dataset.phase !== "menu") return;
+  const focusedButton = siteHintButtons.includes(document.activeElement) ? document.activeElement : null;
+  for (const button of siteHintButtons) {
+    button.hidden = !missingSites.some((site) => site.id === button.dataset.site);
+  }
+  siteHintText.textContent = missingSites.length === 1
+    ? t("Reframe also works on {site}.", { site: missingSites[0].brand })
+    : t("Reframe also works on YouTube and Kick.");
+  siteHint.hidden = missingSites.length === 0;
+  if (focusedButton && (focusedButton.hidden || siteHint.hidden)) {
+    const next = siteHintButtons.find((other) => !other.hidden && !siteHint.hidden);
+    (next ?? [...menuContainer.querySelectorAll(FOCUSABLE)].find((element) => element.checkVisibility()))
+      ?.focus({ preventScroll: true });
+  }
+}
+
 function showStatus(state, titleText, descriptionText) {
   viewVersion += 1;
+  hideSiteHint();
   popup.dataset.phase = state;
   popup.setAttribute("aria-busy", String(state === "loading"));
   menuContainer.hidden = true;
@@ -230,7 +269,7 @@ async function setErrorState(kind, { returnFocusTo = null, descriptionText = nul
   const copy = ERROR_STATES[kind] ?? ERROR_STATES["channel-unavailable"];
   const offersAccess = kind === "outside-site" || kind === "access-denied";
   const version = viewVersion;
-  const missingSites = offersAccess ? await getMissingSites() : [];
+  const missingSites = offersAccess ? await access.getMissingSites() : [];
   if (version !== viewVersion) return;
   for (const action of [openSite, reloadPage, retryOpen]) {
     action.hidden = !copy.actions.includes(action);
@@ -261,6 +300,7 @@ function showMenu(state) {
   menuContainer.hidden = false;
   menu.setState(state);
   focusEmbeddedMenu();
+  if (!siteHintActive) void refreshSiteHint();
 }
 
 function focusEmbeddedMenu() {
@@ -357,6 +397,10 @@ async function reloadActiveTab() {
   }
   void openExtension({ isRetry: true, returnFocusTo: reloadPage });
 }
+
+access.onChange(() => {
+  void refreshSiteHint();
+});
 
 reloadPage.addEventListener("click", () => {
   void reloadActiveTab();
