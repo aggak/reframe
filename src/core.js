@@ -2,6 +2,7 @@
   if (globalThis.StreamCropCore) return;
 
   const ROOT_ID = "__stream_crop_root";
+  const SITE_HINT_DISMISSED_KEY = "siteHintDismissed";
   const PROFILE_KEY_PREFIX = "__stream_crop_profile:";
   const MENU_PORT_NAME = "reframe-menu";
   const PLAYER_MENU_CHANNEL = "reframe-player-menu";
@@ -131,11 +132,18 @@
     "Open Reframe menu": "Abrir o menu do Reframe",
     "Open Reframe here to enlarge part of the video": "Abra o Reframe por aqui para ampliar uma parte do vídeo",
     "Open a stream or video": "Abra uma transmissão ou vídeo",
-    "Reframe works on Twitch, YouTube and Kick.": "O Reframe funciona na Twitch, no YouTube e na Kick.",
+    "Open": "Abrir",
     "Open Twitch": "Abrir a Twitch",
+    "Open {site}": "Abrir {site}",
+    "Allow more sites ({count})": "Liberar outros sites ({count})",
+    "Don't show again": "Não mostrar de novo",
+    "You can still allow sites in the extension settings.": "Você ainda pode liberar sites nas opções da extensão.",
+    "Could not save your preference.": "Não foi possível salvar sua preferência.",
+    "Site access": "Acesso aos sites",
+    "Allow": "Liberar",
     "Allow {site}": "Liberar {site}",
-    "To use it on YouTube or Kick, allow access to the site once.": "Para usar no YouTube ou na Kick, libere o acesso ao site uma única vez.",
-    "To use it on {site}, allow access to the site once.": "Para usar no site {site}, libere o acesso a ele uma única vez.",
+    "This site is not allowed yet": "Este site ainda não foi liberado",
+    "Chrome will ask for your permission only once.": "O Chrome vai pedir sua permissão uma única vez.",
     "Access not allowed": "Acesso não liberado",
     "Without access to {site}, Reframe cannot enlarge its videos.": "Sem acesso ao site {site}, o Reframe não consegue ampliar os vídeos.",
     "Open a channel or video": "Abra um canal ou vídeo",
@@ -185,8 +193,6 @@
     "Ad break: showing the full stream": "Intervalo comercial: mostrando a transmissão inteira",
     "Choose a profile to enlarge the stream.": "Escolha um perfil para ampliar a transmissão.",
     "Select new frame": "Selecionar novo enquadramento",
-    "Reframe also works on {site}.": "O Reframe também funciona no site {site}.",
-    "Reframe also works on YouTube and Kick.": "O Reframe também funciona no YouTube e na Kick.",
     "Welcome to Reframe": "Boas-vindas ao Reframe",
     "Enlarge the part of a stream or video you want to follow.": "Amplie a parte da transmissão ou do vídeo que você quer acompanhar.",
     "Where it works": "Onde funciona",
@@ -468,7 +474,8 @@
 
   function getOwnedStorageKeys(storage = {}) {
     return Object.keys(storage).filter((key) => (
-      key.startsWith(PROFILE_KEY_PREFIX)
+      key === SITE_HINT_DISMISSED_KEY
+      || key.startsWith(PROFILE_KEY_PREFIX)
       || key.startsWith(LEGACY_KEY_PREFIX)
       || key.startsWith(RETIRED_CHANNEL_POINTS_KEY_PREFIX)
     ));
@@ -486,6 +493,7 @@
   globalThis.StreamCropCore = Object.freeze({
     ROOT_ID,
     PROFILE_KEY_PREFIX,
+    SITE_HINT_DISMISSED_KEY,
     MENU_PORT_NAME,
     PLAYER_MENU_CHANNEL,
     PROFILE_STORE_VERSION,

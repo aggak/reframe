@@ -6,6 +6,75 @@ KICK_VOD = "/canala/videos/01a25ae5-98b0-7b5d-8bf7-6a8ac6908ae5"
 UNKNOWN_TAB_ID = 2147480000
 
 
+@e2e
+def popup_without_tab_url_keeps_the_outside_site_fallback(env):
+    page = env.popup({"id": UNKNOWN_TAB_ID})
+    page.locator(".status[data-state=error]").wait_for()
+    check(page.locator("#popup-title").inner_text() == "Open a stream or video",
+          "a tab without an address should keep the outside-site fallback")
+    check(page.get_by_role("link", name="Open Twitch").is_visible(),
+          "a tab without an address should still offer Twitch")
+    check(not page.locator("#popup-actions button:visible").count(),
+          "a tab without an address should not offer access to an unidentified site")
+
+
+@e2e
+def temporary_tab_url_access_does_not_start_optional_sites(env):
+    for site, url in (("youtube", "https://www.youtube.com/watch?v=jNQXAC9IVRw"),
+                      ("kick", "https://kick.com/canala")):
+        check(not env.has_site_access(site), f"{site} should start without optional access")
+        result = env.sw.evaluate("""async url => {
+          const originalGet = chrome.tabs.get;
+          const originalSend = chrome.tabs.sendMessage;
+          const originalInject = ensureContentScript;
+          const calls = [];
+          chrome.tabs.get = async id => ({ id, active: true, url });
+          chrome.tabs.sendMessage = async () => { calls.push('message'); throw new Error('no receiver'); };
+          ensureContentScript = async () => { calls.push('injection'); };
+          try {
+            return { result: await openCropInTab(2147480000), calls };
+          } finally {
+            chrome.tabs.get = originalGet;
+            chrome.tabs.sendMessage = originalSend;
+            ensureContentScript = originalInject;
+          }
+        }""", url)
+        check(result == {"result": {"ok": False, "reason": "unsupported-page"}, "calls": []},
+              f"temporary address access must not start Reframe on {site}: {result}")
+
+
+@e2e
+def popup_offers_current_site_access_even_when_the_hint_is_dismissed(env):
+    for dismissed in (False, True):
+        env.seed({"siteHintDismissed": dismissed})
+        for site, brand, paths in (("youtube", "YouTube", ("/watch?v=jNQXAC9IVRw", "/@CanalA/live", "/")),
+                                   ("kick", "Kick", ("/canala", "/"))):
+            for path in paths:
+                env.open_site(site, path, wait_for_script=False)
+                env.pg.bring_to_front()
+                tab_id = env.sw.evaluate("chrome.tabs.query({active: true, currentWindow: true}).then(([tab]) => tab.id)")
+                page = env.popup({"id": tab_id, "url": env.pg.url})
+                page.locator(".status[data-state=error]").wait_for()
+                button = page.get_by_role("button", name=f"Allow {brand}", exact=True)
+                check(button.is_visible(), f"{brand} access should be offered with dismissal={dismissed} on {path}")
+                check(page.locator("#popup-title").inner_text() == "This site is not allowed yet",
+                      "the popup should explain the missing access")
+                check(not page.locator("#site-hint").is_visible(), "the access list should not repeat the current site")
+                page.keyboard.press("Tab")
+                check(button.evaluate("button => button === document.activeElement"),
+                      "Tab should reach the primary access button")
+                page.evaluate("chrome.permissions.request = async () => false")
+                page.keyboard.press("Enter")
+                page.get_by_text("Access not allowed", exact=True).wait_for()
+                check(button.is_visible(), "refusing access should keep the retry button")
+                check(button.evaluate("button => button === document.activeElement"),
+                      "focus should stay on the access button after refusal")
+                check(page.locator("#popup-description").inner_text()
+                      == f"Without access to {brand}, Reframe cannot enlarge its videos.",
+                      "the refusal should explain why access is needed")
+                page.close()
+
+
 def context(menu):
     return menu.js("document.querySelector('#popup-context').textContent")
 
@@ -149,8 +218,9 @@ def popup_asks_chrome_for_the_chosen_site(env):
     page.goto(f"chrome-extension://{env.extension_id}/src/popup/popup.html")
     wait_until(lambda: page.evaluate("document.querySelector('.status').dataset.state") == "error",
                "the popup did not show where Reframe works")
-    buttons = page.evaluate("[...document.querySelectorAll('#site-access button')].filter(b => !b.hidden)"
-                            ".map(b => b.textContent)")
+    page.locator("#site-hint summary").click()
+    buttons = page.evaluate("[...document.querySelectorAll('#site-access li:not([hidden]) button')]"
+                            ".map(b => b.ariaLabel)")
     check(buttons == ["Allow YouTube", "Allow Kick"], f"unexpected access buttons {buttons}")
 
     page.click("#site-access button[data-site=kick]")
@@ -253,6 +323,7 @@ def popup_waiting_for_access(env, tab_id):
     page.goto(f"chrome-extension://{env.extension_id}/src/popup/popup.html")
     wait_until(lambda: page.evaluate("document.querySelector('.status').dataset.state") == "error",
                "the popup did not offer access")
+    page.locator("#site-hint summary").click()
     page.click("#site-access button[data-site=youtube]")
     wait_until(lambda: env.sw.evaluate("chrome.storage.session.get('pendingSiteAccess')")
                .get("pendingSiteAccess", {}).get("tabId") == tab_id,
@@ -313,16 +384,23 @@ def access_allowed_in_another_origin_form_starts_on_open_tabs(env):
 
 @e2e
 @with_site_access
-def popup_hint_names_only_the_missing_site(env):
+def popup_updates_open_links_and_disclosure_as_permissions_change(env):
     env.set_site_access("kick", False)
-    with env.ctx.expect_page() as created:
-        env.sw.evaluate("chrome.windows.create({url: 'about:blank', type: 'popup', focused: false}).then(() => true)")
-    page = env.watch(created.value)
-    page.add_init_script("const fakeTab = {id: %d, url: 'https://example.com/'};"
-                         "chrome.tabs.query = async () => [fakeTab];" % UNKNOWN_TAB_ID)
-    page.goto(f"chrome-extension://{env.extension_id}/src/popup/popup.html")
-    wait_until(lambda: page.evaluate("document.querySelector('.status').dataset.state") == "error",
-               "the popup did not show where Reframe works")
-    description = page.evaluate("document.querySelector('#popup-description').textContent")
-    check(description.endswith(" To use it on Kick, allow access to the site once."),
-          f"the hint should name only Kick, got {description!r}")
+    page = env.popup({"id": UNKNOWN_TAB_ID, "url": "https://example.com/"})
+    summary = page.locator("#site-hint summary")
+    summary.wait_for()
+    check(summary.inner_text() == "Allow more sites (1)", "the disclosure should count only Kick")
+    check(page.locator("#open-sites a:visible").evaluate_all("links => links.map(link => link.ariaLabel)")
+          == ["Open Twitch", "Open YouTube"],
+          "the popup should only link to the available sites")
+    summary.click()
+    check(page.locator("#site-access button:visible").get_attribute("aria-label") == "Allow Kick",
+          "the expanded list should only offer Kick")
+    page.locator("#site-access button:visible").focus()
+    env.set_site_access("kick", True)
+    page.locator("#site-hint").wait_for(state="hidden")
+    check(page.locator("#open-sites a:visible").evaluate_all("links => links.map(link => link.ariaLabel)")
+          == ["Open Twitch", "Open YouTube", "Open Kick"],
+          "the popup should link to all three sites once Kick is allowed")
+    check(page.locator("#open-sites a").first.evaluate("link => link === document.activeElement"),
+          "focus should return to the available links when the disclosure disappears")

@@ -7,7 +7,7 @@ ROWS = """[...document.querySelectorAll('#sites .site')].map(row => ({
 }))"""
 HINT = """(() => { const hint = document.querySelector('#site-hint');
   return hint.hidden ? null : { text: document.querySelector('#site-hint-text').textContent,
-    buttons: [...hint.querySelectorAll('button')].filter(b => !b.hidden).map(b => b.textContent) }; })()"""
+    buttons: [...hint.querySelectorAll('#site-access li:not([hidden]) button')].map(b => b.ariaLabel) }; })()"""
 
 
 def rows(page):
@@ -181,6 +181,7 @@ def popup_menu_moves_focus_when_access_is_granted(env):
         window.__requests.push(request);
         window.__resolveRequest = resolve;
       }); }""")
+    page.locator("#site-hint summary").click()
     page.focus("#site-hint button[data-site=kick]")
     page.keyboard.press("Enter")
     wait_until(lambda: page.evaluate("window.__requests.length") == 1,
@@ -192,7 +193,7 @@ def popup_menu_moves_focus_when_access_is_granted(env):
 
     env.set_site_access("kick", True)
     page.evaluate("window.__resolveRequest(true)")
-    wait_until(lambda: page.evaluate(HINT) == {"text": "Reframe also works on YouTube.", "buttons": ["Allow YouTube"]},
+    wait_until(lambda: page.evaluate(HINT) == {"text": "Allow more sites (1)", "buttons": ["Allow YouTube"]},
                "the hint did not drop Kick once it was allowed")
     check(page.evaluate("document.activeElement === document.querySelector('#site-hint button[data-site=youtube]')"),
           "the focus should move to the next site button when the granted one disappears")
@@ -217,8 +218,9 @@ def popup_menu_offers_the_sites_still_missing(env):
     menu = env.open_menu()
     page = menu.page
     hint = wait_until(lambda: page.evaluate(HINT), "the popup did not offer the missing sites")
-    check(hint == {"text": "Reframe also works on YouTube and Kick.", "buttons": ["Allow YouTube", "Allow Kick"]},
+    check(hint == {"text": "Allow more sites (2)", "buttons": ["Allow YouTube", "Allow Kick"]},
           f"unexpected hint {hint}")
+    check(not page.locator("#site-access button").first.is_visible(), "the live footer should start collapsed")
     layout = page.evaluate("""() => ({ menu: document.querySelector('#popup-menu').getBoundingClientRect().bottom,
       hint: document.querySelector('#site-hint').getBoundingClientRect().top,
       after: document.querySelector('#popup-menu').nextElementSibling.id })""")
@@ -227,6 +229,7 @@ def popup_menu_offers_the_sites_still_missing(env):
 
     page.evaluate("""() => { window.__requests = [];
       chrome.permissions.request = async (request) => { window.__requests.push(request); return false; }; }""")
+    page.locator("#site-hint summary").click()
     page.focus("#site-hint button[data-site=kick]")
     page.keyboard.press("Enter")
     wait_until(lambda: page.evaluate("window.__requests") == [{"origins": ["https://kick.com/*"]}],
@@ -239,7 +242,7 @@ def popup_menu_offers_the_sites_still_missing(env):
     check(menu.view() == "home", "asking for access should keep the menu open")
 
     env.set_site_access("youtube", True)
-    wait_until(lambda: page.evaluate(HINT) == {"text": "Reframe also works on Kick.", "buttons": ["Allow Kick"]},
+    wait_until(lambda: page.evaluate(HINT) == {"text": "Allow more sites (1)", "buttons": ["Allow Kick"]},
                "the hint did not drop YouTube once it was allowed")
     env.set_site_access("kick", True)
     wait_until(lambda: page.evaluate(HINT) is None, "the hint stayed with every site allowed")
@@ -259,7 +262,7 @@ def popup_menu_hides_the_hint_when_every_site_is_allowed(env):
         return contains(request);
       };
       window.__hintCheckDone = false;
-      refreshSiteHint().then(() => { window.__hintCheckDone = true; }); }""")
+      refreshSiteOffer().then(() => { window.__hintCheckDone = true; }); }""")
     wait_until(lambda: page.evaluate("window.__hintCheckDone"), "the popup did not finish checking access")
     check(page.evaluate(HINT) is None, "the hint should not show when every site is allowed")
     check(menu.view() == "home", "the menu should stay on the home view")
