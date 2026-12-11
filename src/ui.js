@@ -166,6 +166,6 @@
   }
 
   globalThis.StreamCropUI = Object.freeze({
-    create, getOverlayHost
+    create, createIcon, getOverlayHost
   });
 })();

@@ -33,6 +33,8 @@
   --sc-inset-surface: rgb(0 0 0 / 22%);
   --sc-frame-border: color-mix(in oklab, var(--sc-frame) 45%, transparent);
   --sc-feedback-bg: var(--sc-panel);
+  --sc-toast-bg: color-mix(in oklab, var(--sc-bg) 82%, transparent);
+  --sc-toast-border: color-mix(in oklab, var(--sc-text) 16%, transparent);
   --sc-success-border: color-mix(in oklab, var(--sc-success) 55%, var(--sc-panel));
   --sc-error-border: color-mix(in oklab, var(--sc-danger) 70%, var(--sc-panel));
   --sc-error-bg: color-mix(in oklab, var(--sc-danger) 12%, var(--sc-panel));
@@ -103,6 +105,8 @@
     --sc-border-subtle: #7e968b;
     --sc-muted: #d9e8e0;
     --sc-frame: #a1f5e7;
+    --sc-toast-bg: var(--sc-bg);
+    --sc-toast-border: var(--sc-border);
   }
 }
 
@@ -138,6 +142,8 @@
     --sc-error-bg: Canvas;
     --sc-success-border: CanvasText;
     --sc-frame-border: Highlight;
+    --sc-toast-bg: Canvas;
+    --sc-toast-border: ButtonText;
     --sc-hover-surface: ButtonFace;
     --sc-inset-surface: Canvas;
     --sc-scrim: Canvas;

@@ -651,7 +651,7 @@
       if (!profileChange) return;
       void beginProfileConflictRecovery(selectionProfileKey, profileChange.newValue);
       setAutoStartSuppressedKey(selectionProfileKey);
-      showPageToast(t("Reopen Reframe to load the profiles changed in another tab."), {
+      showPageToast(t("Profiles changed, reopen Reframe"), {
         duration: 4800
       });
       clearCurrentMode();
