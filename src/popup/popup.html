@@ -39,20 +39,20 @@
       </section>
 
       <div class="actions" id="popup-actions" hidden>
-        <a class="button primary" id="open-site" target="_blank" rel="noopener noreferrer" hidden>
-          Open Twitch
-        </a>
-        <span class="site-access" id="site-access" hidden></span>
+        <div class="open-sites" id="open-sites" hidden></div>
         <button class="button primary" id="reload-page" type="button" hidden>Reload page</button>
         <button class="button secondary" id="retry-open" type="button" hidden>Try again</button>
       </div>
 
       <div class="menu" id="popup-menu" hidden></div>
 
-      <aside class="site-hint" id="site-hint" aria-labelledby="site-hint-text" hidden>
-        <p id="site-hint-text"></p>
-        <div class="site-hint-actions" id="site-hint-actions"></div>
-      </aside>
+      <details class="site-hint" id="site-hint" hidden>
+        <summary class="button tertiary site-hint-toggle"><span id="site-hint-text"></span></summary>
+        <ul class="site-list site-access" id="site-access" role="list"></ul>
+        <button class="button tertiary site-hint-dismiss" id="dismiss-site-hint" type="button" aria-describedby="site-hint-note"></button>
+        <p class="visually-hidden" id="site-hint-note"></p>
+        <p class="site-hint-feedback" id="site-hint-feedback" role="status"></p>
+      </details>
     </main>
 
     <script src="../core.js"></script>

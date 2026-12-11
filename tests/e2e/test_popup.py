@@ -1,4 +1,4 @@
-from harness import ROOT, Menu, check, e2e, profile_store, wait_until
+from harness import ROOT, Menu, check, e2e, profile_store, wait_until, with_site_access
 
 UNKNOWN_TAB_ID = 2147480000
 
@@ -22,9 +22,69 @@ def popup_outside_twitch_offers_to_open_twitch(env):
     page = env.popup({"id": UNKNOWN_TAB_ID, "url": "https://example.com/"})
     state = wait_error(page)
     check(state["title"] == "Open a stream or video", f"unexpected title {state['title']!r}")
-    check(state["actions"] == ["open-site", "site-access"], f"unexpected actions {state['actions']}")
-    href = page.evaluate("document.querySelector('#open-site').href")
+    check(state["actions"] == ["open-sites"], f"unexpected actions {state['actions']}")
+    href = page.evaluate("document.querySelector('#open-sites a').href")
     check(href == "https://www.twitch.tv/directory", f"unexpected link {href!r}")
+    check(state["description"] == "", "the outside-site popup should show only the title and actions")
+    summary = page.locator("#site-hint summary")
+    check(summary.inner_text() == "Allow more sites (2)", "the summary should count the missing sites")
+    check(not page.locator("#site-access button").first.is_visible(), "site access should start collapsed")
+    page.keyboard.press("Tab")
+    check(page.get_by_role("link", name="Open Twitch").evaluate("link => link === document.activeElement"),
+          "the first Tab should focus the Twitch link")
+    page.keyboard.press("Tab")
+    check(summary.evaluate("toggle => toggle === document.activeElement"), "Tab should reach the disclosure")
+    page.keyboard.press("Enter")
+    check(page.locator("#site-access button").first.is_visible(), "Enter should expand the site access list")
+    page.keyboard.press("Tab")
+    check(page.locator("#site-access button").first.evaluate("button => button === document.activeElement"),
+          "Tab should enter the expanded list")
+
+
+@e2e
+@with_site_access
+def popup_dismissal_is_shared_with_live_and_settings_can_still_grant_access(env):
+    for site in ("youtube", "kick"):
+        env.set_site_access(site, False)
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    live = env.open_menu().page
+    live.locator("#site-hint summary").wait_for()
+    outside = env.popup({"id": UNKNOWN_TAB_ID, "url": "https://example.com/"})
+    wait_error(outside)
+    outside.locator("#site-hint summary").click()
+    outside.locator("#dismiss-site-hint").click()
+    outside.locator("#site-hint").wait_for(state="hidden")
+    live.locator("#site-hint").wait_for(state="hidden")
+    check(outside.get_by_role("link", name="Open Twitch").evaluate("link => link === document.activeElement"),
+          "focus should go to the remaining site link when the invitation disappears")
+    outside.reload()
+    wait_error(outside)
+    check(not outside.locator("#site-hint").is_visible(), "dismissal should persist when the popup reopens")
+    check(env.sw.evaluate("chrome.storage.local.get('siteHintDismissed')") == {"siteHintDismissed": True},
+          "dismissal should be saved locally")
+
+    options = env.watch(env.ctx.new_page())
+    options.goto(f"chrome-extension://{env.extension_id}/src/options/options.html")
+    options.evaluate("""() => {
+      window.__requests = [];
+      chrome.permissions.request = request => new Promise(resolve => {
+        window.__requests.push(request);
+        window.__grant = resolve;
+      });
+    }""")
+    options.get_by_role("button", name="Allow YouTube").click()
+    check(options.evaluate("window.__requests") == [
+        {"origins": ["https://www.youtube.com/*"]}
+    ], "the options page should request access for the chosen site")
+    env.set_site_access("youtube", True)
+    wait_until(lambda: env.has_site_access("youtube"), "YouTube was not allowed")
+    options.evaluate("window.__grant(true)")
+    options.get_by_role("button", name="Allow YouTube").wait_for(state="hidden")
+    check(options.get_by_role("button", name="Allow Kick").is_visible(), "Kick should still be available in settings")
+    outside.get_by_role("link", name="Open YouTube").wait_for()
+    check(not outside.locator("#site-hint").is_visible(), "granting a site should preserve dismissal")
+
 
 
 @e2e
@@ -165,6 +225,7 @@ def options_page_deletes_all_saved_data(env):
     env.seed({
         "__stream_crop_profile:canala": profile_store(["One"]),
         "__twitch_facecam_old_setting": True,
+        "siteHintDismissed": True,
         "unrelated_key": 1
     })
     page = env.watch(env.ctx.new_page())

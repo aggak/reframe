@@ -28,6 +28,8 @@ developer server, analytics, telemetry or advertising.
 ## Permissions
 
 - `storage` saves profiles and preferences on your device.
+- `activeTab` lets Reframe see the current tab's address only when you click its icon
+  or use its shortcut, to offer access to YouTube or Kick there, without accessing other tabs.
 - `scripting` starts the interface in a tab you already have open and, after you allow
   YouTube or Kick, registers it to start on that site's pages.
 - `https://www.twitch.tv/*` limits access to Twitch pages.
