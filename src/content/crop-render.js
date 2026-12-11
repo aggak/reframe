@@ -98,11 +98,16 @@
       }
 
       if (rootViewMode === "player") {
+        const scale = window.devicePixelRatio || 1;
+        const left = Math.floor(box.left * scale) / scale;
+        const top = Math.floor(box.top * scale) / scale;
+        const right = Math.ceil(box.right * scale) / scale;
+        const bottom = Math.ceil(box.bottom * scale) / scale;
         Object.assign(root.style, {
-          left: `${hostBox ? box.left - hostBox.left + (playerHost?.scrollLeft ?? 0) : box.left}px`,
-          top: `${hostBox ? box.top - hostBox.top + (playerHost?.scrollTop ?? 0) : box.top}px`,
-          width: `${box.width}px`,
-          height: `${box.height}px`,
+          left: `${hostBox ? left - hostBox.left + (playerHost?.scrollLeft ?? 0) : left}px`,
+          top: `${hostBox ? top - hostBox.top + (playerHost?.scrollTop ?? 0) : top}px`,
+          width: `${right - left}px`,
+          height: `${bottom - top}px`,
           borderRadius
         });
         state.playerLayoutDirty = false;
@@ -198,6 +203,16 @@
       });
     }
 
+    function updatePlayerLayoutNow() {
+      state.playerLayoutDirty = true;
+      if (!state.active || getRootViewMode() !== "player") return;
+      if (layoutAnimationFrame !== undefined) {
+        cancelAnimationFrame(layoutAnimationFrame);
+        layoutAnimationFrame = undefined;
+      }
+      renderFrame();
+    }
+
     function destroy() {
       cancelScheduledFrame();
       if (layoutAnimationFrame !== undefined) cancelAnimationFrame(layoutAnimationFrame);
@@ -207,7 +222,7 @@
     return {
       attachRootToViewport, getRootViewMode, applyLayout, renderFrame, drawFrame, scheduleFrame,
       cancelScheduledFrame, onDocumentVisibilityChange, onRootIntersection,
-      schedulePlayerLayoutUpdate, destroy
+      schedulePlayerLayoutUpdate, updatePlayerLayoutNow, destroy
     };
   }
 

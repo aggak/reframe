@@ -605,8 +605,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   z-index: 1000;
   overflow: hidden;
   background: var(--sc-bg) !important;
-  outline: 1px solid var(--sc-video-outline);
-  outline-offset: -1px;
 }
 
 :has(> video):has(> #__stream_crop_root[data-stream-crop-stream-visible="false"]) [data-a-target="player-controls"],
@@ -620,7 +618,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   border-color: transparent !important;
   background: transparent !important;
   box-shadow: none !important;
-  outline-color: transparent;
   pointer-events: none;
 }
 

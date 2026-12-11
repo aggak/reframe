@@ -87,7 +87,7 @@
     const {
       attachRootToViewport, getRootViewMode, applyLayout, renderFrame, drawFrame, scheduleFrame,
       cancelScheduledFrame, onDocumentVisibilityChange, onRootIntersection,
-      schedulePlayerLayoutUpdate, destroy: destroyRender
+      schedulePlayerLayoutUpdate, updatePlayerLayoutNow, destroy: destroyRender
     } = globalThis.StreamCropCropRender.create({ state, elements, video, crop, renderThumbnail });
     const {
       getSerializableProfileStore, persistProfile, persistProfileWithFeedback, scheduleProfileSave,
@@ -437,7 +437,7 @@
     }
 
     const playerResizeObserver = typeof ResizeObserver === "function"
-      ? new ResizeObserver(schedulePlayerLayoutUpdate)
+      ? new ResizeObserver(updatePlayerLayoutNow)
       : null;
     const renderVisibilityObserver = typeof IntersectionObserver === "function"
       ? new IntersectionObserver(onRootIntersection, { rootMargin: "200px" })
