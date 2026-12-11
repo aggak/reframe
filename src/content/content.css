@@ -614,6 +614,14 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   z-index: 1001 !important;
 }
 
+:has(> video#video-player):has(> #__stream_crop_root[data-stream-crop-stream-visible="false"]) > [aria-live="polite"][data-caption-source="manifest"] {
+  z-index: 1001 !important;
+}
+
+:has(> video#video-player):has(> #__stream_crop_root[data-stream-crop-stream-visible="false"]) > [data-radix-popper-content-wrapper] {
+  z-index: 1002 !important;
+}
+
 #__stream_crop_root[data-stream-crop-stream-visible="true"] {
   border-color: transparent !important;
   background: transparent !important;

@@ -300,6 +300,24 @@ def youtube_captions_stay_above_the_enlarged_view(env):
 
 @e2e
 @with_site_access
+def kick_captions_and_menus_stay_above_the_enlarged_view(env):
+    env.seed({KICK_KEY: profile_store(["One"]), "__stream_crop_player_tip_seen": True})
+    env.open_site("kick", "/CanalA")
+    env.open_crop()
+    env.pg.wait_for_selector(f'{CROP}[data-stream-crop-stream-visible="false"]', state="attached")
+    env.js("window.__showKickOverlays()")
+    for element_id in ("kick-caption", "kick-menu"):
+        on_top = env.js("""id => {
+          const element = document.getElementById(id);
+          const box = element.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return hit?.id || hit?.tagName;
+        }""", element_id)
+        check(on_top == element_id, f"{element_id} was covered by {on_top!r}")
+
+
+@e2e
+@with_site_access
 def kick_view_covers_every_pixel_of_a_fractional_video(env):
     env.seed({KICK_KEY: profile_store(["One"]), "__stream_crop_player_tip_seen": True})
     env.open_site("kick", "/CanalA")
