@@ -4,8 +4,12 @@
   const { t, ui, publishMenuState } = globalThis.StreamCropSession;
   const { setButtonContent } = ui;
 
-  function create({ state, elements, viewNavigation, syncAdBreakView }) {
+  const EXIT_IDLE_DELAY = 2500;
+
+  function create({ state, elements, viewNavigation, syncAdBreakView, exitFullWindow }) {
     const { root, feedbackToast, feedbackMessage, feedbackAction } = elements;
+    const exitButton = elements.exitFullWindow;
+    let exitIdleTimer;
     let feedback = null;
     let feedbackActionHandler = null;
     let feedbackValid = null;
@@ -102,8 +106,42 @@
       if (!open) syncAdBreakView();
     }
 
+    function hideExitWhenIdle() {
+      if (exitButton.matches(":hover")) {
+        exitIdleTimer = setTimeout(hideExitWhenIdle, EXIT_IDLE_DELAY);
+        return;
+      }
+      root.dataset.streamCropPointerActive = "false";
+    }
+
+    function onRootPointerMove() {
+      clearTimeout(exitIdleTimer);
+      root.dataset.streamCropPointerActive = "true";
+      exitIdleTimer = setTimeout(hideExitWhenIdle, EXIT_IDLE_DELAY);
+    }
+
+    function onExitClick(event) {
+      event.stopPropagation();
+      exitFullWindow();
+    }
+
+    function stopExitPointer(event) {
+      event.stopPropagation();
+    }
+
+    root.dataset.streamCropPointerActive = "false";
+    root.addEventListener("pointermove", onRootPointerMove);
+    exitButton.addEventListener("click", onExitClick);
+    exitButton.addEventListener("pointerdown", stopExitPointer);
+    exitButton.addEventListener("dblclick", stopExitPointer);
+
     function destroy() {
       clearTimeout(feedbackTimer);
+      clearTimeout(exitIdleTimer);
+      root.removeEventListener("pointermove", onRootPointerMove);
+      exitButton.removeEventListener("click", onExitClick);
+      exitButton.removeEventListener("pointerdown", stopExitPointer);
+      exitButton.removeEventListener("dblclick", stopExitPointer);
     }
 
     return { runFeedbackAction, showFeedback, getFeedback, setMenuOpen, destroy };

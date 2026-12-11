@@ -607,6 +607,10 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   background: var(--sc-bg) !important;
 }
 
+#__stream_crop_root[data-stream-crop-view-mode="fullscreen"] {
+  z-index: 2147483000;
+}
+
 :has(> video):has(> #__stream_crop_root[data-stream-crop-stream-visible="false"]) [data-a-target="player-controls"],
 :has(> video):has(> #__stream_crop_root[data-stream-crop-stream-visible="false"]) > :has(
   button:is([data-testid="video-player-clip"], [data-testid="video-player-pip"], [data-testid="video-player-theatre-mode"])
@@ -695,6 +699,25 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   max-width: calc(100% - 1.6em) !important;
   padding: 0;
   font: inherit !important;
+  pointer-events: auto;
+}
+
+#__stream_crop_root button[data-stream-crop-exit-full-window] {
+  display: none !important;
+  margin-bottom: var(--sc-space-3);
+  border-color: var(--sc-border-subtle) !important;
+  box-shadow: var(--sc-shadow-floating) !important;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#__stream_crop_root[data-stream-crop-view-mode="fullscreen"] button[data-stream-crop-exit-full-window] {
+  display: inline-flex !important;
+}
+
+#__stream_crop_root[data-stream-crop-pointer-active="true"] button[data-stream-crop-exit-full-window],
+#__stream_crop_root button[data-stream-crop-exit-full-window]:is(:hover, :focus-visible) {
+  opacity: 1;
   pointer-events: auto;
 }
 
