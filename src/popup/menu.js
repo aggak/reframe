@@ -22,8 +22,22 @@
     small: "Small · {corner}", medium: "Medium · {corner}", large: "Large · {corner}"
   });
 
-  function create({ container, heading, context, mark, t, ui, send }) {
+  function create({ container, heading, context, mark, t, ui, send, onRender = () => {} }) {
     const { setButtonContent } = ui;
+    const parameters = new URLSearchParams(location.search);
+    const embedded = parameters.get("embedded") === "1";
+    let keyboardFocus = parameters.get("keyboard") === "1";
+
+    function focusOptions() {
+      return embedded ? { preventScroll: true, focusVisible: keyboardFocus } : { preventScroll: true };
+    }
+
+    if (embedded) {
+      document.addEventListener("keydown", (event) => {
+        if (!event.metaKey && !event.altKey && !event.ctrlKey) keyboardFocus = true;
+      }, true);
+      document.addEventListener("pointerdown", () => { keyboardFocus = false; }, true);
+    }
     let state = null;
     let view = "home";
     let creating = false;
@@ -414,7 +428,7 @@
         setMessage();
       }
       render();
-      if (focus) (next === "home" ? links[previous] : back).focus({ preventScroll: true });
+      if (focus) (next === "home" ? links[previous] : back).focus(focusOptions());
     }
 
     function cancelCreation() {
@@ -422,7 +436,7 @@
       nameInput.value = renderedName;
       setMessage();
       render();
-      createProfile.focus({ preventScroll: true });
+      createProfile.focus(focusOptions());
     }
 
     async function loadShortcuts() {
@@ -463,6 +477,7 @@
       homeSwitcher.render(profiles, controlState);
       const active = getActiveProfile();
       activeProfile.textContent = switchable ? "" : active.name;
+      activeProfile.title = activeProfile.textContent;
       profilesLink.setAttribute("aria-label", `${t("Profiles")}: ${active.name}`);
 
       const { paused, muted } = playback;
@@ -498,7 +513,7 @@
       const unchanged = isProfileNameUnchanged();
       if (unchanged && document.activeElement === save) {
         nameInput.disabled = false;
-        nameInput.focus({ preventScroll: true });
+        nameInput.focus(focusOptions());
       }
       save.hidden = unchanged;
       setControlState(save, { ...controlState, busy: controlState.busy || unchanged });
@@ -545,7 +560,7 @@
       for (const control of [nameInput, createProfile, remove, cancel, shortcut, autoStart.input]) {
         setControlState(control, controlState);
       }
-      if (removeHadFocus && remove.hidden && !creating) createProfile.focus({ preventScroll: true });
+      if (removeHadFocus && remove.hidden && !creating) createProfile.focus(focusOptions());
     }
 
     function renderDisplay(controlState) {
@@ -570,7 +585,7 @@
         setButtonContent(thumbnail.reset, t("Remove the thumbnail crop"), "refresh", { iconOnly: true });
         if (resetHadFocus && thumbnail.reset.disabled) {
           const fallback = !thumbnail.edit.disabled ? thumbnail.edit : thumbnail.toggle;
-          if (!fallback.disabled) fallback.focus({ preventScroll: true });
+          if (!fallback.disabled) fallback.focus(focusOptions());
         }
       }
       setButtonContent(thumbnail.position, t("Move the thumbnail from the {corner} to the {next}.", {
@@ -630,6 +645,7 @@
     function renderChoice() {
       choiceSwitcher.render(state.profiles, { busy: pending });
       selectNewFrame.hidden = state.canAddProfile !== true;
+      selectNewFrame.title = t("Select new frame");
       setControlState(selectNewFrame, { busy: pending });
     }
 
@@ -650,6 +666,7 @@
       context.textContent = current === "profiles"
         ? t("{total} of {count}", { total: state.profiles.profiles.length, count: state.profiles.limit })
         : state.channel ?? "";
+      context.title = context.textContent;
       if (current === "empty" || current === "choose-profile") {
         notice.hidden = true;
         container.setAttribute("aria-busy", String(pending));
@@ -664,12 +681,13 @@
         renderDisplay(controlState);
       }
       renderFeedback();
+      onRender();
       if (feedbackHadFocus && (feedback.hidden || feedbackAction.hidden)) {
         const controls = current === "empty" ? [selectFrame]
           : current === "choose-profile" ? [selectNewFrame]
           : current === "home" ? [profilesLink, closeView, playPause] : [back];
         controls.find((control) => !control.disabled && !isBlocked(control))
-          ?.focus({ preventScroll: true });
+          ?.focus(focusOptions());
       }
     }
 
@@ -677,20 +695,20 @@
       const checked = homeSwitcher.element.hidden ? null : homeSwitcher.element.querySelector("input:checked");
       [checked, profilesLink, closeView, playPause]
         .find((control) => control && !control.disabled && !isBlocked(control) && control.checkVisibility())
-        ?.focus({ preventScroll: true });
+        ?.focus(focusOptions());
     }
 
     function restoreChoiceFocus() {
       const current = getCurrentView();
       if (current === "empty") {
-        selectFrame.focus({ preventScroll: true });
+        selectFrame.focus(focusOptions());
       } else if (current !== "choose-profile") {
         focusHome();
       } else if (!views["choose-profile"].contains(document.activeElement)
         || !document.activeElement.checkVisibility()) {
         [views["choose-profile"].querySelector("input:checked"), selectNewFrame]
           .find((control) => control && !control.disabled && control.checkVisibility())
-          ?.focus({ preventScroll: true });
+          ?.focus(focusOptions());
       }
       const active = document.activeElement;
       choiceFocusLost = !container.contains(active) || !active.checkVisibility();
@@ -703,7 +721,7 @@
       const hadFocus = document.activeElement === returnToCrop;
       await run("return-to-crop");
       if (hadFocus && returnToCrop.hidden && document.activeElement === document.body) {
-        editFrame.focus({ preventScroll: true });
+        editFrame.focus(focusOptions());
       }
     });
     onActivate(editFrame, () => { void run("edit-frame"); });
@@ -736,7 +754,7 @@
       if (!name || duplicate) {
         nameInput.setAttribute("aria-invalid", "true");
         setMessage(t(duplicate ? "That profile name is already in use." : "Enter a profile name."), true);
-        nameInput.focus();
+        nameInput.focus(embedded ? focusOptions() : undefined);
         return;
       }
       nameInput.value = name;
@@ -749,7 +767,7 @@
       nameInput.value = "";
       setMessage();
       render();
-      nameInput.focus({ preventScroll: true });
+      nameInput.focus(focusOptions());
     });
     onActivate(cancel, cancelCreation);
     onActivate(remove, async (event) => {
@@ -799,9 +817,14 @@
           creating = false;
         }
         render();
-        if (!shown && next.view === "empty") selectFrame.focus({ preventScroll: true });
+        if (!shown && next.view === "empty") selectFrame.focus(focusOptions());
         if (!shown && next.view === "choose-profile") {
-          views["choose-profile"].querySelector("input:checked")?.focus({ preventScroll: true });
+          views["choose-profile"].querySelector("input:checked")?.focus(focusOptions());
+        }
+        if (!shown && embedded && next.view === "crop") {
+          [...container.querySelectorAll("button, input")]
+            .find((control) => !control.disabled && control.checkVisibility())
+            ?.focus(focusOptions());
         }
         if (choiceHadFocus || choiceFocusLost) restoreChoiceFocus();
         shown = true;
@@ -813,6 +836,7 @@
         mark.hidden = false;
         heading.textContent = t("Reframe");
         context.textContent = "";
+        context.removeAttribute("title");
       }
     };
   }

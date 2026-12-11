@@ -2,7 +2,7 @@
   if (globalThis.StreamCropPlayerMenu || !globalThis.StreamCropSession) return;
 
   const MENU_ID = "reframe-player-menu";
-  const DEFAULT_WIDTH = 360;
+  const DEFAULT_WIDTH = 312;
   const DEFAULT_HEIGHT = 208;
   const MIN_HEIGHT = 120;
   const MIN_WIDTH = 200;
@@ -317,7 +317,7 @@
       frame = document.createElement("iframe");
       frame.dataset.streamCropPlayerMenuFrame = "";
       frame.title = t("Reframe");
-      frame.src = MENU_URL;
+      frame.src = `${MENU_URL}&keyboard=${anchor.matches(":focus-visible") ? "1" : "0"}`;
 
       panel.append(frame);
       getPlayerContainer(anchor).append(panel);
