@@ -318,6 +318,65 @@ def kick_captions_and_menus_stay_above_the_enlarged_view(env):
 
 @e2e
 @with_site_access
+def kick_captions_follow_the_full_window_view(env):
+    store = profile_store(["One"])
+    store["profiles"][0]["viewMode"] = "fullscreen"
+    env.seed({KICK_KEY: store, "__stream_crop_player_tip_seen": True})
+    env.open_site("kick", "/CanalA")
+    env.open_crop()
+    env.js("window.__showKickOverlays()")
+    mirror = env.pg.locator(f"{ROOT} [data-stream-crop-captions]")
+
+    def caption_matches(text):
+        wait_until(lambda: mirror.count() == 1 and mirror.is_visible() and mirror.inner_text() == text,
+                   f"the full-window caption did not show {text!r}")
+        check(mirror.get_attribute("aria-hidden") == "true", "the copy must not repeat screen reader output")
+        check(mirror.evaluate("element => getComputedStyle(element).pointerEvents") == "none",
+              "the copy must not capture clicks")
+        check(mirror.evaluate("""element => {
+          const box = element.getBoundingClientRect();
+          element.style.pointerEvents = "auto";
+          try {
+            return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === element;
+          } finally {
+            element.style.pointerEvents = "";
+          }
+        }"""), "the full-window caption should be above the enlarged view")
+
+    caption_matches("Legenda")
+    env.js("document.getElementById('kick-caption').firstChild.data = 'Legenda atualizada'")
+    caption_matches("Legenda atualizada")
+    env.js("""() => {
+      const previous = document.getElementById('kick-captions');
+      const replacement = previous.cloneNode(true);
+      replacement.querySelector('span').textContent = 'Legenda recriada';
+      previous.replaceWith(replacement);
+    }""")
+    caption_matches("Legenda recriada")
+    env.js("document.getElementById('kick-captions').hidden = true")
+    wait_until(lambda: not mirror.is_visible(), "hiding the source should hide the copy")
+    env.js("document.getElementById('kick-captions').hidden = false")
+    caption_matches("Legenda recriada")
+    env.click("[data-stream-crop-watch-stream]")
+    wait_until(lambda: mirror.count() == 0, "showing the full video should remove the copy")
+    env.pg.keyboard.press("Escape")
+    caption_matches("Legenda recriada")
+    menu = env.open_menu()
+    menu.send("set-view-mode", {"viewMode": "player"})
+    wait_until(lambda: mirror.count() == 0, "player mode should remove the caption copy")
+    env.js("document.getElementById('kick-caption').firstChild.data = 'Legenda no player'")
+    env.wait_frames()
+    check(mirror.count() == 0, "caption updates in player mode must not recreate the copy")
+    menu.send("set-view-mode", {"viewMode": "fullscreen"})
+    caption_matches("Legenda no player")
+    menu.send("close")
+    wait_until(lambda: not env.exists(ROOT), "closing the crop should remove the copy")
+    check(env.js("!document.querySelector('[data-stream-crop-captions]')"),
+          "no caption copy should remain after closing the crop")
+
+
+@e2e
+@with_site_access
 def kick_view_covers_every_pixel_of_a_fractional_video(env):
     env.seed({KICK_KEY: profile_store(["One"]), "__stream_crop_player_tip_seen": True})
     env.open_site("kick", "/CanalA")

@@ -156,6 +156,7 @@
       player: TWITCH_PLAYER,
       markers: '[data-a-target="video-ad-countdown"], [data-a-target="video-ad-label"]'
     }),
+    captions: null,
     audioControls: Object.freeze({
       player: `${TWITCH_PLAYER}, .video-player`,
       mute: '[data-a-target="player-mute-unmute-button"]',
@@ -254,6 +255,7 @@
       markers: `${YOUTUBE_PLAYER}.ad-showing`,
       playerAttributes: Object.freeze(["class"])
     }),
+    captions: null,
     audioControls: Object.freeze({
       player: YOUTUBE_PLAYER,
       mute: ".ytp-mute-button",
@@ -316,6 +318,7 @@
       return false;
     },
     adMarkers: null,
+    captions: '[aria-live="polite"][data-caption-source]',
     audioControls: null,
     setPageVolume: null,
     playerButton: Object.freeze({
@@ -350,6 +353,7 @@
     getScope: () => null,
     isSecondaryVideo: () => false,
     adMarkers: null,
+    captions: null,
     audioControls: null,
     setPageVolume: null,
     playerButton: null,

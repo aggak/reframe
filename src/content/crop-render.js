@@ -19,6 +19,44 @@
     let animationFrame;
     let lastPlayerLayoutCheck = 0;
     let layoutAnimationFrame;
+    let captionObserver;
+    let captionMirror;
+
+    function stopCaptions() {
+      captionObserver?.disconnect();
+      captionObserver = undefined;
+      captionMirror?.remove();
+      captionMirror = undefined;
+    }
+
+    function updateCaptions() {
+      const source = playerHost?.querySelector(site.captions);
+      const visible = source?.getClientRects().length && getComputedStyle(source).visibility === "visible";
+      const text = visible ? source.innerText : "";
+      if (captionMirror.textContent !== text) captionMirror.textContent = text;
+      captionMirror.hidden = !text.trim();
+    }
+
+    function syncCaptions() {
+      if (!site.captions || !playerHost || !state.active || state.streamVisible
+        || state.cropOffChannel || state.cropSuspended || getRootViewMode() !== "fullscreen") {
+        stopCaptions();
+        return;
+      }
+      if (!captionObserver) {
+        captionMirror = document.createElement("div");
+        captionMirror.dataset.streamCropCaptions = "";
+        captionMirror.setAttribute("aria-hidden", "true");
+        root.appendChild(captionMirror);
+        captionObserver = new MutationObserver((records) => {
+          if (records.some(({ target }) => !root.contains(target))) updateCaptions();
+        });
+        captionObserver.observe(playerHost, {
+          subtree: true, childList: true, characterData: true, attributeFilter: ["hidden", "class", "style"]
+        });
+      }
+      updateCaptions();
+    }
 
     function restorePlayerHostStyles() {
       if (!playerHost) return;
@@ -58,6 +96,7 @@
       if (root.parentElement !== host) host.appendChild(root);
       restorePlayerHostStyles();
       root.style.position = "fixed";
+      syncCaptions();
     }
 
     function getRootViewMode() {
@@ -69,6 +108,7 @@
       const rootViewMode = getRootViewMode();
       const attachedToPlayer = rootViewMode === "player" && attachRootToPlayer();
       if (!attachedToPlayer) attachRootToViewport();
+      else syncCaptions();
       const box = rootViewMode === "player" ? video.getBoundingClientRect() : null;
       const hostBox = box && playerHost?.getBoundingClientRect();
       const borderRadius = box && (getComputedStyle(video).borderRadius || "0");
@@ -214,6 +254,7 @@
     }
 
     function destroy() {
+      stopCaptions();
       cancelScheduledFrame();
       if (layoutAnimationFrame !== undefined) cancelAnimationFrame(layoutAnimationFrame);
       restorePlayerHostStyles();
@@ -222,7 +263,7 @@
     return {
       attachRootToViewport, getRootViewMode, applyLayout, renderFrame, drawFrame, scheduleFrame,
       cancelScheduledFrame, onDocumentVisibilityChange, onRootIntersection,
-      schedulePlayerLayoutUpdate, updatePlayerLayoutNow, destroy
+      schedulePlayerLayoutUpdate, updatePlayerLayoutNow, syncCaptions, destroy
     };
   }
 

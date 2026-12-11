@@ -614,8 +614,34 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   z-index: 1001 !important;
 }
 
-:has(> video#video-player):has(> #__stream_crop_root[data-stream-crop-stream-visible="false"]) > [aria-live="polite"][data-caption-source="manifest"] {
+:has(> video#video-player):has(> #__stream_crop_root[data-stream-crop-stream-visible="false"]) > [aria-live="polite"][data-caption-source] {
   z-index: 1001 !important;
+}
+
+#__stream_crop_root [data-stream-crop-captions] {
+  position: absolute;
+  z-index: 1;
+  right: 5%;
+  bottom: 10%;
+  left: 5%;
+  width: fit-content;
+  max-width: 90%;
+  margin: 0 auto;
+  padding: 4px 8px;
+  color: #fff;
+  background: #000c;
+  font-family: Arial, sans-serif;
+  font-size: clamp(20px, 3cqw, 36px);
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: center;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 :has(> video#video-player):has(> #__stream_crop_root[data-stream-crop-stream-visible="false"]) > [data-radix-popper-content-wrapper] {
