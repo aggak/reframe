@@ -87,7 +87,7 @@
     const {
       attachRootToViewport, getRootViewMode, applyLayout, renderFrame, drawFrame, scheduleFrame,
       cancelScheduledFrame, onDocumentVisibilityChange, onRootIntersection,
-      schedulePlayerLayoutUpdate, updatePlayerLayoutNow, destroy: destroyRender
+      schedulePlayerLayoutUpdate, updatePlayerLayoutNow, syncCaptions, destroy: destroyRender
     } = globalThis.StreamCropCropRender.create({ state, elements, video, crop, renderThumbnail });
     const {
       getSerializableProfileStore, persistProfile, persistProfileWithFeedback, scheduleProfileSave,
@@ -193,6 +193,7 @@
       if (suspended) focusBeforeSuspension = focusedControlKey();
       const restoreSuspendedFocus = !suspended && document.activeElement === closeSuspendedCrop;
       state.cropSuspended = Boolean(suspended);
+      syncCaptions();
       viewNavigation.sync();
       syncThumbnail();
       root.dataset.streamCropSuspendedState = String(state.cropSuspended);
