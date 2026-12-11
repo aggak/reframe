@@ -89,7 +89,8 @@ function setSiteRowText(element, site, action) {
 }
 
 const menu = globalThis.StreamCropPopupMenu.create({
-  container: menuContainer, heading, context, mark, t, ui, send: sendCommand
+  container: menuContainer, heading, context, mark, t, ui, send: sendCommand,
+  onRender: () => signalEmbeddedSize("resize")
 });
 
 const ERROR_STATES = {

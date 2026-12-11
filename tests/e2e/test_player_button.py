@@ -724,10 +724,73 @@ def player_menu_closes_and_restores_focus_and_runs_commands(env):
 
 
 @e2e
+@with_site_access
+def player_menu_truncates_a_single_wide_profile_without_horizontal_overflow(env):
+    env.seed({"__stream_crop_profile:kick/canala": profile_store(["WWWWWWWWWWWWWWWWWWWW"])})
+    env.open_site("kick", "/canala")
+    wait_button(env)
+    click_button(env)
+    menu = wait_player_menu(env, "choose-profile", container="#injected-channel-player")
+    choose_profile(menu)
+    menu.wait_view("home")
+    sizes = menu.js("""(() => {
+        const button = document.querySelector('[data-menu="profiles-link"]');
+        const list = button.closest('.menu-list');
+        const value = button.querySelector('.menu-row-value');
+        const row = button.getBoundingClientRect();
+        const bounds = list.getBoundingClientRect();
+        const style = getComputedStyle(button);
+        return { documentWidth: document.documentElement.scrollWidth,
+            viewportWidth: document.documentElement.clientWidth,
+            left: row.left, right: row.right, listLeft: bounds.left, listRight: bounds.right,
+            marginLeft: parseFloat(style.marginLeft), marginRight: parseFloat(style.marginRight),
+            valueWidth: value.clientWidth, textWidth: value.scrollWidth,
+            overflow: getComputedStyle(value).textOverflow };
+    })()""")
+    check(sizes["documentWidth"] == sizes["viewportWidth"], f"the menu overflows horizontally: {sizes}")
+    check(sizes["left"] >= sizes["listLeft"] + sizes["marginLeft"] - 1
+          and sizes["right"] <= sizes["listRight"] - sizes["marginRight"] + 1,
+          f"the Profiles button exceeds its list and row margins: {sizes}")
+    check(sizes["textWidth"] > sizes["valueWidth"] and sizes["overflow"] == "ellipsis",
+          f"the wide profile name should end with an ellipsis: {sizes}")
+
+
+@e2e
+def player_menu_has_no_focus_ring_when_opened_with_the_mouse(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    wait_button(env)
+    env.pg.bring_to_front()
+    click_button(env)
+    menu = wait_player_menu(env, "choose-profile", container="#player")
+    check(menu.js("document.querySelectorAll(':focus-visible').length") == 0,
+          "opening the profile chooser with the mouse should not show a focus ring")
+    choose_profile(menu)
+    menu.wait_view("home")
+    click_button(env)
+    wait_player_menu_closed(env)
+    click_button(env)
+    menu = wait_player_menu(env, "home")
+    check(menu.js("document.querySelectorAll(':focus-visible').length") == 0,
+          "opening the active menu with the mouse should not show a focus ring")
+    menu.page.hover('[data-menu="profiles-link"]')
+    check(menu.js("document.querySelectorAll(':focus-visible').length") == 0,
+          "hovering another row should not reveal a focus ring")
+    env.pg.keyboard.press("Tab")
+    check(menu.js("document.querySelectorAll(':focus-visible').length") > 0,
+          "switching to the keyboard should show the focus ring")
+    check(menu.js("""(() => {
+        const style = getComputedStyle(document.activeElement);
+        return parseFloat(style.outlineOffset) <= -parseFloat(style.outlineWidth);
+    })()"""), "the keyboard focus ring should stay inside the row")
+
+
+@e2e
 def player_menu_takes_focus_when_opened_from_the_keyboard(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
     wait_button(env)
+    env.pg.bring_to_front()
     env.js("""(() => { const el = document.querySelector('#reframe-player-button');
         (el.matches('button') ? el : el.querySelector('button')).focus(); })()""")
     env.pg.keyboard.press("Enter")
@@ -735,6 +798,8 @@ def player_menu_takes_focus_when_opened_from_the_keyboard(env):
     wait_until(lambda: menu_focused(env, menu), "opening the menu did not move focus to its first control")
     check(menu.js("document.activeElement.matches('input[value=\"p1\"]:checked')"),
           "the active profile should take focus when the profile list opens")
+    check(menu.js("document.activeElement.matches(':focus-visible')"),
+          "opening the menu with the keyboard should show the focus ring")
     menu.js("void (window.__firstFocused = document.activeElement)")
     env.pg.keyboard.press("Tab")
     check(menu_focused(env, menu), "Tab left the menu instead of moving to its next control")
@@ -826,7 +891,7 @@ def player_menu_fits_a_narrow_youtube_player_and_grows_back(env):
         return box and box["left"] >= 0 and box["right"] <= 190 and box["bottom"] <= 250
     wait_until(fits_tiny, f"the profile chooser left a 190 px player: {menu_box(env)}")
     env.js("document.querySelector('#movie_player').style.width = '640px'")
-    wait_until(lambda: menu_box(env)["width"] >= 350, "the menu stayed narrow after the player grew")
+    wait_until(lambda: abs(menu_box(env)["width"] - 312) <= 1, "the menu stayed narrow after the player grew")
     choose_profile(menu, "p2")
     menu.wait_view("home")
     check(env.menu_state()["profiles"]["activeProfileId"] == "p2", "the selected profile did not become active")

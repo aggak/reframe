@@ -837,6 +837,151 @@
   color: var(--sc-danger);
 }
 
+:root[data-stream-crop-embedded="true"] {
+  --sc-embedded-row: calc(var(--sc-font-base) * 36 / 15);
+}
+
+:root[data-stream-crop-embedded="true"] .popup {
+  width: 100%;
+  padding: var(--sc-space-4) var(--sc-space-5);
+}
+
+:root[data-stream-crop-embedded="true"] .popup-header:not(:has(> [data-menu="back"]:not([hidden]))) {
+  display: none;
+}
+
+:root[data-stream-crop-embedded="true"] .popup-header {
+  gap: var(--sc-space-2);
+  min-block-size: 0;
+  margin-block-end: var(--sc-space-4);
+  padding-block-end: var(--sc-space-3);
+}
+
+:root[data-stream-crop-embedded="true"] .popup-header h1 {
+  font-size: var(--sc-font-control);
+  font-weight: var(--sc-weight-label);
+  letter-spacing: 0;
+}
+
+:root[data-stream-crop-embedded="true"] .popup:has(#popup-menu[data-view="display"]) .popup-context {
+  display: none;
+}
+
+:root[data-stream-crop-embedded="true"] .menu {
+  --sc-control-size: var(--sc-embedded-row);
+}
+
+:root[data-stream-crop-embedded="true"] .menu-stream {
+  display: none;
+}
+
+:root[data-stream-crop-embedded="true"] .menu-view {
+  gap: var(--sc-space-3);
+}
+
+:root[data-stream-crop-embedded="true"] :is(.menu, .menu-view, .menu-list, .menu-form) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root[data-stream-crop-embedded="true"] :is(.button, .menu input):focus-visible,
+:root[data-stream-crop-embedded="true"] .menu-profile:has(> input:focus-visible) {
+  outline-offset: calc(-1 * var(--sc-focus-width));
+}
+
+:root[data-stream-crop-embedded="true"] .menu-list {
+  padding-block-start: var(--sc-space-2);
+}
+
+:root[data-stream-crop-embedded="true"] [data-view="home"] > .menu-profiles[hidden] + .menu-stream + .menu-list {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+:root[data-stream-crop-embedded="true"] .menu-list .button {
+  gap: var(--sc-space-3);
+}
+
+:root[data-stream-crop-embedded="true"] .menu-list .button,
+:root[data-stream-crop-embedded="true"] .menu-view > [data-menu="select-new-frame"] {
+  white-space: nowrap;
+}
+
+:root[data-stream-crop-embedded="true"] .menu-list [data-stream-crop-button-label],
+:root[data-stream-crop-embedded="true"] [data-menu="select-new-frame"] [data-stream-crop-button-label] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root[data-stream-crop-embedded="true"] .menu-row-value {
+  max-width: 45%;
+}
+
+:root[data-stream-crop-embedded="true"] .menu-profiles {
+  padding: 3px;
+}
+
+:root[data-stream-crop-embedded="true"] :is([data-menu="home-profile-switcher"], [data-menu="profiles-profile-switcher"]) > .menu-profile-options {
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+:root[data-stream-crop-embedded="true"] .menu-profile {
+  min-height: calc(var(--sc-embedded-row) - 8px);
+}
+
+:root[data-stream-crop-embedded="true"] .menu-profiles > .button {
+  --sc-control-size: calc(var(--sc-embedded-row) - 8px);
+}
+
+:root[data-stream-crop-embedded="true"] [data-menu="choose-profile-switcher"] .menu-profile {
+  justify-content: space-between;
+  padding-inline: var(--sc-space-4);
+  font-size: var(--sc-font-control);
+}
+
+:root[data-stream-crop-embedded="true"] .menu-empty-text {
+  color: var(--sc-muted);
+  font-size: var(--sc-font-small);
+}
+
+:root[data-stream-crop-embedded="true"] .menu-thumbnail {
+  padding-block-start: var(--sc-space-3);
+}
+
+:root[data-stream-crop-embedded="true"] .popup[data-phase="loading"] {
+  min-block-size: 0;
+}
+
+:root[data-stream-crop-embedded="true"] .status {
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: var(--sc-space-4);
+}
+
+:root[data-stream-crop-embedded="true"] .status-mark {
+  width: 2rem;
+  height: 2rem;
+}
+
+:root[data-stream-crop-embedded="true"] .status-copy h2 {
+  font-size: var(--sc-font-control);
+  font-weight: var(--sc-weight-label);
+}
+
+:root[data-stream-crop-embedded="true"] .status-copy p {
+  font-size: var(--sc-font-small);
+}
+
+:root[data-stream-crop-embedded="true"] .actions {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sc-space-2);
+  margin-block-start: var(--sc-space-5);
+}
+
+@media (pointer: coarse) {
+  :root[data-stream-crop-embedded="true"] {
+    --sc-embedded-row: var(--sc-control-touch);
+  }
+}
+
 @media (hover: hover) {
   .button.tertiary:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--sc-text);
