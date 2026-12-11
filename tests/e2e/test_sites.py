@@ -298,6 +298,63 @@ def youtube_captions_stay_above_the_enlarged_view(env):
     check(on_top == "caption", f"the captions were covered by {on_top!r}")
 
 
+@e2e
+@with_site_access
+def kick_view_covers_every_pixel_of_a_fractional_video(env):
+    env.seed({KICK_KEY: profile_store(["One"]), "__stream_crop_player_tip_seen": True})
+    env.open_site("kick", "/CanalA")
+    env.js("""() => {
+      const player = document.getElementById("injected-channel-player");
+      const video = document.getElementById("video-player");
+      player.style.marginLeft = "0.4px";
+      player.style.width = video.style.width = "960.5px";
+      player.style.height = video.style.height = "540.3px";
+    }""")
+    env.open_crop()
+    env.pg.wait_for_selector(f'{CROP}[data-stream-crop-stream-visible="false"]', state="attached")
+    boxes = env.js("""selector => {
+      const box = element => {
+        const { left, top, right, bottom } = element.getBoundingClientRect();
+        return [left, top, right, bottom];
+      };
+      return { view: box(document.querySelector(selector)), video: box(document.getElementById("video-player")),
+        scale: devicePixelRatio };
+    }""", CROP)
+    view, video, scale = boxes["view"], boxes["video"], boxes["scale"]
+    edges = [int(video[0] * scale) / scale, int(video[1] * scale) / scale,
+             -int(-video[2] * scale) / scale, -int(-video[3] * scale) / scale]
+    covered = (view[0] <= edges[0] + 0.02 and view[1] <= edges[1] + 0.02
+               and view[2] >= edges[2] - 0.02 and view[3] >= edges[3] - 0.02)
+    check(covered, f"the view left part of a video pixel uncovered: {boxes}")
+
+
+@e2e
+@with_site_access
+def kick_theatre_mode_resizes_the_view_in_the_same_frame(env):
+    env.seed({KICK_KEY: profile_store(["One"]), "__stream_crop_player_tip_seen": True})
+    env.open_site("kick", "/CanalA")
+    env.open_crop()
+    env.pg.wait_for_selector(f'{CROP}[data-stream-crop-stream-visible="false"]', state="attached")
+    boxes = env.js("""selector => new Promise(resolve => {
+      const player = document.getElementById("injected-channel-player");
+      const video = document.getElementById("video-player");
+      const view = document.querySelector(selector);
+      const box = element => {
+        const { left, top, width, height } = element.getBoundingClientRect();
+        return [left, top, width, height].map(Math.round);
+      };
+      new ResizeObserver(([entry], observer) => {
+        if (Math.round(entry.contentRect.width) !== 1200) return;
+        observer.disconnect();
+        resolve({ view: box(view), video: box(video) });
+      }).observe(video);
+      requestAnimationFrame(() => {
+        player.style.width = video.style.width = "1200px";
+        player.style.height = video.style.height = "675px";
+      });
+    })""", CROP)
+    check(boxes["view"] == boxes["video"], f"the enlarged view lagged behind the theatre resize: {boxes}")
+
 def revoke_and_reload(env, site, video_id):
     env.set_site_access(site, False)
     check(not env.has_site_access(site), f"access to {site} was not removed")
