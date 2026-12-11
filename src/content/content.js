@@ -102,7 +102,7 @@
       return;
     }
     if (mode) {
-      showPageToast(t("Finish the current task before switching profiles."));
+      showPageToast(t("Finish before switching"));
       return;
     }
     const operation = beginStartOperation();
@@ -111,17 +111,17 @@
       let profileKey = getChannelProfileKey();
       let waitingToast = null;
       if (!profileKey && isCandidatePage()) {
-        waitingToast = showPageToast(t("Waiting for the video to load…"), { duration: 0 });
+        waitingToast = showPageToast(t("Loading video…"), { duration: 0 });
         profileKey = await waitForProfileKey();
         if (!profileKey) waitingToast.remove();
       }
       if (!profileKey) {
-        showPageToast(t("Open a stream or video and wait for it to load."));
+        showPageToast(t("Open a video first"));
         return;
       }
 
       if (!findMainVideo()) {
-        waitingToast ??= showPageToast(t("Waiting for the video to load…"), { duration: 0 });
+        waitingToast ??= showPageToast(t("Loading video…"), { duration: 0 });
         const video = await waitForMainVideo(profileKey);
         if (profileKey !== getChannelProfileKey()) {
           waitingToast.remove();
@@ -129,7 +129,7 @@
         }
         if (!video) {
           waitingToast.update(
-            t("Start the video before opening Reframe."),
+            t("Play the video first"),
             "error"
           );
           return;

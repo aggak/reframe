@@ -725,12 +725,14 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   --sc-feedback-marker: var(--sc-muted);
   display: none !important;
   max-width: 18em !important;
-  padding: var(--sc-space-3) var(--sc-space-4) !important;
-  border: 1px solid var(--sc-border-subtle) !important;
-  border-radius: var(--sc-radius-control) !important;
+  padding: var(--sc-space-2) var(--sc-space-3) var(--sc-space-2) var(--sc-space-5) !important;
+  border: 1px solid var(--sc-toast-border) !important;
+  border-radius: 999px !important;
   color: var(--sc-text) !important;
-  background: var(--sc-feedback-bg) !important;
-  box-shadow: none !important;
+  background: var(--sc-toast-bg) !important;
+  backdrop-filter: blur(12px) saturate(1.35) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.35) !important;
+  box-shadow: var(--sc-shadow-floating) !important;
   font: var(--sc-weight-label) var(--sc-font-small)/var(--sc-line-tight) var(--sc-font-ui) !important;
   overflow-wrap: anywhere;
 }
@@ -751,6 +753,7 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   block-size: 0.533em;
   border-radius: 50%;
   background: var(--sc-feedback-marker);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--sc-feedback-marker) 22%, transparent);
   content: "";
 }
 
@@ -761,8 +764,8 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
 
 #__stream_crop_root [data-stream-crop-feedback][data-stream-crop-tone="error"] {
   --sc-feedback-marker: var(--sc-danger);
-  border-color: var(--sc-error-border) !important;
-  background: var(--sc-error-bg) !important;
+  border-color: var(--sc-danger) !important;
+  background: color-mix(in oklab, var(--sc-danger) 18%, rgb(18 25 24 / 82%)) !important;
 }
 
 #__stream_crop_root [data-stream-crop-feedback-message] {
@@ -774,6 +777,7 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   min-width: 2.267em !important;
   min-height: 2.267em !important;
   padding: 0 !important;
+  border-radius: 999px !important;
 }
 
 #__stream_crop_root [data-stream-crop-suspended] {
@@ -837,47 +841,148 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
 }
 
 [data-stream-crop-page-toast] {
+  --sc-toast-icon-color: var(--sc-frame);
+  --sc-toast-timer: var(--sc-primary);
   position: fixed !important;
+  top: max(14px, env(safe-area-inset-top)) !important;
   left: 50% !important;
-  bottom: max(24px, env(safe-area-inset-bottom)) !important;
   z-index: 2147483647 !important;
   display: grid !important;
   box-sizing: border-box !important;
-  grid-template-columns: minmax(0, 1fr) auto !important;
+  grid-template-columns: auto minmax(0, 1fr) auto !important;
   align-items: center !important;
-  gap: var(--sc-space-5) !important;
+  gap: var(--sc-space-2) !important;
   width: fit-content !important;
-  max-width: min(30rem, calc(100dvw - 32px)) !important;
-  min-height: var(--sc-control-touch) !important;
+  max-width: min(28rem, calc(100dvw - 32px)) !important;
+  min-height: 0 !important;
   margin: 0 !important;
-  padding: var(--sc-space-3) var(--sc-space-4) !important;
-  border: 1px solid var(--sc-border) !important;
-  border-radius: var(--sc-radius-panel) !important;
+  padding: var(--sc-space-2) var(--sc-space-4) var(--sc-space-2) var(--sc-space-2) !important;
+  border: 1px solid var(--sc-toast-border) !important;
+  border-radius: 999px !important;
   color: var(--sc-text) !important;
-  background: var(--sc-panel) !important;
-  box-shadow: var(--sc-shadow-panel) !important;
-  font: var(--sc-weight-label) var(--sc-font-base)/var(--sc-line-help) var(--sc-font-ui) !important;
+  background: var(--sc-toast-bg) !important;
+  backdrop-filter: blur(14px) saturate(1.45) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.45) !important;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 45%), inset 0 1px 0 rgb(255 255 255 / 8%) !important;
+  font: var(--sc-weight-title) var(--sc-font-control)/var(--sc-line-tight) var(--sc-font-ui) !important;
   overflow-wrap: anywhere !important;
   pointer-events: auto !important;
   transform: translateX(-50%) !important;
+  animation: sc-page-toast-enter 180ms var(--sc-ease) both !important;
 }
 
 #__stream_crop_root > [data-stream-crop-page-toast] {
   position: absolute !important;
-  inset: auto 0 var(--sc-space-6) !important;
+  top: var(--sc-space-5) !important;
+  left: 50% !important;
   z-index: 31 !important;
-  max-width: min(30rem, calc(100% - 2 * var(--sc-space-6))) !important;
-  margin-inline: auto !important;
-  transform: none !important;
+  max-width: min(28rem, calc(100% - 2 * var(--sc-space-6))) !important;
+  transform: translateX(-50%) !important;
+}
+
+[data-stream-crop-page-toast][data-stream-crop-tone="success"] {
+  --sc-toast-icon-color: var(--sc-success);
+  --sc-toast-timer: var(--sc-success);
+  border-color: color-mix(in oklab, var(--sc-success) 55%, transparent) !important;
 }
 
 [data-stream-crop-page-toast][data-stream-crop-tone="error"] {
-  border-color: var(--sc-error-border) !important;
-  background: var(--sc-error-bg) !important;
+  --sc-toast-icon-color: var(--sc-danger);
+  --sc-toast-timer: var(--sc-danger);
+  padding-inline-end: var(--sc-space-2) !important;
+  border-color: var(--sc-danger) !important;
+  background: color-mix(in oklab, var(--sc-danger) 18%, rgb(18 25 24 / 82%)) !important;
+}
+
+[data-stream-crop-page-toast-icon] {
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  width: var(--sc-icon-large) !important;
+  height: var(--sc-icon-large) !important;
+  align-items: center !important;
+  justify-content: center !important;
+  color: var(--sc-toast-icon-color) !important;
+  pointer-events: none !important;
+}
+
+[data-stream-crop-page-toast-icon] svg {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  overflow: visible !important;
+  pointer-events: none !important;
+}
+
+[data-stream-crop-page-toast-icon="mark"] rect {
+  fill: currentColor !important;
+}
+
+[data-stream-crop-page-toast-icon] polyline {
+  fill: none !important;
+  stroke: var(--sc-panel) !important;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-stream-crop-page-toast-timer] {
+  position: absolute !important;
+  right: var(--sc-space-6) !important;
+  bottom: 1px !important;
+  left: var(--sc-space-6) !important;
+  height: 2px !important;
+  border-radius: 999px !important;
+  background: var(--sc-toast-timer) !important;
+  transform-origin: left center !important;
+  pointer-events: none !important;
+  animation-name: sc-page-toast-timer !important;
+  animation-timing-function: linear !important;
+  animation-fill-mode: both !important;
+  animation-duration: var(--sc-toast-duration, 0s) !important;
+}
+
+[data-stream-crop-page-toast][data-stream-crop-tone="error"] [data-stream-crop-page-toast-timer] {
+  display: none !important;
+}
+
+@keyframes sc-page-toast-enter {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+    scale: 0.96;
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@keyframes sc-page-toast-timer {
+  from {
+    transform: scaleX(1);
+  }
+
+  to {
+    transform: scaleX(0);
+  }
 }
 
 [data-stream-crop-page-toast-message] {
   min-width: 0 !important;
+}
+
+[data-stream-crop-page-toast] .sc-visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
 }
 
 [data-stream-crop-page-toast-close] {
@@ -890,7 +995,7 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   justify-content: center !important;
   padding: 0 !important;
   border: 1px solid transparent !important;
-  border-radius: var(--sc-radius-control) !important;
+  border-radius: 999px !important;
   color: var(--sc-text) !important;
   background: transparent !important;
   cursor: pointer !important;
@@ -1137,6 +1242,8 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
     border-color: CanvasText !important;
     color: CanvasText !important;
     background: Canvas !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
   #__stream_crop_root [data-stream-crop-suspended] {
     border: 2px solid CanvasText;
@@ -1148,6 +1255,12 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
     border-color: CanvasText !important;
     color: CanvasText !important;
     background: Canvas !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  [data-stream-crop-page-toast] [data-stream-crop-page-toast-timer] {
+    background: Highlight !important;
   }
 }
 
@@ -1186,6 +1299,10 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   [data-stream-crop-page-toast] * {
     transition: none !important;
     animation: none !important;
+  }
+
+  [data-stream-crop-page-toast] [data-stream-crop-page-toast-timer] {
+    display: none !important;
   }
 }
 

@@ -281,7 +281,7 @@ def shortcut_wait_ends_when_leaving_channel(env):
     env.open_twitch()
     env.js("document.querySelector('#v').remove()")
     env.send({"type": "activate-profile-shortcut", "shortcutSlot": 1})
-    wait_until(lambda: env.toast() == "Waiting for the video to load…", "missing waiting notice")
+    wait_until(lambda: env.toast() == "Loading video…", "missing waiting notice")
     env.js("window.__goto('/directory', false)")
     wait_until(lambda: env.toast() is None, "the abandoned shortcut left a notice in the directory")
 
@@ -397,7 +397,7 @@ def profile_shortcut_waits_for_end_of_ad(env):
         wait_until(lambda: env.stream_visible() == "true", "the full stream did not appear")
         env.send({"type": "activate-profile-shortcut", "shortcutSlot": slot})
         profile = store["profiles"][slot - 1]
-        wait_until(lambda: env.toast() == f"Profile {profile['name']} selected", "shortcut was not applied")
+        wait_until(lambda: env.toast() == profile["name"], "shortcut was not applied")
         check(env.stream_visible() == "true", "the shortcut covered the ad")
         env.js("window.__hideAd()")
         wait_until(lambda: env.stream_visible() == "false", "the crop did not return after the ad")

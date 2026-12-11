@@ -221,7 +221,7 @@
 
   function reportMissingProfileShortcut(shortcutSlot) {
     showPageToast(t(
-      "No profile on this channel uses shortcut {number}.",
+      "No profile on shortcut {number}",
       { number: shortcutSlot }
     ));
   }
@@ -236,7 +236,7 @@
     const result = await loadProfileStore(profileKey);
     if (!result.ok) {
       if (reportStorageError) {
-        showPageToast(t("Reload the page to try loading your saved profiles again."), {
+        showPageToast(t("Reload the page"), {
           tone: "error"
         });
       }

@@ -1,6 +1,6 @@
 import time
 
-from harness import CROP, EDITOR, ROOT, check, e2e, profile_store, wait_until
+from harness import CROP, EDITOR, ROOT, check, e2e, profile_store, wait_until, with_language
 from test_crop import drag
 
 NAME_INPUT = "#popup-menu [data-menu=\"profile-name\"]"
@@ -8,11 +8,13 @@ SAVE_IN_EDITOR = f"{EDITOR} [data-stream-crop-button=\"primary\"]"
 HOME_PROFILE = "#popup-menu [data-menu=\"home-profile-switcher\"] input"
 PROFILE_TABS = "#popup-menu [data-menu=\"profiles-profile-switcher\"] label"
 DELETE = "delete-profile"
-TOAST_PLACE = """() => { const toast = document.querySelector('[data-stream-crop-page-toast]');
+TOAST_PLACE = """async () => { const toast = document.querySelector('[data-stream-crop-page-toast]');
+  await Promise.all(toast.getAnimations().map(animation => animation.finished));
   const view = toast.closest('#__stream_crop_root')?.getBoundingClientRect();
-  const [box, area] = [toast.getBoundingClientRect(), view ?? { left: 0, right: innerWidth, bottom: innerHeight }];
+  const [box, area] = [toast.getBoundingClientRect(), view ?? { left: 0, right: innerWidth, top: 0, bottom: innerHeight }];
   return { parent: toast.parentElement.id || toast.parentElement.tagName, width: area.right - area.left,
     fits: box.left >= area.left && box.right <= area.right && box.bottom < area.bottom
+      && box.top > area.top && box.top - area.top <= 24
       && Math.abs(box.left + box.right - area.left - area.right) < 4 }; }"""
 
 
@@ -128,7 +130,8 @@ def switching_profile_with_keyboard_keeps_focus_and_saves(env):
     check(focused == {"tag": "INPUT", "value": "p2"}, f"focus should stay on the profile, got {focused}")
     wait_until(lambda: menu.js(f"document.querySelector('{HOME_PROFILE}:checked')?.value") == "p2",
                "profile p2 should be checked")
-    wait_until(lambda: announced(menu) == "Profile selected", "the popup did not announce the profile")
+    menu.page.wait_for_selector('#popup-menu[aria-busy="false"]')
+    check(announced(menu) == "", "the selected tab should confirm the profile without an announcement")
     check(menu.feedback() is None, "the selected tab is the confirmation, without a loose notice")
     check(env.page_feedback() is None, "the notice should not repeat over the video while the popup is open")
 
@@ -263,8 +266,14 @@ def profile_confirmations_are_never_a_loose_notice(env):
     menu.click("back")
     menu.wait_view("home")
     check(menu.feedback() is None, "the rename notice showed up on the first screen")
+    previous_announcement = announced(menu)
     menu.page.locator("#popup-menu [data-menu=\"home-profile-switcher\"] label").nth(1).click()
-    wait_until(lambda: announced(menu) == "Profile selected", "the selection was not announced")
+    wait_until(lambda: env.stored()["activeProfileId"] == "p2", "the selected profile was not saved")
+    wait_until(lambda: menu.js(f"document.querySelector('{HOME_PROFILE}:checked')?.value") == "p2",
+               "profile p2 should be checked")
+    menu.page.wait_for_selector('#popup-menu[aria-busy="false"]')
+    check(announced(menu) == previous_announcement,
+          "the selected tab should confirm the profile without a new announcement")
     menu.show("display")
     check(menu.feedback() is None, "the selection notice showed up on the display screen")
 
@@ -284,7 +293,44 @@ def shortcut_selects_profile_while_open(env):
     env.open_crop()
     env.command({"type": "activate-profile-shortcut", "shortcutSlot": 2})
     wait_until(lambda: env.stored()["activeProfileId"] == "p2", "shortcut 2 did not select profile Two")
-    wait_until(lambda: env.toast() == "Profile Two selected", "the shortcut notice did not appear")
+    wait_until(lambda: env.toast() == "Two", "the shortcut notice did not appear")
+    check(env.pg.locator('[data-stream-crop-page-toast]').aria_snapshot() == "- status: Profile Two selected",
+          "the shortcut notice should announce the profile selection without repeating the visible name")
+
+
+@e2e
+@with_language("pt-BR")
+def shortcut_announces_profile_selection_in_portuguese(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["Principal"])})
+    env.open_twitch()
+    env.open_crop()
+    env.command({"type": "activate-profile-shortcut", "shortcutSlot": 1})
+    wait_until(lambda: env.toast() == "Principal", "the shortcut notice did not appear")
+    check(env.pg.locator('[data-stream-crop-page-toast]').aria_snapshot() == "- status: Perfil Principal selecionado",
+          "the shortcut notice should announce the profile selection in Portuguese")
+
+
+@e2e
+def page_notice_update_clears_the_profile_announcement(env):
+    env.open_twitch()
+    env.in_content_script("""() => {
+      const t = StreamCropCore.createTranslator('en');
+      const { setButtonContent } = StreamCropUI.create({ t });
+      const { showPageToast } = StreamCropPageToast.create({ t, resolvedUILanguage: 'en', setButtonContent });
+      globalThis.profileNotice = showPageToast('Principal', {
+        duration: 0, announcement: 'Profile Principal selected'
+      });
+    }""")
+    notice = env.pg.locator('[data-stream-crop-page-toast]')
+    check(notice.aria_snapshot() == "- status: Profile Principal selected",
+          "the notice should initially announce the profile selection")
+    env.in_content_script("() => globalThis.profileNotice.update('Loading video…')")
+    check(env.toast() == "Loading video…", "the updated message should stay visible")
+    check(notice.aria_snapshot() == "- status: Loading video…",
+          "updating the notice should remove the old announcement and expose the new message")
+    check(notice.locator('.sc-visually-hidden').text_content() == "",
+          "updating the notice should clear the screen reader text")
+    env.in_content_script("() => { globalThis.profileNotice.remove(); delete globalThis.profileNotice; }")
 
 
 @e2e
@@ -304,7 +350,7 @@ def shortcut_without_profile_explains_why(env):
     env.open_twitch()
     env.open_crop()
     env.command({"type": "activate-profile-shortcut", "shortcutSlot": 3})
-    wait_until(lambda: env.toast() == "No profile on this channel uses shortcut 3.", "no explanation for shortcut 3")
+    wait_until(lambda: env.toast() == "No profile on shortcut 3", "no explanation for shortcut 3")
     check(env.stored()["activeProfileId"] == "p1", "the active profile should not change")
 
 
@@ -314,7 +360,7 @@ def shortcut_on_channel_without_profiles_explains_why(env):
     env.open_twitch("/canalb")
     menu = env.open_menu(expect="empty")
     env.command({"type": "activate-profile-shortcut", "shortcutSlot": 1})
-    wait_until(lambda: env.toast() == "No profile on this channel uses shortcut 1.",
+    wait_until(lambda: env.toast() == "No profile on shortcut 1",
                "no explanation for a shortcut on a channel without profiles")
     check(menu.view() == "empty", "the popup should keep asking for a frame")
 
@@ -545,10 +591,12 @@ def long_profile_names_are_limited_shown_in_full_on_hover_and_never_cut(env):
     check(not overflow, "long names should not widen the popup")
     menu.page.close()
     env.command({"type": "activate-profile-shortcut", "shortcutSlot": 2})
-    wait_until(lambda: env.toast() == "Profile Twenty characters ok selected", "a 20 character name should fit")
+    wait_until(lambda: env.toast() == "Twenty characters ok", "a 20 character name should fit")
     env.command({"type": "activate-profile-shortcut", "shortcutSlot": 1})
-    wait_until(lambda: env.toast() == "Profile A name saved before… selected",
+    wait_until(lambda: env.toast() == "A name saved before…",
                "the notice over the video should shorten an older, longer name")
+    check(env.pg.locator('[data-stream-crop-page-toast]').aria_snapshot() == f"- status: Profile {old_name} selected",
+          "the profile selection announcement should keep the full name")
 
 
 @e2e
@@ -557,16 +605,16 @@ def page_notice_sits_inside_the_enlarged_view_and_follows_it(env):
     env.open_twitch()
     env.open_crop()
     env.command({"type": "activate-profile-shortcut", "shortcutSlot": 3})
-    wait_until(lambda: env.toast() == "No profile on this channel uses shortcut 3.", "the notice did not appear")
+    wait_until(lambda: env.toast() == "No profile on shortcut 3", "the notice did not appear")
     before = env.js(TOAST_PLACE)
     check(before["parent"] == "__stream_crop_root" and before["fits"],
-          f"the notice should sit at the bottom of the enlarged view, centered, got {before}")
+          f"the notice should sit at the top of the enlarged view, centered, got {before}")
     env.js("document.getElementById('player').style.width = '560px'")
     after = wait_until(lambda: (place := env.js(TOAST_PLACE))["width"] < before["width"] and place,
                        "the enlarged view did not follow the player")
     check(after["fits"], f"the notice should follow the enlarged view when it changes size, got {after}")
     env.seed({"__stream_crop_profile:canala": profile_store(["Other"])})
-    wait_until(lambda: env.toast() == "Reopen Reframe to load the profiles changed in another tab.",
+    wait_until(lambda: env.toast() == "Profiles changed, reopen Reframe",
                "the notice about the changed profiles did not appear")
     wait_until(lambda: not env.exists(ROOT), "Reframe did not close")
     place = env.js(TOAST_PLACE)
@@ -579,13 +627,13 @@ def page_notice_keeps_its_place_without_the_enlarged_view(env):
     env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
     env.open_twitch()
     env.command({"type": "activate-profile-shortcut", "shortcutSlot": 3})
-    wait_until(lambda: env.toast() == "No profile on this channel uses shortcut 3.", "the notice did not appear")
+    wait_until(lambda: env.toast() == "No profile on shortcut 3", "the notice did not appear")
     place = env.js(TOAST_PLACE)
     check(place["parent"] == "HTML" and place["fits"],
-          f"without the enlarged view, the notice should sit at the bottom of the window, got {place}")
+          f"without the enlarged view, the notice should sit at the top of the window, got {place}")
     env.open_frame_editor()
     env.command({"type": "activate-profile-shortcut", "shortcutSlot": 1})
-    wait_until(lambda: env.toast() == "Finish the current task before switching profiles.",
+    wait_until(lambda: env.toast() == "Finish before switching",
                "the notice did not appear over the frame editor")
     place = env.js(TOAST_PLACE)
     check(place["parent"] == "HTML" and place["fits"],

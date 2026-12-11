@@ -134,7 +134,7 @@
       refreshViewControls();
     }
 
-    async function switchProfile(profileId, { successMessage = "Profile selected" } = {}) {
+    async function switchProfile(profileId) {
       const nextProfile = getProfileById(profileId);
       if (!nextProfile || nextProfile.id === activeProfileId) return false;
 
@@ -144,7 +144,7 @@
       applyProfileState(nextProfile);
       setProfileEditorBusy(true);
       try {
-        const saved = await persistProfileWithFeedback({ successMessage });
+        const saved = await persistProfileWithFeedback();
         if (!saved && state.active) applyProfileState(previousProfile);
         return saved;
       } finally {
@@ -159,7 +159,7 @@
       if (!state.active) return false;
       if (state.profileActionInProgress || state.cropSuspended
         || savedProfileKey !== getChannelProfileKey()) {
-        showPageToast(t("Finish the current task before switching profiles."));
+        showPageToast(t("Finish before switching"));
         return false;
       }
 
@@ -173,15 +173,17 @@
 
       syncShortcutView({ onlyDuringAd: true });
       if (nextProfile.id !== activeProfileId) {
-        const saved = await switchProfile(nextProfile.id, { successMessage: "" });
+        const saved = await switchProfile(nextProfile.id);
         if (!saved || !state.active) return false;
       } else if (persistActiveSelection) {
         const saved = await persistProfileWithFeedback();
         if (!saved || !state.active) return false;
       }
       syncShortcutView();
-      showPageToast(t("Profile {name} selected", { name: core.shortenProfileName(nextProfile.name) }), {
-        duration: 1800
+      showPageToast(core.shortenProfileName(nextProfile.name), {
+        duration: 1800,
+        icon: "profiles",
+        announcement: t("Profile {name} selected", { name: nextProfile.name })
       });
       return true;
     }
@@ -378,8 +380,8 @@
       setAutoStartSuppressedKey(savedProfileKey);
       if (state.active) {
         showPageToast(t(currentProfileChange.newValue === undefined
-          ? "Extension data deleted"
-          : "Reopen Reframe to load the profiles changed in another tab."), {
+          ? "Data deleted"
+          : "Profiles changed, reopen Reframe"), {
           duration: 4800
         });
         clearCurrentMode();
