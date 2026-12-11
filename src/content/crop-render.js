@@ -109,6 +109,7 @@
       const attachedToPlayer = rootViewMode === "player" && attachRootToPlayer();
       if (!attachedToPlayer) attachRootToViewport();
       else syncCaptions();
+      root.dataset.streamCropViewMode = rootViewMode;
       const box = rootViewMode === "player" ? video.getBoundingClientRect() : null;
       const hostBox = box && playerHost?.getBoundingClientRect();
       const borderRadius = box && (getComputedStyle(video).borderRadius || "0");

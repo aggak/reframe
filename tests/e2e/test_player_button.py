@@ -312,13 +312,13 @@ def player_menu_closes_on_clicks_outside_the_youtube_player(env):
     wait_player_menu_closed(env, "a click outside the YouTube player did not close the menu")
     click_button(env)
     wait_player_menu(env, None, container="#movie_player")
-    env.pg.mouse.click(800, 550)
+    env.pg.mouse.click(800, 610)
     wait_player_menu_closed(env, "a click below the YouTube player did not close the menu")
     env.js("""() => {
       const search = document.createElement('input');
       search.id = 'search';
       search.style.cssText = 'position:absolute;left:1000px;top:20px';
-      document.body.append(search);
+      document.getElementById('masthead').append(search);
     }""")
     click_button(env)
     wait_player_menu(env, None, container="#movie_player")

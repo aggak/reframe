@@ -164,6 +164,7 @@
     "Medium · {corner}": "Média · {corner}",
     "Large · {corner}": "Grande · {corner}",
     "Watch the full stream": "Ver a transmissão inteira",
+    "Back to player": "Voltar ao player",
     "Thumbnail: watch the full stream": "Miniatura: ver a transmissão inteira",
     "Crop thumbnail": "Recortar miniatura",
     "Remove the thumbnail crop": "Remover o recorte da miniatura",

@@ -30,6 +30,7 @@
     const suspendedNotice = document.createElement("div");
     const suspendedMessage = document.createElement("p");
     const closeSuspendedCrop = createButton("Close", "close");
+    const exitFullWindow = createButton("Back to player", "left");
     root.id = ROOT_ID;
     root.lang = resolvedUILanguage;
     root.tabIndex = -1;
@@ -59,16 +60,18 @@
     suspendedNotice.hidden = true;
     suspendedNotice.setAttribute("role", "status");
     suspendedNotice.setAttribute("aria-live", "polite");
+    exitFullWindow.dataset.streamCropExitFullWindow = "";
+    exitFullWindow.title = t("Back to player");
     suspendedMessage.textContent = t("Waiting for the video to reconnect…");
 
     feedbackToast.append(feedbackMessage, feedbackAction);
-    controls.append(feedbackToast, layoutResultStatus);
+    controls.append(exitFullWindow, feedbackToast, layoutResultStatus);
     suspendedNotice.append(suspendedMessage, closeSuspendedCrop);
     root.append(controls, canvas, thumbnail.button, suspendedNotice);
 
     return {
       root, canvas, controls, layoutResultStatus, feedbackToast,
-      feedbackMessage, feedbackAction, thumbnail, suspendedNotice, closeSuspendedCrop
+      feedbackMessage, feedbackAction, thumbnail, suspendedNotice, closeSuspendedCrop, exitFullWindow
     };
   }
 

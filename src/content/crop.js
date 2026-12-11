@@ -79,7 +79,7 @@
     const {
       runFeedbackAction, showFeedback, getFeedback, setMenuOpen, destroy: destroyControls
     } = globalThis.StreamCropCropControls.create({
-      state, elements, viewNavigation, syncAdBreakView
+      state, elements, viewNavigation, syncAdBreakView, exitFullWindow
     });
     const {
       syncThumbnail, getThumbnailMenuState, renderThumbnail
@@ -276,6 +276,12 @@
       publishMenuState();
     }
 
+    function exitFullWindow() {
+      if (getRootViewMode() !== "fullscreen" || state.cropSuspended || state.cropOffChannel) return;
+      setViewMode("player");
+      viewNavigation.button.focus({ preventScroll: true });
+    }
+
     function getMenuState() {
       if (state.cropOffChannel) return { view: "starting" };
       return {
@@ -397,7 +403,8 @@
       if (isManualStream()) {
         returnToCrop();
       } else {
-        const focused = document.activeElement;
+        const focused = document.activeElement === elements.exitFullWindow
+          ? viewNavigation.button : document.activeElement;
         setViewMode("player");
         if (root.contains(focused)) focused.focus({ preventScroll: true });
       }

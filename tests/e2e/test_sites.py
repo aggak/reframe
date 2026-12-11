@@ -139,6 +139,89 @@ def youtube_ad_shows_the_full_video_and_returns_after(env):
 
 @e2e
 @with_site_access
+def youtube_full_window_view_covers_the_site_header(env):
+    store = profile_store(["One"])
+    store["profiles"][0]["viewMode"] = "fullscreen"
+    env.seed({YOUTUBE_KEY: store})
+    env.open_site("youtube", "/watch?v=jNQXAC9IVRw")
+    env.open_crop()
+    covered = """root => [[2, 2], [innerWidth / 2, 28], [innerWidth - 2, 2]].map(([x, y]) => {
+      const hit = document.elementFromPoint(x, y);
+      return document.querySelector(root).contains(hit) ? "reframe" : hit?.id || hit?.tagName;
+    })"""
+    hits = env.js(covered, ROOT)
+    check(hits == ["reframe"] * 3, f"the site header covered the full-window view: {hits}")
+    menu = env.open_menu()
+    menu.send("set-view-mode", {"viewMode": "player"})
+    wait_until(lambda: env.js(f"document.querySelector('{ROOT}').parentElement !== document.documentElement"),
+               "the enlarged view did not return to the player")
+    check(env.js("document.elementFromPoint(innerWidth / 2, 28)?.id") == "masthead",
+          "the site header should stay above the enlarged view in player mode")
+
+
+EXIT_BUTTON = f"{ROOT} button[data-stream-crop-exit-full-window]"
+EXIT_BUTTON_STATE = """selector => {
+  const button = document.querySelector(selector);
+  const box = button.getBoundingClientRect();
+  const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  return { opacity: getComputedStyle(button).opacity, display: getComputedStyle(button).display,
+    top: box.top, right: innerWidth - box.right, label: button.getAttribute("aria-label"),
+    onTop: button.contains(hit) };
+}"""
+
+
+def open_youtube_full_window(env):
+    store = profile_store(["One"])
+    store["profiles"][0]["viewMode"] = "fullscreen"
+    env.seed({YOUTUBE_KEY: store})
+    env.open_site("youtube", "/watch?v=jNQXAC9IVRw")
+    env.open_crop()
+    env.pg.mouse.move(400, 300)
+    env.pg.mouse.move(420, 320)
+    wait_until(lambda: env.js(EXIT_BUTTON_STATE, EXIT_BUTTON)["opacity"] == "1",
+               "moving the mouse did not show the back to player button")
+
+
+@e2e
+@with_site_access
+def youtube_full_window_button_returns_to_the_player(env):
+    open_youtube_full_window(env)
+    button = env.js(EXIT_BUTTON_STATE, EXIT_BUTTON)
+    check(button["onTop"] and button["top"] < 40 and button["right"] < 40,
+          f"the back to player button should be visible at the top right of the window: {button}")
+    check(button["label"] == "Back to player", f"unexpected button label: {button['label']}")
+    env.pg.click(EXIT_BUTTON)
+    wait_until(lambda: env.js(f"document.querySelector('{ROOT}').dataset.streamCropViewMode") == "player",
+               "the back to player button did not return to the player")
+    check(env.js(f"document.querySelector('{ROOT}').parentElement !== document.documentElement"),
+          "the enlarged view should go back inside the player")
+    check(env.js(EXIT_BUTTON_STATE, EXIT_BUTTON)["display"] == "none",
+          "the back to player button should not exist in player mode")
+
+
+@e2e
+@with_site_access
+def youtube_full_window_button_hides_when_idle_and_stays_with_focus(env):
+    open_youtube_full_window(env)
+    wait_until(lambda: env.js(EXIT_BUTTON_STATE, EXIT_BUTTON)["opacity"] == "0",
+               "the back to player button did not hide with the mouse still", timeout=5)
+    env.js(f"document.querySelector('{ROOT}').focus()")
+    env.pg.keyboard.press("Tab")
+    check(env.js(f"document.activeElement === document.querySelector('{EXIT_BUTTON}')"),
+          "Tab should reach the back to player button while it is hidden")
+    wait_until(lambda: env.js(EXIT_BUTTON_STATE, EXIT_BUTTON)["opacity"] == "1",
+               "keyboard focus should keep the back to player button visible")
+    env.pg.keyboard.press("Escape")
+    wait_until(lambda: env.js(f"document.querySelector('{ROOT}').dataset.streamCropViewMode") == "player",
+               "Esc did not return to the player")
+    env.pg.mouse.move(300, 200)
+    env.pg.mouse.move(320, 220)
+    check(env.js(EXIT_BUTTON_STATE, EXIT_BUTTON)["display"] == "none",
+          "the back to player button should not exist in player mode")
+
+
+@e2e
+@with_site_access
 def youtube_mute_uses_the_player_button(env):
     env.seed({YOUTUBE_KEY: profile_store(["One"])})
     env.open_site("youtube", "/watch?v=jNQXAC9IVRw")
