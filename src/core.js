@@ -71,6 +71,7 @@
     "Name the profile before choosing its crop.": "Dê um nome ao perfil antes de escolher o recorte.",
     "Create": "Criar",
     "Edit frame": "Editar enquadramento",
+    "Change area": "Alterar área",
     "Editing {name}": "Editando {name}",
     "Crop preview": "Prévia do recorte",
     "Arrows move 1 px. Shift + arrows resize. Control or Command moves 10 px.": "As setas movem 1 px. Shift + setas redimensionam. Control ou Command move 10 px.",
