@@ -32,3 +32,5 @@ native popup opens the saved crop in the active Twitch tab.
 Pass words to run only the tests whose names contain them, for example
 `tests/e2e/run.py shortcut popup`, or `--extension <folder>` to test another copy of the extension.
 The exit code is non-zero when a test fails.
+
+For changes to menus and icons, follow the [interface design guide](../DESIGN.md) and run the relevant browser tests in both menu contexts.

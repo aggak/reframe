@@ -1,4 +1,4 @@
-from harness import CROP, EDITOR, ROOT, Menu, check, e2e, profile_store, wait_until, with_site_access
+from harness import CROP, EDITOR, ROOT, Menu, check, e2e, profile_store, wait_until, with_language, with_site_access
 
 BUTTON = "#reframe-player-button"
 PLAYER_BUTTON = "[data-stream-crop-player-button]"
@@ -727,6 +727,54 @@ def player_menu_closes_and_restores_focus_and_runs_commands(env):
     wait_until(lambda: not env.exists(ROOT), "close-view from the in-page menu did not close Reframe")
     wait_player_menu_closed(env, "closing Reframe did not close the in-page menu")
     wait_until(lambda: button_focused(env), "focus did not return to the button when the menu closed itself")
+
+
+@e2e
+@with_language("pt-BR")
+def toolbar_and_player_menus_share_action_order_and_icons(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    env.open_twitch()
+    wait_button(env)
+    open_crop_from_player(env)
+    click_button(env)
+    wait_player_menu_closed(env)
+    env.pg.click(f"{ROOT} [data-stream-crop-watch-stream]", timeout=5000)
+    wait_until(lambda: env.stream_visible() == "true", "clicking the crop did not show the full stream")
+    click_button(env)
+    player = wait_player_menu(env)
+
+    def actions(menu):
+        return menu.page.locator(".menu-list button:visible").evaluate_all("""buttons => buttons.map(button => {
+            const slot = button.querySelector('[data-stream-crop-icon-slot]');
+            const icons = slot?.querySelectorAll('svg[data-stream-crop-icon-active="true"]');
+            const icon = icons?.length === 1 ? icons[0] : null;
+            if (!icon) return { action: button.dataset.menu, valid: false };
+            const bounds = icon.getBBox();
+            const { color, strokeWidth } = getComputedStyle(icon);
+            const { backgroundColor, borderRadius } = getComputedStyle(slot);
+            return { action: button.dataset.menu, name: icon.dataset.streamCropIcon,
+                valid: icon.namespaceURI === 'http://www.w3.org/2000/svg'
+                    && bounds.width > 0 && bounds.height > 0 && icon.getClientRects().length > 0
+                    && icon.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+                color, strokeWidth, backgroundColor, borderRadius, drawing: icon.innerHTML };
+        })""")
+
+    player_actions = actions(player)
+    check([action["action"] for action in player_actions] == [
+        "return-to-crop", "profiles-link", "edit-frame", "display-link", "close-view",
+    ], f"unexpected player action order: {player_actions}")
+    check(all(action["valid"] and action["name"] for action in player_actions),
+          f"player actions should each have one valid active icon: {player_actions}")
+    check(player.page.get_by_role("button", name="Alterar área", exact=True).is_visible(),
+          "the player menu should name the edit action Alterar área")
+    check(player.page.locator(".menu-stream").is_hidden(), "the audio bar should be hidden in the player")
+
+    toolbar = env.open_menu(expect="home")
+    toolbar_actions = actions(toolbar)
+    check(toolbar_actions == player_actions, f"toolbar action order or icons differ: {toolbar_actions}")
+    check(toolbar.page.get_by_role("button", name="Alterar área", exact=True).is_visible(),
+          "the toolbar menu should name the edit action Alterar área")
+    check(toolbar.page.locator(".menu-stream").is_visible(), "the audio bar should be visible in the toolbar")
 
 
 @e2e

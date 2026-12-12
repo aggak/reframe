@@ -4,6 +4,8 @@ const language = core.resolveUILanguage(
 );
 const t = core.createTranslator(language);
 
+document.querySelector("#delete-all").prepend(globalThis.StreamCropUI.createIcon("trash"));
+
 document.documentElement.lang = language;
 document.title = t("Extension settings");
 document.querySelector("#extension-name").textContent = t("Reframe");
