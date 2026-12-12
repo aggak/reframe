@@ -707,7 +707,13 @@ def player_menu_closes_and_restores_focus_and_runs_commands(env):
     wait_until(lambda: env.stream_visible() == "true", "clicking the crop did not show the full stream")
     click_button(env)
     menu = wait_player_menu(env, "home")
-    check(not menu.hidden("return-to-crop"), "return-to-crop should be visible while watching the full stream")
+    actions = menu.page.locator(".menu-list button:visible").evaluate_all(
+        "(buttons) => buttons.map(button => button.dataset.menu)")
+    check(actions == ["return-to-crop", "profiles-link", "edit-frame", "display-link", "close-view"],
+          f"unexpected order of the in-page menu actions: {actions}")
+    check(menu.page.get_by_role("button", name="Change area", exact=True).is_visible(),
+          "the in-page edit action should be named Change area")
+    check(menu.page.locator(".menu-stream").is_hidden(), "the audio bar should not appear in the player menu")
     menu.click("return-to-crop")
     wait_until(lambda: env.stream_visible() == "false", "return-to-crop from the in-page menu did not restore the crop")
 

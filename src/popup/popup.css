@@ -293,6 +293,10 @@
   transition-timing-function: var(--sc-ease);
 }
 
+:root:not([data-stream-crop-embedded="true"]) .menu-view:has(> .menu-stream) {
+  row-gap: 6px;
+}
+
 @starting-style {
   .menu[data-direction="forward"] .menu-view {
     opacity: 0;
@@ -499,6 +503,29 @@
   font-variant-numeric: tabular-nums;
   text-align: end;
   white-space: nowrap;
+}
+
+:root:not([data-stream-crop-embedded="true"]) .menu-stream {
+  --sc-control-size: calc(var(--sc-font-base) * 28 / 15);
+  gap: var(--sc-space-2);
+  padding-inline: var(--sc-space-3);
+  border: 1px solid var(--sc-border-subtle);
+  border-radius: 999px;
+  background: var(--sc-inset-surface);
+}
+
+:where(:root:not([data-stream-crop-embedded="true"])) .menu-stream > .button {
+  border-color: transparent;
+}
+
+:root:not([data-stream-crop-embedded="true"]) .menu-volume {
+  gap: var(--sc-space-2);
+  padding-inline-start: 0;
+}
+
+:root:not([data-stream-crop-embedded="true"]) .menu-volume output {
+  min-inline-size: 2.4em;
+  font-size: var(--sc-font-caption);
 }
 
 .menu-list {
@@ -889,6 +916,7 @@
 }
 
 :root[data-stream-crop-embedded="true"] .menu-list {
+  gap: 4px;
   padding-block-start: var(--sc-space-2);
 }
 
@@ -899,6 +927,45 @@
 
 :root[data-stream-crop-embedded="true"] .menu-list .button {
   gap: var(--sc-space-3);
+  min-height: calc(var(--sc-embedded-row) + 4px);
+}
+
+:root[data-stream-crop-embedded="true"] .menu-list .button svg {
+  color: #e2dff0;
+  stroke-width: 1.6;
+}
+
+:root[data-stream-crop-embedded="true"] .menu-list [data-stream-crop-icon-slot] {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: #363440;
+}
+
+:root[data-stream-crop-embedded="true"] .menu-list [data-stream-crop-icon-slot] > svg {
+  margin: auto;
+}
+
+:root[data-stream-crop-embedded="true"] .menu-list [data-menu="profiles-link"] [data-stream-crop-icon-slot] {
+  background: #514268;
+}
+
+:root[data-stream-crop-embedded="true"] .menu-list [data-menu="profiles-link"] svg {
+  color: #e8d7ff;
+}
+
+:root[data-stream-crop-embedded="true"] .menu-list [data-menu="return-to-crop"] {
+  font-weight: 650;
+}
+
+:root[data-stream-crop-embedded="true"] .menu-list [data-menu="close-view"] {
+  color: #c6c2d0;
+}
+
+:root[data-stream-crop-embedded="true"] .menu-list [data-menu="close-view"] [data-stream-crop-icon-slot] {
+  background: transparent;
 }
 
 :root[data-stream-crop-embedded="true"] .menu-list .button,
@@ -1036,6 +1103,10 @@
   }
 
   .menu-list [data-menu-link]::after {
+    border-color: ButtonText;
+  }
+
+  .menu-stream > .button {
     border-color: ButtonText;
   }
 
