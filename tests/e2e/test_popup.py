@@ -251,3 +251,40 @@ def options_page_deletes_all_saved_data(env):
                "options page did not confirm deletion")
     remaining = env.sw.evaluate("chrome.storage.local.get(null)")
     check(remaining == {"unrelated_key": 1}, f"unexpected remaining storage {remaining}")
+
+
+@e2e
+def options_page_reuses_shared_trash_icon(env):
+    env.seed({"__stream_crop_profile:canala": profile_store(["One"])})
+    page = env.watch(env.ctx.new_page())
+    page.goto(f"chrome-extension://{env.extension_id}/src/options/options.html")
+    check(page.evaluate("""async () => {
+        const html = await (await fetch(location.href)).text();
+        const source = new DOMParser().parseFromString(html, 'text/html');
+        return !source.querySelector('#delete-all svg');
+    }"""), "the delete button should not contain a static SVG in options.html")
+    button = page.get_by_role("button", name="Delete all data", exact=True)
+    button.wait_for(state="visible")
+    result = button.evaluate("""button => {
+        const icon = button.querySelector('svg');
+        const expected = globalThis.StreamCropUI.createIcon('trash');
+        const style = getComputedStyle(icon);
+        const label = button.querySelector('[data-stream-crop-button-label]');
+        const sizeProbe = document.createElement('span');
+        sizeProbe.style.width = 'var(--sc-icon-size)';
+        button.appendChild(sizeProbe);
+        const expectedSize = getComputedStyle(sizeProbe).width;
+        sizeProbe.remove();
+        return {
+            shared: icon.isEqualNode(expected),
+            count: button.querySelectorAll('svg').length,
+            decorative: icon.getAttribute('aria-hidden') === 'true' && icon.getAttribute('focusable') === 'false',
+            labelVisible: !label.hidden && label.getClientRects().length > 0,
+            size: style.width === expectedSize
+                && style.width === style.height,
+            stroke: style.strokeWidth === getComputedStyle(button).getPropertyValue('--sc-icon-stroke').trim() + 'px'
+                && style.fill === 'none' && style.stroke === style.color
+        };
+    }""")
+    check(result == {"shared": True, "count": 1, "decorative": True, "labelVisible": True, "size": True, "stroke": True},
+          f"options should reuse the shared trash icon with its existing appearance and accessible label: {result}")

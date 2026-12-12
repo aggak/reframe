@@ -29,6 +29,11 @@
   --sc-focus: #c1fff4;
   --sc-info: #8fc3ff;
   --sc-video-bg: #000000;
+  --sc-menu-icon: #e2dff0;
+  --sc-menu-icon-surface: #363440;
+  --sc-menu-profile-icon: #e8d7ff;
+  --sc-menu-profile-surface: #514268;
+  --sc-menu-close-text: #c6c2d0;
   --sc-hover-surface: var(--sc-raised-hover);
   --sc-inset-surface: rgb(0 0 0 / 22%);
   --sc-frame-border: color-mix(in oklab, var(--sc-frame) 45%, transparent);

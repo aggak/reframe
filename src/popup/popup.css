@@ -536,7 +536,7 @@
 
 .menu-list .button {
   justify-content: start;
-  gap: var(--sc-space-4);
+  gap: var(--sc-space-3);
   width: calc(100% + 2 * var(--sc-space-3));
   margin-inline: calc(-1 * var(--sc-space-3));
   padding-inline: var(--sc-space-3);
@@ -546,11 +546,41 @@
 }
 
 .menu-list .button svg {
-  color: var(--sc-muted);
+  color: var(--sc-menu-icon);
+  stroke-width: 1.6;
 }
 
-.menu-list [data-menu="edit-frame"] svg {
-  color: var(--sc-frame);
+.menu-list [data-stream-crop-icon-slot] {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--sc-menu-icon-surface);
+}
+
+.menu-list [data-stream-crop-icon-slot] > svg {
+  margin: auto;
+}
+
+.menu-list [data-menu="profiles-link"] [data-stream-crop-icon-slot] {
+  background: var(--sc-menu-profile-surface);
+}
+
+.menu-list [data-menu="profiles-link"] svg {
+  color: var(--sc-menu-profile-icon);
+}
+
+.menu-list [data-menu="return-to-crop"] {
+  font-weight: 650;
+}
+
+.menu-list [data-menu="close-view"].button {
+  color: var(--sc-menu-close-text);
+}
+
+.menu-list [data-menu="close-view"] [data-stream-crop-icon-slot] {
+  background: transparent;
 }
 
 .menu-list [data-menu-link]::after {
@@ -926,46 +956,7 @@
 }
 
 :root[data-stream-crop-embedded="true"] .menu-list .button {
-  gap: var(--sc-space-3);
   min-height: calc(var(--sc-embedded-row) + 4px);
-}
-
-:root[data-stream-crop-embedded="true"] .menu-list .button svg {
-  color: #e2dff0;
-  stroke-width: 1.6;
-}
-
-:root[data-stream-crop-embedded="true"] .menu-list [data-stream-crop-icon-slot] {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  background: #363440;
-}
-
-:root[data-stream-crop-embedded="true"] .menu-list [data-stream-crop-icon-slot] > svg {
-  margin: auto;
-}
-
-:root[data-stream-crop-embedded="true"] .menu-list [data-menu="profiles-link"] [data-stream-crop-icon-slot] {
-  background: #514268;
-}
-
-:root[data-stream-crop-embedded="true"] .menu-list [data-menu="profiles-link"] svg {
-  color: #e8d7ff;
-}
-
-:root[data-stream-crop-embedded="true"] .menu-list [data-menu="return-to-crop"] {
-  font-weight: 650;
-}
-
-:root[data-stream-crop-embedded="true"] .menu-list [data-menu="close-view"] {
-  color: #c6c2d0;
-}
-
-:root[data-stream-crop-embedded="true"] .menu-list [data-menu="close-view"] [data-stream-crop-icon-slot] {
-  background: transparent;
 }
 
 :root[data-stream-crop-embedded="true"] .menu-list .button,

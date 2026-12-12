@@ -286,24 +286,21 @@
     volumeLabel.append(element("span", "visually-hidden", t("Volume")), volumeInput, volumeValue);
     stream.append(playPause, mute, volumeLabel);
     const list = element("div", "menu-list");
-    const returnToCrop = createButton("Return to crop", embedded ? "enlarge" : "undo", { kind: "tertiary" });
+    const returnToCrop = createButton("Return to crop", "enlarge", { kind: "tertiary" });
     returnToCrop.dataset.menu = "return-to-crop";
-    const editFrame = embedded
-      ? createButton("Change area", "thumbnailSize", { kind: "tertiary" })
-      : createButton("Edit frame", "crop", { kind: "tertiary" });
+    const editFrame = createButton("Change area", "thumbnailSize", { kind: "tertiary" });
     editFrame.dataset.menu = "edit-frame";
     const profilesLink = createButton("Profiles", "profiles", { kind: "tertiary" });
     profilesLink.dataset.menu = "profiles-link";
     const activeProfile = element("span", "menu-row-value");
     activeProfile.setAttribute("aria-hidden", "true");
     profilesLink.append(activeProfile);
-    const displayLink = createButton("Display", embedded ? "fullVideo" : "stream", { kind: "tertiary" });
+    const displayLink = createButton("Display", "fullVideo", { kind: "tertiary" });
     displayLink.dataset.menu = "display-link";
     const closeView = createButton("Close enlarged view", "close", { kind: "tertiary" });
     closeView.dataset.menu = "close-view";
     for (const link of [profilesLink, displayLink]) link.dataset.menuLink = "";
-    if (embedded) list.append(returnToCrop, profilesLink, editFrame, displayLink);
-    else list.append(returnToCrop, editFrame, profilesLink, displayLink);
+    list.append(returnToCrop, profilesLink, editFrame, displayLink);
     const closeList = element("div", "menu-list");
     closeList.append(closeView);
 
