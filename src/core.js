@@ -72,6 +72,7 @@
     "New profile": "Novo perfil",
     "Name the profile before choosing its crop.": "Dê um nome ao perfil antes de escolher o recorte.",
     "Create": "Criar",
+    "Choose area": "Escolher área",
     "Edit frame": "Editar enquadramento",
     "Change area": "Alterar área",
     "Editing {name}": "Editando {name}",

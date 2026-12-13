@@ -723,6 +723,7 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
 
 #__stream_crop_root [data-stream-crop-feedback] {
   --sc-feedback-marker: var(--sc-muted);
+  position: relative;
   display: none !important;
   max-width: 18em !important;
   padding: var(--sc-space-2) var(--sc-space-3) var(--sc-space-2) var(--sc-space-5) !important;
@@ -766,6 +767,52 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   --sc-feedback-marker: var(--sc-danger);
   border-color: var(--sc-danger) !important;
   background: color-mix(in oklab, var(--sc-danger) 18%, rgb(18 25 24 / 82%)) !important;
+}
+
+#__stream_crop_root [data-stream-crop-feedback][data-stream-crop-feedback-undo="true"] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-left: var(--sc-space-3) !important;
+}
+
+#__stream_crop_root [data-stream-crop-feedback][data-stream-crop-feedback-undo="true"]::before {
+  display: none;
+}
+
+#__stream_crop_root [data-stream-crop-feedback][data-stream-crop-feedback-undo="true"]::after {
+  position: absolute;
+  right: var(--sc-space-5);
+  bottom: 1px;
+  left: var(--sc-space-5);
+  height: 2px;
+  border-radius: 999px;
+  background: var(--sc-frame);
+  transform-origin: left center;
+  content: "";
+  pointer-events: none;
+  animation-name: sc-feedback-timer;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  animation-duration: var(--sc-feedback-duration, 0s);
+  animation-delay: var(--sc-feedback-delay, 0s);
+}
+
+@keyframes sc-feedback-timer {
+  from {
+    transform: scaleX(1);
+  }
+
+  to {
+    transform: scaleX(0);
+  }
+}
+
+#__stream_crop_root [data-stream-crop-feedback][data-stream-crop-feedback-undo="true"]
+  [data-stream-crop-feedback-action] {
+  width: auto !important;
+  min-width: 0 !important;
+  padding-inline: var(--sc-space-3) !important;
+  color: var(--sc-frame) !important;
+  white-space: nowrap;
 }
 
 #__stream_crop_root [data-stream-crop-feedback-message] {
@@ -911,6 +958,19 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   height: 100% !important;
   overflow: visible !important;
   pointer-events: none !important;
+}
+
+[data-stream-crop-page-toast-icon="profiles"] {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 7px !important;
+  background: var(--sc-menu-profile-surface) !important;
+  color: var(--sc-menu-profile-icon) !important;
+}
+
+[data-stream-crop-page-toast-icon="profiles"] svg {
+  width: 16px !important;
+  height: 16px !important;
 }
 
 [data-stream-crop-page-toast-icon="mark"] rect {
@@ -1262,6 +1322,20 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   [data-stream-crop-page-toast] [data-stream-crop-page-toast-timer] {
     background: Highlight !important;
   }
+
+  [data-stream-crop-page-toast-icon="profiles"] {
+    background: Canvas !important;
+    color: CanvasText !important;
+  }
+
+  #__stream_crop_root [data-stream-crop-feedback][data-stream-crop-feedback-undo="true"]::after {
+    background: Highlight !important;
+  }
+
+  #__stream_crop_root [data-stream-crop-feedback][data-stream-crop-feedback-undo="true"]
+    [data-stream-crop-feedback-action] {
+    color: Highlight !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1302,6 +1376,10 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   }
 
   [data-stream-crop-page-toast] [data-stream-crop-page-toast-timer] {
+    display: none !important;
+  }
+
+  #__stream_crop_root [data-stream-crop-feedback][data-stream-crop-feedback-undo="true"]::after {
     display: none !important;
   }
 }
