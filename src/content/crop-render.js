@@ -173,9 +173,23 @@
     function renderFrame() {
       if (!state.active || state.cropOffChannel) return;
       if (getRootViewMode() === "player" && state.playerLayoutDirty) applyLayout();
-      if (state.streamVisible) return;
+      if (state.streamVisible || document.hidden
+        || (getRootViewMode() === "player" && !state.renderingVisible)) return;
       renderCanvasFrame(canvas, context, root.clientWidth, root.clientHeight, window.devicePixelRatio || 1);
       renderThumbnail();
+    }
+
+    function syncPlayerLayout() {
+      if (!state.active || state.cropOffChannel || getRootViewMode() !== "player") return;
+      if (state.playerLayoutDirty) applyLayout();
+      if (state.streamVisible || document.hidden || !state.renderingVisible) return;
+      const pixelRatio = window.devicePixelRatio || 1;
+      const width = Math.max(1, Math.round(root.clientWidth * pixelRatio));
+      const height = Math.max(1, Math.round(root.clientHeight * pixelRatio));
+      if (canvas.width !== width || canvas.height !== height) {
+        renderCanvasFrame(canvas, context, root.clientWidth, root.clientHeight, pixelRatio);
+        renderThumbnail();
+      }
     }
 
     function drawFrame(timestamp = performance.now()) {
@@ -240,7 +254,7 @@
       if (!state.active || getRootViewMode() !== "player" || layoutAnimationFrame !== undefined) return;
       layoutAnimationFrame = requestAnimationFrame(() => {
         layoutAnimationFrame = undefined;
-        renderFrame();
+        syncPlayerLayout();
       });
     }
 

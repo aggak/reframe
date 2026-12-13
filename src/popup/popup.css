@@ -386,6 +386,7 @@
 
 .menu-profiles {
   display: flex;
+  align-items: center;
   gap: var(--sc-space-1);
   padding: 0.2em;
   border: 1px solid var(--sc-border-subtle);
@@ -449,7 +450,7 @@
   cursor: not-allowed;
 }
 
-[data-menu="home-profile-switcher"] .menu-profile:has(> input:checked)::after {
+.menu-profiles .menu-profile:has(> input:checked)::after {
   content: "";
   position: absolute;
   inset-inline-start: 50%;
@@ -507,8 +508,24 @@
   background: var(--sc-menu-profile-surface);
 }
 
-.menu-choice-list .menu-profile-name {
+.menu-choice-copy {
+  display: grid;
   flex: 1 1 auto;
+  gap: 3px;
+  min-width: 0;
+}
+
+.menu-choice-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sc-space-2);
+  min-width: 0;
+}
+
+.menu-choice-list .menu-profile-name {
+  display: block;
+  line-height: var(--sc-line-tight);
 }
 
 .menu-choice-badge {
@@ -530,46 +547,11 @@
   background: color-mix(in oklab, var(--sc-menu-profile-surface) 58%, transparent);
 }
 
-[data-menu="profiles-profile-switcher"] {
-  align-items: start;
-  gap: var(--sc-space-2);
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-[data-menu="profiles-profile-switcher"] .menu-profile-options {
-  display: flex;
-  flex-wrap: wrap;
-}
-
-[data-menu="profiles-profile-switcher"] .menu-profile {
-  max-width: min(100%, 13em);
-  border: 1px solid var(--sc-border-subtle);
-  border-radius: 999px;
-}
-
-[data-menu="profiles-profile-switcher"] .menu-profile:has(> input:checked) {
-  border-color: var(--sc-frame-border);
-  box-shadow: none;
-}
-
-[data-menu="profiles-profile-switcher"] .menu-profile:has(> input:checked)::after {
-  content: "";
-  flex: 0 0 auto;
-  width: 0.45em;
-  height: 0.45em;
-  margin-inline-start: var(--sc-space-1);
-  border-radius: 50%;
-  background: var(--sc-frame);
-}
-
 .menu-profiles > .button {
   --sc-control-size: 2em;
-  --sc-radius-control: 999px;
+  --sc-radius-control: var(--sc-radius-small);
   flex: 0 0 auto;
   padding-block: 0;
-  border: 1px solid var(--sc-border-subtle);
   color: var(--sc-muted);
   font-size: var(--sc-font-small);
 }
@@ -643,6 +625,7 @@
 
 .menu-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding-block-start: var(--sc-space-3);
   border-block-start: 1px solid var(--sc-border-subtle);
 }
@@ -651,6 +634,7 @@
   justify-content: start;
   gap: var(--sc-space-3);
   width: calc(100% + 2 * var(--sc-space-3));
+  min-width: 0;
   margin-inline: calc(-1 * var(--sc-space-3));
   padding-inline: var(--sc-space-3);
   color: var(--sc-text);
@@ -722,20 +706,45 @@
   min-width: 0;
 }
 
+.menu-list [data-menu="profiles-link"] [data-stream-crop-button-label] {
+  flex: 1 0 auto;
+  white-space: nowrap;
+}
+
 .menu-row-value {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 9em;
   overflow: hidden;
   color: var(--sc-muted);
   font-size: var(--sc-font-small);
   font-weight: var(--sc-weight-regular);
+  text-align: end;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .menu-row-value:empty {
   display: none;
+}
+
+.menu-name-split {
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 100%;
+  text-overflow: clip;
+}
+
+.menu-name-start {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-name-suffix {
+  flex: 0 0 auto;
+  white-space: pre;
 }
 
 .menu-form {
@@ -779,7 +788,7 @@
   width: 100%;
   min-width: 0;
   min-height: var(--sc-field-size);
-  padding: var(--sc-space-2) var(--sc-field-size) var(--sc-space-2) var(--sc-space-3);
+  padding: var(--sc-space-2) var(--sc-space-3);
   border: 1px solid var(--sc-border);
   border-radius: var(--sc-radius-control);
   color: var(--sc-text);
@@ -789,11 +798,15 @@
   font-size: var(--sc-font-control);
 }
 
+.menu-form:not([data-creating="true"]) .menu-name-field input {
+  padding-inline-end: var(--sc-field-size);
+}
+
 .menu-name-field input[aria-invalid="true"] {
   border-color: var(--sc-danger);
 }
 
-.menu-name-field > .button {
+.menu-form:not([data-creating="true"]) .menu-name-field > .button {
   --sc-control-size: calc(var(--sc-field-size) - 2 * var(--sc-space-1));
   --sc-radius-control: var(--sc-radius-small);
   position: absolute;
@@ -802,8 +815,18 @@
   color: var(--sc-frame);
 }
 
+.menu-form[data-creating="true"] .menu-name-field {
+  display: grid;
+  gap: var(--sc-space-3);
+}
+
+.menu-form[data-creating="true"] .menu-name-field > .button {
+  width: 100%;
+  white-space: normal;
+}
+
 @starting-style {
-  .menu-name-field > .button {
+  .menu-form:not([data-creating="true"]) .menu-name-field > .button {
     opacity: 0;
     scale: 0.9;
   }
@@ -1242,19 +1265,15 @@
   text-overflow: ellipsis;
 }
 
-:root[data-stream-crop-embedded="true"] .menu-row-value {
-  max-width: 45%;
-}
-
-:root[data-stream-crop-embedded="true"] [data-menu="home-profile-switcher"] {
+:root[data-stream-crop-embedded="true"] .menu-profiles {
   padding: 3px;
 }
 
-:root[data-stream-crop-embedded="true"] [data-menu="home-profile-switcher"] > .menu-profile-options {
+:root[data-stream-crop-embedded="true"] .menu-profiles > .menu-profile-options {
   grid-auto-columns: minmax(0, 1fr);
 }
 
-:root[data-stream-crop-embedded="true"] [data-menu="home-profile-switcher"] .menu-profile {
+:root[data-stream-crop-embedded="true"] .menu-profiles .menu-profile {
   padding-inline: var(--sc-space-1);
 }
 
@@ -1329,7 +1348,7 @@
   }
 
   .button[data-undo="true"]:hover:not(:disabled, [aria-disabled="true"]),
-  .menu-name-field > .button:hover:not(:disabled, [aria-disabled="true"]),
+  .menu-form:not([data-creating="true"]) .menu-name-field > .button:hover:not(:disabled, [aria-disabled="true"]),
   .button.menu-text-action:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--sc-frame);
   }
@@ -1393,13 +1412,19 @@
     outline-offset: -2px;
   }
 
-  :is([data-menu="home-profile-switcher"], [data-menu="profiles-profile-switcher"]) .menu-profile:has(> input:checked)::after {
+  .menu-profiles .menu-profile:has(> input:checked)::after {
     forced-color-adjust: none;
     background: Highlight;
   }
 
   .menu-choice-list .menu-profile[data-active="true"] .menu-toggle-icon {
     border-color: Highlight;
+  }
+
+  .menu-choice-last-used {
+    border-color: Highlight;
+    color: CanvasText;
+    background: Canvas;
   }
 
   .menu-list [data-menu-link]::after,
@@ -1416,7 +1441,7 @@
   }
 
   .button.menu-text-action,
-  .menu-name-field > .button,
+  .menu-form:not([data-creating="true"]) .menu-name-field > .button,
   .button[data-undo="true"] {
     color: LinkText;
   }

@@ -1,12 +1,15 @@
 (() => {
   if (globalThis.StreamCropPlaybackControls) return;
 
+  const DEFAULT_AUDIBLE_VOLUME = 0.5;
+
   function create({ video, t, showFeedback, onChange }) {
     const { clamp, createEventScope } = globalThis.StreamCropCore;
     const { audioControls, setPageVolume } = globalThis.StreamCropSites.getCurrentSite();
     const events = createEventScope();
     let playbackIntent = null;
     let playbackIntentTimer = null;
+    let lastAudibleVolume = video.volume > 0 ? video.volume : DEFAULT_AUDIBLE_VOLUME;
     let destroyed = false;
 
     function isPlaybackRequested() {
@@ -75,9 +78,18 @@
       return player?.querySelector(selector) ?? null;
     }
 
+    function rememberAudibleVolume() {
+      if (video.volume > 0) lastAudibleVolume = video.volume;
+    }
+
     function toggleMute() {
       if (!audioControls) {
-        video.muted = !video.muted;
+        if (video.muted || video.volume === 0) {
+          if (video.volume === 0) video.volume = lastAudibleVolume;
+          video.muted = false;
+        } else {
+          video.muted = true;
+        }
         notify();
         return;
       }
@@ -91,6 +103,7 @@
     }
 
     function setVideoVolume(volume) {
+      if (volume > 0) lastAudibleVolume = volume;
       if (volume > 0 && video.muted) {
         const button = audioControls ? findStreamAudioControl(audioControls.mute) : null;
         if (button && !button.disabled) {
@@ -139,9 +152,11 @@
     for (const eventName of ["playing", "pause"]) {
       events.listen(video, eventName, onStreamPlaybackSettled);
     }
-    for (const eventName of ["play", "volumechange"]) {
-      events.listen(video, eventName, notify);
-    }
+    events.listen(video, "play", notify);
+    events.listen(video, "volumechange", () => {
+      rememberAudibleVolume();
+      notify();
+    });
 
     function destroy() {
       destroyed = true;

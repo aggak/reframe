@@ -34,9 +34,47 @@
     return mainVideo;
   }
 
+  const SCOPE_TAG_NAMES = new Set(["a", "h1", "ytd-watch-metadata", "ytd-video-owner-renderer"]);
+
   function nodeContainsVideo(node) {
     return node instanceof Element
-      && (node.localName === "video" || Boolean(node.querySelector("video")));
+      && (node.localName === "video"
+        || (node.firstElementChild !== null && Boolean(node.querySelector("video"))));
+  }
+
+  function nodeListContainsVideo(nodes) {
+    for (const node of nodes) {
+      if (nodeContainsVideo(node)) return true;
+    }
+    return false;
+  }
+
+  function nodeMayAffectScope(node) {
+    return node instanceof Element
+      && (SCOPE_TAG_NAMES.has(node.localName)
+        || node.firstElementChild !== null
+        || node.classList.contains("channel-info-content"));
+  }
+
+  function recordMayAffectScope(record) {
+    if (record.type === "attributes") return true;
+    if (record.target instanceof Element && (
+      SCOPE_TAG_NAMES.has(record.target.localName)
+      || record.target.classList.contains("channel-info-content")
+    )) {
+      return true;
+    }
+    for (const node of record.addedNodes) {
+      if (nodeMayAffectScope(node)) return true;
+    }
+    for (const node of record.removedNodes) {
+      if (nodeMayAffectScope(node)) return true;
+    }
+    return false;
+  }
+
+  function siteUsesDomScope() {
+    return typeof site.usesDomScope === "function" ? site.usesDomScope(location) : true;
   }
 
   function waitForMainVideo(profileKey, timeoutMs = 12000) {
@@ -76,7 +114,7 @@
       }
 
       const observer = new MutationObserver((records) => {
-        if (records.some(({ addedNodes }) => [...addedNodes].some(nodeContainsVideo))) {
+        if (records.some(({ addedNodes }) => nodeListContainsVideo(addedNodes))) {
           scheduleCheck();
         }
       });
@@ -172,12 +210,31 @@
     function onMutations(records) {
       const urlChanged = location.href !== lastUrl;
       if (urlChanged) lastUrl = location.href;
-      const nextProfileKey = getChannelProfileKey();
-      const scopeChanged = nextProfileKey !== lastProfileKey;
-      if (scopeChanged) lastProfileKey = nextProfileKey;
-      const videoTreeChanged = records.some(({ addedNodes, removedNodes }) => (
-        [...addedNodes, ...removedNodes].some(nodeContainsVideo)
-      ));
+      let scopeMayHaveChanged = urlChanged;
+      let videoTreeChanged = false;
+      const checkDomScope = !scopeMayHaveChanged && siteUsesDomScope();
+
+      for (const record of records) {
+        if (record.type === "attributes") {
+          if (checkDomScope) scopeMayHaveChanged = true;
+          continue;
+        }
+        if (!videoTreeChanged && (
+          nodeListContainsVideo(record.addedNodes) || nodeListContainsVideo(record.removedNodes)
+        )) {
+          videoTreeChanged = true;
+        }
+        if (checkDomScope && !scopeMayHaveChanged && recordMayAffectScope(record)) {
+          scopeMayHaveChanged = true;
+        }
+      }
+
+      let scopeChanged = false;
+      if (scopeMayHaveChanged) {
+        const nextProfileKey = getChannelProfileKey();
+        scopeChanged = nextProfileKey !== lastProfileKey;
+        if (scopeChanged) lastProfileKey = nextProfileKey;
+      }
       if (urlChanged || videoTreeChanged || scopeChanged) scheduleCheck();
     }
 
@@ -236,8 +293,11 @@
         if (profileKey) finish(profileKey);
       }
 
-      const observer = new MutationObserver(() => {
-        if (!finished && checkFrame === null) checkFrame = requestAnimationFrame(check);
+      const observer = new MutationObserver((records) => {
+        if (finished || checkFrame !== null) return;
+        if (location.href !== startUrl || records.some(recordMayAffectScope)) {
+          checkFrame = requestAnimationFrame(check);
+        }
       });
       observer.observe(document.body, {
         childList: true,

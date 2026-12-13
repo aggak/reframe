@@ -38,26 +38,35 @@ const siteRows = access.optionalSites.map((site) => {
   name.textContent = site.brand;
   name.translate = false;
   const status = document.createElement("span");
+  status.className = "site-row";
   status.tabIndex = -1;
   status.setAttribute("role", "status");
-  status.textContent = t("Checking access…");
-  status.setAttribute("aria-label", `${site.brand}: ${status.textContent}`);
-  const button = access.createButton(site, { t, onClick: allowSite });
+  const statusText = document.createElement("span");
+  statusText.className = "site-row-detail";
+  statusText.textContent = t("Checking access…");
+  status.setAttribute("aria-label", `${site.brand}: ${statusText.textContent}`);
+  status.append(name.cloneNode(true), statusText);
+  const button = access.createButton(site, { t, className: "button site-row", onClick: allowSite });
+  button.ariaLabel = button.textContent;
+  const action = document.createElement("span");
+  action.className = "site-row-detail";
+  action.textContent = t("Allow");
+  button.replaceChildren(name, action);
   button.hidden = true;
-  row.append(name, status, button);
+  row.append(status, button);
   siteSettingsList.append(row);
-  return { site, status, button };
+  return { site, status, statusText, button };
 });
 
 async function refreshSiteAccess() {
   const version = ++refreshVersion;
   const results = await Promise.all(siteRows.map(({ site }) => access.hasAccess(site)));
   if (version !== refreshVersion) return;
-  for (const [index, { site, status, button }] of siteRows.entries()) {
+  for (const [index, { site, status, statusText, button }] of siteRows.entries()) {
     const allowed = results[index];
     const focused = document.activeElement === button;
-    status.textContent = allowed === null ? t("Checking access…") : t("Ready to use");
-    status.setAttribute("aria-label", `${site.brand}: ${status.textContent}`);
+    statusText.textContent = allowed === null ? t("Checking access…") : t("Ready to use");
+    status.setAttribute("aria-label", `${site.brand}: ${statusText.textContent}`);
     status.hidden = allowed === false;
     button.hidden = allowed !== false;
     if (focused && button.hidden) status.focus({ preventScroll: true });

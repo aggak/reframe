@@ -133,6 +133,9 @@
     isCandidatePage(url) {
       return Boolean(getTwitchChannel(url.pathname)) || isTwitchVodPath(url.pathname);
     },
+    usesDomScope(location = globalThis.location) {
+      return isTwitchVodPath(location?.pathname ?? "");
+    },
     getScope({ location, document } = globalThis) {
       const pathname = location?.pathname ?? "";
       const liveChannel = getTwitchChannel(pathname);
@@ -238,6 +241,10 @@
     isCandidatePage(url) {
       return Boolean(getYouTubeVideoId(url) || getYouTubeLiveHandle(url));
     },
+    usesDomScope(location = globalThis.location) {
+      const url = toUrl(location?.href ?? "");
+      return Boolean(url && !getYouTubeLiveHandle(url) && getYouTubeVideoId(url));
+    },
     getScope({ location, document } = globalThis) {
       const url = toUrl(location?.href ?? "");
       if (!url) return null;
@@ -310,6 +317,9 @@
     isCandidatePage(url) {
       return Boolean(getKickPageChannel(url.pathname));
     },
+    usesDomScope() {
+      return false;
+    },
     getScope({ location } = globalThis) {
       const channel = getKickPageChannel(location?.pathname ?? "");
       return channel ? { key: `${PROFILE_KEY_PREFIX}kick/${channel}`, label: channel } : null;
@@ -350,6 +360,7 @@
     optionalOrigins: null,
     homeUrl: null,
     isCandidatePage: () => false,
+    usesDomScope: () => false,
     getScope: () => null,
     isSecondaryVideo: () => false,
     adMarkers: null,
