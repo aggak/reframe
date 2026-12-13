@@ -325,7 +325,7 @@
 }
 
 .menu input:disabled:not([type="radio"]),
-.menu-toggle:has(> input[data-unavailable]) :is(.menu-toggle-icon, .menu-toggle-copy) {
+.menu-toggle:has(> input[data-unavailable]) :is(.menu-toggle-icon, .menu-toggle-label) {
   opacity: var(--sc-opacity-disabled);
 }
 

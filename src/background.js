@@ -203,6 +203,10 @@ function openMenuInTab(tabId) {
   return sendCropMessageToTab(tabId, { type: "open-menu" });
 }
 
+function openToolbarMenuInTab(tabId) {
+  return sendCropMessageToTab(tabId, { type: "open-toolbar-menu" });
+}
+
 async function openAfterSiteAccessNow(requestedTabId) {
   const { [PENDING_SITE_ACCESS_KEY]: pending } = await chrome.storage.session.get(PENDING_SITE_ACCESS_KEY);
   if (requestedTabId !== null) {
@@ -210,7 +214,7 @@ async function openAfterSiteAccessNow(requestedTabId) {
       await chrome.storage.session.remove(PENDING_SITE_ACCESS_KEY);
       if (pending.opened && pending.result?.ok === true) return pending.result;
     }
-    return openCropInTab(requestedTabId);
+    return openToolbarMenuInTab(requestedTabId);
   }
   if (!pending || pending.opened || !(Date.now() - pending.requestedAt <= SITE_ACCESS_WAIT_MS)) return null;
   const site = OPTIONAL_SITES.find(({ id }) => id === pending.siteId);
@@ -218,7 +222,7 @@ async function openAfterSiteAccessNow(requestedTabId) {
   let result = { ok: false, reason: "unsupported-page" };
   try {
     const tab = await chrome.tabs.get(pending.tabId);
-    if (matchSite(tab.url) === site) result = await openCropInTab(pending.tabId);
+    if (matchSite(tab.url) === site) result = await openToolbarMenuInTab(pending.tabId);
   } catch {}
   await chrome.storage.session.set({ [PENDING_SITE_ACCESS_KEY]: { ...pending, opened: true, result } });
   return result;
@@ -247,8 +251,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return undefined;
   }
 
-  if (isRuntimeMessage(message, "open-crop-in-tab") || isRuntimeMessage(message, "open-menu-in-tab")) {
-    const opensMenu = message.type === "open-menu-in-tab";
+  if (
+    isRuntimeMessage(message, "open-menu-in-tab")
+    || isRuntimeMessage(message, "open-toolbar-menu-in-tab")
+  ) {
     const validPopupRequest = isPopupSender(sender)
       && Number.isInteger(message.tabId)
       && message.tabId >= 0;
@@ -259,9 +265,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     (async () => {
       try {
-        sendResponse(await (opensMenu ? openMenuInTab(message.tabId)
-          : message.afterSiteAccess === true ? openAfterSiteAccess(message.tabId)
-            : openCropInTab(message.tabId)));
+        sendResponse(await (
+          message.type === "open-menu-in-tab" ? openMenuInTab(message.tabId)
+            : message.afterSiteAccess === true ? openAfterSiteAccess(message.tabId)
+              : openToolbarMenuInTab(message.tabId)
+        ));
       } catch (error) {
         console.error("Extension: could not handle the popup request.", error);
         sendResponse({ ok: false, reason: "unavailable" });

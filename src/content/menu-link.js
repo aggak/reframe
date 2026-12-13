@@ -7,6 +7,7 @@
   function create({ getState, runCommand, onPresenceChange }) {
     let port = null;
     let publishQueued = false;
+    let disconnectCount = 0;
 
     function post(target, message) {
       try {
@@ -36,6 +37,7 @@
     function onDisconnect(source) {
       if (source !== port) return;
       port = null;
+      disconnectCount += 1;
       onPresenceChange();
     }
 
@@ -55,7 +57,8 @@
       close() {
         if (port) post(port, { type: "close" });
       },
-      get open() { return Boolean(port); }
+      get open() { return Boolean(port); },
+      get disconnectCount() { return disconnectCount; }
     };
   }
 

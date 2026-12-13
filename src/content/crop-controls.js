@@ -6,7 +6,7 @@
 
   const EXIT_IDLE_DELAY = 2500;
 
-  function create({ state, elements, viewNavigation, syncAdBreakView, exitFullWindow }) {
+  function create({ state, elements, viewNavigation, syncAdBreakView, exitFullWindow, onFeedbackHidden = null }) {
     const { root, feedbackToast, feedbackMessage, feedbackAction } = elements;
     const exitButton = elements.exitFullWindow;
     let exitIdleTimer;
@@ -30,15 +30,19 @@
       target.focus({ preventScroll: true });
     }
 
+    function resetUndoTimer(isUndo = false) {
+      feedbackToast.dataset.streamCropFeedbackUndo = String(isUndo);
+      feedbackToast.style.removeProperty("--sc-feedback-duration");
+      feedbackToast.style.removeProperty("--sc-feedback-delay");
+      renderedUndoTimerId = 0;
+    }
+
     function renderFeedback() {
       const onPage = Boolean(feedback) && !feedback.target && !state.menuOpen;
       const focusWasOnAction = document.activeElement === feedbackAction;
       feedbackToast.dataset.streamCropVisible = String(onPage);
       if (!onPage) {
-        feedbackToast.dataset.streamCropFeedbackUndo = "false";
-        feedbackToast.style.removeProperty("--sc-feedback-duration");
-        feedbackToast.style.removeProperty("--sc-feedback-delay");
-        renderedUndoTimerId = 0;
+        resetUndoTimer();
         feedbackAction.hidden = true;
         feedbackMessage.textContent = "";
         if (focusWasOnAction) restoreFocusAfterFeedback();
@@ -65,10 +69,7 @@
         }
         feedbackToast.dataset.streamCropFeedbackUndo = "true";
       } else {
-        feedbackToast.dataset.streamCropFeedbackUndo = String(isUndo);
-        feedbackToast.style.removeProperty("--sc-feedback-duration");
-        feedbackToast.style.removeProperty("--sc-feedback-delay");
-        renderedUndoTimerId = 0;
+        resetUndoTimer(isUndo);
       }
       feedbackAction.hidden = !action;
       if (action) {
@@ -91,6 +92,7 @@
     function hideFeedback() {
       clearFeedback();
       publishMenuState();
+      onFeedbackHidden?.();
     }
 
     function getFeedback() {
@@ -98,10 +100,12 @@
       return feedback;
     }
 
-    function runFeedbackAction() {
+    async function runFeedbackAction() {
       const handler = !feedbackValid || feedbackValid() ? feedbackActionHandler : null;
-      hideFeedback();
-      if (handler) void handler();
+      clearFeedback();
+      publishMenuState();
+      if (handler) await handler();
+      if (!feedback) onFeedbackHidden?.();
     }
 
     function showFeedback(message, tone = "neutral", {

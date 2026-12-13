@@ -9,9 +9,10 @@
   globalThis.__streamCropLoaded = true;
   const { MAX_PROFILES_PER_CHANNEL, isRuntimeMessage } = core;
   const {
-    t, getChannelProfileKey, getProfileKeyChannel, showPageToast, getCurrentMode,
+    t, getChannelProfileKey, getProfileKeyChannel, showPageToast, getCurrentMode, clearCurrentMode,
     setAutoStartSuppressedKey, beginStartOperation, endStartOperation, whenStartOperationEnds,
-    startSavedMode, showProfileChoice, getMenuState, setIdleMenuState
+    startSavedMode, showProfileChoice, getMenuState, setIdleMenuState, isMenuOpen,
+    getMenuDisconnectCount
   } = globalThis.StreamCropSession;
   const {
     findMainVideo, waitForMainVideo, waitForProfileKey, isCandidatePage
@@ -22,6 +23,10 @@
     if (isRuntimeMessage(message, "open-crop")) {
       setAutoStartSuppressedKey(null);
       void openFromMenu();
+      return undefined;
+    }
+    if (isRuntimeMessage(message, "open-toolbar-menu")) {
+      void openFromMenu({ startMode: true, awaitingCrop: true });
       return undefined;
     }
     if (isRuntimeMessage(message, "open-menu")) {
@@ -46,18 +51,31 @@
     void chrome.runtime.sendMessage({ type: "test-open-crop" });
   }, true);
 
-  async function openFromMenu({ startMode = true } = {}) {
-    if (getCurrentMode()) {
-      getCurrentMode().reveal?.();
-      return;
+  function handleActiveMode(startMode, awaitingCrop) {
+    const mode = getCurrentMode();
+    if (!mode) return false;
+    if (mode.isAwaitingCrop?.()) {
+      if (!startMode) {
+        clearCurrentMode();
+        return false;
+      }
+      if (!awaitingCrop) mode.applyCrop?.();
+      return true;
     }
+    mode.reveal?.();
+    return true;
+  }
+
+  async function openFromMenu({ startMode = true, awaitingCrop = false } = {}) {
+    const disconnectCountAtStart = getMenuDisconnectCount();
+    const menuClosedSinceStart = () => awaitingCrop && !isMenuOpen()
+      && getMenuDisconnectCount() > disconnectCountAtStart;
+    if (handleActiveMode(startMode, awaitingCrop)) return;
     let operation = beginStartOperation();
     if (!operation) {
       await whenStartOperationEnds();
-      if (getCurrentMode()) {
-        getCurrentMode().reveal?.();
-        return;
-      }
+      if (menuClosedSinceStart()) return;
+      if (handleActiveMode(startMode, awaitingCrop)) return;
       const { view } = getMenuState();
       if (view !== "closed" && !(startMode && view === "choose-profile")) return;
       operation = beginStartOperation();
@@ -69,6 +87,10 @@
         setIdleMenuState({ view: "starting", waitingForVideo: true });
         profileKey = await waitForProfileKey();
       }
+      if (menuClosedSinceStart()) {
+        setIdleMenuState({ view: "closed" });
+        return;
+      }
       if (!profileKey) {
         setIdleMenuState({ view: "error", reason: isCandidatePage() ? "no-video" : "no-channel" });
         return;
@@ -77,16 +99,31 @@
       if (!findMainVideo()) {
         setIdleMenuState({ view: "starting", waitingForVideo: true });
         if (!await waitForMainVideo(profileKey)) {
-          setIdleMenuState({ view: "error", reason: "no-video" });
+          setIdleMenuState(menuClosedSinceStart()
+            ? { view: "closed" }
+            : { view: "error", reason: "no-video" });
           return;
         }
+      }
+      if (menuClosedSinceStart()) {
+        setIdleMenuState({ view: "closed" });
+        return;
       }
       if (!startMode) {
         await showProfileChoice(profileKey);
         return;
       }
-      const outcome = await startSavedMode(profileKey, { reportStorageError: false });
+      const outcome = await startSavedMode(profileKey, {
+        reportStorageError: false,
+        streamVisible: awaitingCrop,
+        awaitingCrop,
+        shouldAbort: menuClosedSinceStart
+      });
       if (outcome === "started" || getCurrentMode()) return;
+      if (menuClosedSinceStart()) {
+        setIdleMenuState({ view: "closed" });
+        return;
+      }
       setIdleMenuState(outcome === "missing"
         ? { view: "empty", channel: getProfileKeyChannel(profileKey) }
         : { view: "error", reason: outcome === "storage-error" ? "storage" : "no-video" });

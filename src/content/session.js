@@ -169,11 +169,11 @@
 
   function setCurrentMode({
     teardown, reveal, getMenuState: getModeMenuState, runMenuCommand: runModeMenuCommand = null,
-    syncMenuPresence = null, activateProfileShortcut = null
+    syncMenuPresence = null, activateProfileShortcut = null, isAwaitingCrop = null, applyCrop = null
   }) {
     currentMode = Object.freeze({
       teardown, reveal, getMenuState: getModeMenuState, runMenuCommand: runModeMenuCommand,
-      syncMenuPresence, activateProfileShortcut
+      syncMenuPresence, activateProfileShortcut, isAwaitingCrop, applyCrop
     });
     idleMenuState = CLOSED_MENU_STATE;
     publishMenuState();
@@ -229,7 +229,8 @@
   async function startSavedMode(
     profileKey = getChannelProfileKey(),
     {
-      reportStorageError = true, shortcutSlot = null, profileId = null, requireAutoStart = false
+      reportStorageError = true, shortcutSlot = null, profileId = null, requireAutoStart = false,
+      streamVisible = false, awaitingCrop = false, shouldAbort = null
     } = {}
   ) {
     await settleProfileWrites(profileKey);
@@ -243,7 +244,7 @@
       return "storage-error";
     }
 
-    if (profileKey !== getChannelProfileKey() || currentMode) return "stale";
+    if (profileKey !== getChannelProfileKey() || currentMode || shouldAbort?.()) return "stale";
     if (requireAutoStart
       && (result.store?.autoStart !== true || profileKey === autoStartSuppressedKey)) {
       return "stale";
@@ -265,7 +266,9 @@
       result.store.activeProfileId = chosenProfile.id;
     }
 
-    if (!startModeFromProfileStore(currentVideo, profileKey, result.store)) return "missing";
+    if (!startModeFromProfileStore(currentVideo, profileKey, result.store, {
+      streamVisible, awaitingCrop
+    })) return "missing";
     if (chosenProfile) {
       await currentMode?.activateProfileShortcut?.(chosenProfile.shortcutSlot, {
         persistActiveSelection: activeProfileChanged
@@ -284,10 +287,10 @@
     }
   }
 
-  function startModeFromProfileStore(video, profileKey, profileStore) {
+  function startModeFromProfileStore(video, profileKey, profileStore, modeOptions = {}) {
     const profile = profileStore?.profiles.find(({ id }) => id === profileStore.activeProfileId);
     return Boolean(profile)
-      && startCrop(video, profile.crop, profile, profileKey, profileStore, { persistOnStart: false });
+      && startCrop(video, profile.crop, profile, profileKey, profileStore, modeOptions);
   }
 
   function clearCurrentMode() {
@@ -325,6 +328,7 @@
     startModeFromProfileStore, getMenuState, setIdleMenuState, invalidateStaleEmptyMenu,
     publishMenuState,
     closeMenu: menuLink.close,
-    isMenuOpen: () => menuLink.open
+    isMenuOpen: () => menuLink.open,
+    getMenuDisconnectCount: () => menuLink.disconnectCount
   });
 })();

@@ -89,7 +89,6 @@
     }
 
     async function persistProfileWithFeedback({
-      successMessage = "",
       failureMessage = "Could not save the profile changes."
     } = {}) {
       const saved = await persistProfile();
@@ -98,7 +97,6 @@
         showFeedback(t(failureMessage), "error");
         return false;
       }
-      if (successMessage) showFeedback(t(successMessage), "success");
       return true;
     }
 
@@ -240,9 +238,8 @@
       const { name, reason } = validateProfileName(requestedName);
       if (!name) return { ok: false, reason };
 
-      snapshotCurrentProfile();
       const previousProfileStore = getSerializableProfileStore();
-      const selectionProfileStore = getSerializableProfileStore();
+      const selectionProfileStore = structuredClone(previousProfileStore);
       const sourceProfile = selectionProfileStore.profiles.find(
         ({ id }) => id === selectionProfileStore.activeProfileId
       ) ?? selectionProfileStore.profiles[0];
@@ -265,7 +262,8 @@
         cancelProfileStore: previousProfileStore,
         profileKey: savedProfileKey,
         manualStreamOnCancel: state.streamVisible && !state.restoreCropAfterAd,
-        restoreOnCancel: true
+        restoreOnCancel: !state.awaitingCrop,
+        preserveAutoStartSuppression: state.awaitingCrop
       });
       return { ok: true };
     }
@@ -401,7 +399,7 @@
     }
 
     return {
-      getSerializableProfileStore, persistProfile, persistProfileWithFeedback, scheduleProfileSave,
+      getSerializableProfileStore, persistProfile, scheduleProfileSave,
       cancelScheduledProfileSave, switchProfile, applyProfileShortcut, updateThumbnail,
       getProfileState, createManagedProfile, renameManagedProfile, deleteManagedProfile,
       setManagedAutoStart, onExtensionStorageChanged, destroy

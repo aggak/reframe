@@ -5,8 +5,8 @@
   const { normalizeCrop, normalizeProfile, createDefaultThumbnail } = core;
   const {
     t, getChannelProfileKey, getProfileKeyChannel, createProfileStore, normalizeProfileStore,
-    restartSavedMode, setCurrentMode, clearCurrentMode, dismissCurrentMode, publishMenuState,
-    closeMenu, isMenuOpen
+    restartSavedMode, setCurrentMode, clearCurrentMode, dismissCurrentMode,
+    setAutoStartSuppressedKey, publishMenuState, closeMenu, isMenuOpen
   } = globalThis.StreamCropSession;
   const { getOverlayHost } = globalThis.StreamCropUI;
   const { findMainVideo, createAutoReconnectMonitor } = globalThis.StreamCropVideo;
@@ -19,6 +19,7 @@
   const DONE = Object.freeze({ ok: true });
   const BUSY = Object.freeze({ ok: false, reason: "busy" });
   const NOT_READY = Object.freeze({ ok: false, reason: "not-ready" });
+  const MENU_ATTACH_TIMEOUT_MS = 1000;
 
   function startCrop(
     video,
@@ -38,11 +39,14 @@
       .find(({ id }) => id === profileStore.activeProfileId);
     Object.assign(activeStoredProfile, initialProfile, { crop: { ...crop } });
 
+    const initialStreamVisible = Boolean(modeOptions.streamVisible);
     const elements = globalThis.StreamCropCropElements.create();
     const {
       root, canvas, controls, layoutResultStatus, feedbackAction, thumbnail,
       suspendedNotice, closeSuspendedCrop
     } = elements;
+    root.dataset.streamCropStreamVisible = String(initialStreamVisible);
+    canvas.setAttribute("aria-hidden", String(initialStreamVisible));
     getOverlayHost().appendChild(root);
 
     const channel = getProfileKeyChannel(savedProfileKey);
@@ -50,15 +54,18 @@
       thumbnail: structuredClone(activeStoredProfile.thumbnail ?? createDefaultThumbnail()),
       active: true,
       viewMode: activeStoredProfile.viewMode,
-      streamVisible: false,
+      streamVisible: initialStreamVisible,
+      awaitingCrop: Boolean(modeOptions.awaitingCrop && initialStreamVisible),
       menuOpen: false,
       cropSuspended: false,
       cropOffChannel: false,
       profileActionInProgress: false,
-      restoreCropAfterAd: false,
+      restoreCropAfterAd: modeOptions.restoreCropAfterAd === true,
       playerLayoutDirty: true,
       renderingVisible: true
     };
+    let hadMenuOpen = false;
+    let menuAttachTimer;
     let layoutResultAnnouncementFrame;
     let adBreakWatcher = null;
     let adBreakPlaying = false;
@@ -79,7 +86,8 @@
     const {
       runFeedbackAction, showFeedback, getFeedback, setMenuOpen, destroy: destroyControls
     } = globalThis.StreamCropCropControls.create({
-      state, elements, viewNavigation, syncAdBreakView, exitFullWindow
+      state, elements, viewNavigation, syncAdBreakView, exitFullWindow,
+      onFeedbackHidden: maybeTeardownAwaitingCrop
     });
     const {
       syncThumbnail, getThumbnailMenuState, renderThumbnail
@@ -90,7 +98,7 @@
       schedulePlayerLayoutUpdate, updatePlayerLayoutNow, syncCaptions, destroy: destroyRender
     } = globalThis.StreamCropCropRender.create({ state, elements, video, crop, renderThumbnail });
     const {
-      getSerializableProfileStore, persistProfile, persistProfileWithFeedback, scheduleProfileSave,
+      getSerializableProfileStore, persistProfile, scheduleProfileSave,
       cancelScheduledProfileSave, switchProfile, applyProfileShortcut, updateThumbnail,
       getProfileState, createManagedProfile, renameManagedProfile, deleteManagedProfile,
       setManagedAutoStart, onExtensionStorageChanged, destroy: destroyProfiles
@@ -103,7 +111,29 @@
     });
 
     function isManualStream() {
-      return state.streamVisible && !state.restoreCropAfterAd && !state.cropSuspended;
+      return state.streamVisible && !state.awaitingCrop && !state.restoreCropAfterAd && !state.cropSuspended;
+    }
+
+    function hasOnPageUndoFeedback() {
+      const current = getFeedback();
+      return Boolean(current && !current.target && current.action?.icon === "undo");
+    }
+
+    function maybeTeardownAwaitingCrop() {
+      if (state.active && state.awaitingCrop && hadMenuOpen && !state.menuOpen && !hasOnPageUndoFeedback()) {
+        clearCurrentMode();
+      }
+    }
+
+    function syncMenuPresence() {
+      const open = isMenuOpen();
+      if (open) {
+        hadMenuOpen = true;
+        clearTimeout(menuAttachTimer);
+        menuAttachTimer = undefined;
+      }
+      setMenuOpen(open);
+      maybeTeardownAwaitingCrop();
     }
 
     function setStreamVisible(visible, { automatic = false } = {}) {
@@ -144,6 +174,7 @@
     function syncShortcutView({ onlyDuringAd = false } = {}) {
       adBreakWatcher.refresh();
       if (onlyDuringAd && !adBreakPlaying) return;
+      state.awaitingCrop = false;
       state.restoreCropAfterAd = adBreakPlaying;
       setStreamVisible(adBreakPlaying, { automatic: true });
     }
@@ -160,8 +191,11 @@
     }
 
     async function reconnectCrop(nextVideo, nextProfileKey, { profileChanged }) {
-      const viewingState = { streamVisible: state.streamVisible,
-        restoreCropAfterAd: state.restoreCropAfterAd };
+      const viewingState = {
+        streamVisible: state.streamVisible,
+        awaitingCrop: state.awaitingCrop,
+        restoreCropAfterAd: state.restoreCropAfterAd
+      };
       const currentProfileStore = getSerializableProfileStore();
       const currentProfile = currentProfileStore.profiles.find(
         ({ id }) => id === currentProfileStore.activeProfileId
@@ -177,7 +211,7 @@
           currentProfile,
           savedProfileKey,
           currentProfileStore,
-          { ...viewingState, focusTarget, persistOnStart: false }
+          { ...viewingState, focusTarget }
         );
         return;
       }
@@ -262,7 +296,8 @@
         initialCrop,
         target,
         manualStreamOnCancel: isManualStream(),
-        restoreOnCancel: true
+        restoreOnCancel: !state.awaitingCrop,
+        preserveAutoStartSuppression: state.awaitingCrop
       });
     }
 
@@ -360,10 +395,6 @@
           if (!isManualStream()) return NOT_READY;
           returnToCrop(message);
           return DONE;
-        case "show-stream":
-          if (state.streamVisible) return NOT_READY;
-          onWatchStreamClick(message);
-          return DONE;
         case "select-profile":
           return await switchProfile(message.profileId) ? DONE : { ok: false, reason: "storage" };
         case "edit-frame":
@@ -393,7 +424,7 @@
     }
 
     function onKeyDown(event) {
-      if (event.key !== "Escape" || state.cropOffChannel || state.cropSuspended) return;
+      if (event.key !== "Escape" || state.cropOffChannel || state.cropSuspended || state.awaitingCrop) return;
       if (!isManualStream() && getRootViewMode() !== "fullscreen") return;
       if (event.composedPath().some(node => node instanceof HTMLElement && (
         node.isContentEditable || node.matches(ESCAPE_CONTEXTS)
@@ -411,13 +442,8 @@
     }
 
     function onWindowResize() {
-      if (getRootViewMode() === "player") {
-        schedulePlayerLayoutUpdate();
-        return;
-      }
-      if (getRootViewMode() === "fullscreen") {
-        renderFrame();
-      }
+      if (getRootViewMode() === "player") schedulePlayerLayoutUpdate();
+      else renderFrame();
     }
 
     function onWindowScroll(event) {
@@ -431,15 +457,19 @@
       renderFrame();
     }
 
-    function onWatchStreamClick({ keepFocus = false } = {}) {
+    function onWatchStreamClick() {
       if (state.streamVisible || state.cropSuspended || state.cropOffChannel
         || state.profileActionInProgress) return;
       setStreamVisible(true);
-      if (!keepFocus) root.focus({ preventScroll: true });
+      root.focus({ preventScroll: true });
       viewNavigation.showHint();
     }
 
     function returnToCrop({ keepFocus = false } = {}) {
+      if (state.awaitingCrop) {
+        state.awaitingCrop = false;
+        setAutoStartSuppressedKey(null);
+      }
       setStreamVisible(false);
       if (!keepFocus || getRootViewMode() !== "player") viewNavigation.button.focus({ preventScroll: true });
     }
@@ -472,10 +502,14 @@
       activateProfileShortcut: applyProfileShortcut,
       getMenuState,
       runMenuCommand,
-      syncMenuPresence() {
-        setMenuOpen(isMenuOpen());
+      isAwaitingCrop: () => state.awaitingCrop,
+      applyCrop() {
+        if (state.awaitingCrop) returnToCrop({ keepFocus: true });
       },
+      syncMenuPresence,
       teardown() {
+        clearTimeout(menuAttachTimer);
+        menuAttachTimer = undefined;
         stopAutoReconnect();
         state.active = false;
         viewNavigation.destroy();
@@ -497,11 +531,16 @@
     });
 
     applyLayout();
-    setMenuOpen(isMenuOpen());
-    state.restoreCropAfterAd = modeOptions.restoreCropAfterAd === true;
-    if (modeOptions.streamVisible) setStreamVisible(true, { automatic: true });
+    syncMenuPresence();
+    if (state.awaitingCrop && !hadMenuOpen && !state.menuOpen) {
+      menuAttachTimer = setTimeout(() => {
+        menuAttachTimer = undefined;
+        if (state.active && state.awaitingCrop && !hadMenuOpen && !state.menuOpen && !hasOnPageUndoFeedback()) {
+          clearCurrentMode();
+        }
+      }, MENU_ATTACH_TIMEOUT_MS);
+    }
     refreshViewControls();
-    if (modeOptions.persistOnStart !== false) void persistProfileWithFeedback();
     if (modeOptions.message) announceLayoutResult(modeOptions.message);
     drawFrame();
     adBreakWatcher = globalThis.StreamCropAdBreak.create({

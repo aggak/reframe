@@ -234,10 +234,14 @@ async function getSiteOffer() {
   return { allowedSites, dismissed: preferences[SITE_HINT_DISMISSED_KEY] === true };
 }
 
-function siteFocusFallback() {
-  if (popup.dataset.phase !== "menu") return openSites.querySelector("a:not([hidden])") ?? statusPanel;
+function firstMenuControl() {
   return [...menuContainer.querySelectorAll(FOCUSABLE)]
     .find((element) => !element.disabled && element.checkVisibility());
+}
+
+function siteFocusFallback() {
+  return popup.dataset.phase === "menu" ? firstMenuControl()
+    : openSites.querySelector("a:not([hidden])") ?? statusPanel;
 }
 
 function renderSiteOffer({ allowedSites, dismissed }) {
@@ -384,9 +388,7 @@ function focusEmbeddedMenu() {
   if (!EMBEDDED || embeddedMenuFocused) return;
   embeddedMenuFocused = true;
   if (menuContainer.contains(document.activeElement)) return;
-  const first = [...menuContainer.querySelectorAll(FOCUSABLE)]
-    .find((element) => !element.disabled && element.checkVisibility());
-  first?.focus({ preventScroll: true });
+  firstMenuControl()?.focus({ preventScroll: true });
 }
 
 function applyState(state) {
@@ -446,7 +448,7 @@ async function openExtension({ isRetry = false, returnFocusTo = null, afterSiteA
     targetTabId = Number.isInteger(tab?.id) ? tab.id : null;
     if (targetTabId !== null) {
       const response = await chrome.runtime.sendMessage({
-        type: EMBEDDED ? "open-menu-in-tab" : "open-crop-in-tab",
+        type: EMBEDDED ? "open-menu-in-tab" : "open-toolbar-menu-in-tab",
         tabId: targetTabId,
         afterSiteAccess
       });

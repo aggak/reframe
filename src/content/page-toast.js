@@ -132,12 +132,6 @@
           announcementElement.textContent = "";
           updateTone(nextTone);
         },
-        dismissAfter(delay) {
-          if (removed) return;
-          clearTimeout(dismissTimer);
-          dismissTimer = setTimeout(remove, delay);
-          startTimer(delay);
-        },
         remove
       };
       activePageToastController = controller;

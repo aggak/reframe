@@ -190,6 +190,8 @@
       const row = element("div", "menu-thumbnail");
       const defaultCornerIcon = THUMBNAIL_CORNER_ICONS[core.DEFAULT_THUMBNAIL_CORNER];
       const toggle = createSwitchRow(t("Thumbnail"), defaultCornerIcon, {
+        description: t("Available while the crop is active"),
+        descriptionId: "menu-thumbnail-availability",
         iconVariants: Object.values(THUMBNAIL_CORNER_ICONS)
       });
       toggle.input.dataset.menu = "thumbnail-toggle";
@@ -220,6 +222,7 @@
       const entry = {
         row,
         toggle: toggle.input,
+        availability: toggle.hint,
         icon: toggle.icon,
         panel,
         tools,
@@ -725,16 +728,23 @@
       expandWindow.input.checked = state.viewMode === "fullscreen";
       setControlState(expandWindow.input, controlState);
       const item = state.thumbnail;
-      const hidden = { ...controlState, unavailable: controlState.unavailable || !item.enabled };
+      const streamVisible = Boolean(state.streamVisible);
+      const showTools = item.enabled && !streamVisible;
+      const unavailable = { ...controlState, unavailable: controlState.unavailable || streamVisible };
+      const hidden = { ...unavailable, unavailable: unavailable.unavailable || !showTools };
       const undo = state.feedback?.target === "thumbnail" ? state.feedback : null;
       const resetHadFocus = document.activeElement === thumbnail.reset;
       thumbnail.toggle.checked = item.enabled;
       thumbnail.icon.setIcon(THUMBNAIL_CORNER_ICONS[item.corner] ?? THUMBNAIL_CORNER_ICONS[core.DEFAULT_THUMBNAIL_CORNER]);
-      thumbnail.panel.hidden = !item.enabled;
-      for (const detail of [thumbnail.tools, thumbnail.summary, thumbnail.hint]) detail.hidden = !item.enabled;
-      if (item.enabled) thumbnail.toggle.setAttribute("aria-describedby", "menu-thumbnail-summary menu-thumbnail-hint");
+      thumbnail.availability.hidden = !streamVisible;
+      thumbnail.availability.classList.toggle("menu-toggle-description", streamVisible);
+      thumbnail.panel.hidden = !showTools;
+      for (const detail of [thumbnail.tools, thumbnail.summary, thumbnail.hint]) detail.hidden = !showTools;
+      const describedBy = streamVisible ? "menu-thumbnail-availability"
+        : showTools ? "menu-thumbnail-summary menu-thumbnail-hint" : "";
+      if (describedBy) thumbnail.toggle.setAttribute("aria-describedby", describedBy);
       else thumbnail.toggle.removeAttribute("aria-describedby");
-      setControlState(thumbnail.toggle, controlState);
+      setControlState(thumbnail.toggle, unavailable);
       for (const action of [thumbnail.edit, thumbnail.position, thumbnail.size]) setControlState(action, hidden);
       setControlState(thumbnail.reset,
         undo ? hidden : { ...hidden, unavailable: hidden.unavailable || !item.cropped });
@@ -820,6 +830,7 @@
       const incoming = next.profiles;
       return state.channel === next.channel && state.suspended === next.suspended
         && state.busy === next.busy && state.manualStream === next.manualStream
+        && state.streamVisible === next.streamVisible
         && state.viewMode === next.viewMode && state.feedback?.id === next.feedback?.id
         && Object.keys(state.thumbnail).every((key) => state.thumbnail[key] === next.thumbnail[key])
         && current.activeProfileId === incoming.activeProfileId && current.autoStart === incoming.autoStart
