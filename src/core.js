@@ -119,7 +119,7 @@
     "Frame saved": "Enquadramento salvo",
     "Changes discarded": "Alterações descartadas",
     "Select frame": "Selecionar enquadramento",
-    "Select an area of the stream to enlarge.": "Selecione uma área da transmissão para ampliar.",
+    "Select an area of the stream to enlarge.": "Selecione uma área para ampliar.",
     "Open menu:": "Abrir menu:",
     "Default menu shortcut:": "Atalho padrão do menu:",
     "Menu shortcut: Not assigned": "Atalho do menu: não configurado",
