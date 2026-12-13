@@ -22,7 +22,7 @@
     small: "Small · {corner}", medium: "Medium · {corner}", large: "Large · {corner}"
   });
 
-  function create({ container, heading, context, mark, t, ui, send, onRender = () => {} }) {
+  function create({ container, heading, context, mark, t, ui, send, onRender = () => {}, onClose = () => {} }) {
     const { setButtonContent } = ui;
     const parameters = new URLSearchParams(location.search);
     const embedded = parameters.get("embedded") === "1";
@@ -50,6 +50,7 @@
     let volumeDragging = false;
     let shown = false;
     let choiceFocusLost = false;
+    let closeAfterStart = false;
     let announcedFeedbackId = 0;
     const undoStates = new WeakMap();
 
@@ -64,14 +65,6 @@
       const button = ui.createButton(label, icon, { kind, ...options });
       button.classList.add("button", kind);
       return button;
-    }
-
-    function createCheckbox(text) {
-      const label = element("label", "menu-check");
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      label.append(input, element("span", "", text));
-      return { label, input };
     }
 
     function createUndoRing() {
@@ -245,25 +238,39 @@
       }
     }
 
-    function createProfileSwitcher(name, addButton = null, { command = "select-profile", describe = null } = {}) {
-      const group = element("div", "menu-profiles");
+    function createProfileSwitcher(name, addButton = null) {
+      const choosing = name === "choose";
+      const group = element("div", choosing ? "menu-choice-list" : "menu-profiles");
       group.dataset.menu = `${name}-profile-switcher`;
       const options = element("div", "menu-profile-options");
-      options.setAttribute("role", "radiogroup");
-      options.setAttribute("aria-label", t("Profile"));
+      const radioGroup = choosing ? group : options;
+      radioGroup.setAttribute("role", "radiogroup");
+      radioGroup.setAttribute("aria-label", t(choosing ? "Enlarge with" : "Profile"));
       group.append(options);
       if (addButton) group.append(addButton);
       let signature = "";
-      function choose(event) {
+      async function choose(event) {
         const choice = event.target;
         if (!(choice instanceof HTMLInputElement)) return;
         if (isBlocked(choice)) {
           render();
           return;
         }
-        void run(command, { profileId: choice.value });
+        if (choosing && embedded) {
+          closeAfterStart = true;
+          const result = await run("start-profile", { profileId: choice.value });
+          if (result?.ok) {
+            closeAfterStart = false;
+            onClose();
+            return;
+          }
+          closeAfterStart = false;
+          if (state?.view === "crop") onClose();
+          return;
+        }
+        void run(choosing ? "start-profile" : "select-profile", { profileId: choice.value });
       }
-      if (command === "start-profile") {
+      if (choosing) {
         let navigating = false;
         options.addEventListener("click", (event) => {
           if (!navigating) choose(event);
@@ -294,9 +301,14 @@
               choice.type = "radio";
               choice.name = `${name}-profile`;
               choice.value = profile.id;
-              const text = element("span", "", profile.name);
-              option.append(choice, text);
-              if (describe) option.append(element("kbd", "menu-profile-shortcut"));
+              const text = element("span", "menu-profile-name", profile.name);
+              option.append(choice);
+              if (choosing) option.append(createToggleIcon("profiles").slot);
+              option.append(text);
+              if (choosing) {
+                option.append(element("kbd", "menu-profile-shortcut menu-choice-badge"),
+                  element("span", "menu-choice-last-used menu-choice-badge", t("Last used")));
+              }
               option.addEventListener("pointerenter", () => {
                 if (text.scrollWidth > text.clientWidth) option.title = profile.name;
                 else option.removeAttribute("title");
@@ -305,13 +317,17 @@
             }));
           }
           for (const choice of options.querySelectorAll("input")) {
-            choice.checked = choice.value === profiles.activeProfileId;
+            const active = choice.value === profiles.activeProfileId;
+            choice.checked = active;
             setControlState(choice, controlState);
+            if (!choosing) continue;
+            choice.parentElement.dataset.active = String(active);
             const detail = choice.parentElement.querySelector(".menu-profile-shortcut");
-            if (!detail) continue;
             const profile = profiles.profiles.find(({ id }) => id === choice.value);
-            detail.textContent = describe(profile);
+            detail.textContent = shortcuts?.find(({ shortcutSlot }) => shortcutSlot === profile.shortcutSlot)
+              ?.shortcut ?? "";
             detail.hidden = !detail.textContent;
+            choice.parentElement.querySelector(".menu-choice-last-used").hidden = !active || !detail.hidden;
           }
         }
       };
@@ -352,7 +368,7 @@
     returnToCrop.dataset.menu = "return-to-crop";
     const editFrame = createButton("Change area", "thumbnailSize", { kind: "tertiary" });
     editFrame.dataset.menu = "edit-frame";
-    const profilesLink = createButton("Profiles", "profiles", { kind: "tertiary" });
+    const profilesLink = createButton("Profile settings", "profiles", { kind: "tertiary" });
     profilesLink.dataset.menu = "profiles-link";
     const activeProfile = element("span", "menu-row-value");
     activeProfile.setAttribute("aria-hidden", "true");
@@ -387,9 +403,11 @@
     const remove = createButton("Delete profile", "trash", { kind: "tertiary", iconVariants: ["trash", "undo"] });
     remove.dataset.menu = "delete-profile";
     remove.append(createUndoRing());
+    const deleteRow = element("div", "menu-list");
+    deleteRow.append(remove);
     const cancel = createButton("Cancel", "close", { kind: "tertiary" });
     cancel.dataset.menu = "cancel-profile";
-    nameHead.append(nameLabel, remove, cancel);
+    nameHead.append(nameLabel, cancel);
     const save = createButton("Save", "check", { kind: "tertiary", type: "submit", iconOnly: true });
     save.dataset.menu = "save-profile";
     nameField.append(nameInput, save);
@@ -399,17 +417,24 @@
     message.setAttribute("aria-live", "polite");
     nameInput.setAttribute("aria-describedby", message.id);
     form.append(hint, nameHead, nameField, message);
-    const shortcutLine = element("p", "menu-shortcut-line");
+    const shortcutLine = element("p", "menu-profile-shortcut-row");
     shortcutLine.dataset.menu = "profile-shortcut";
-    const shortcutText = element("span");
-    const shortcutSeparator = element("span", "", "·");
-    shortcutSeparator.setAttribute("aria-hidden", "true");
+    const shortcutCopy = element("span", "menu-toggle-copy");
+    const shortcutText = element("span", "menu-toggle-label");
+    const shortcutDetail = element("span", "menu-hint menu-toggle-description");
+    shortcutCopy.append(shortcutText, shortcutDetail);
     const shortcut = element("button", "button tertiary menu-text-action");
     shortcut.type = "button";
     shortcut.dataset.menu = "configure-shortcut";
-    shortcutLine.append(shortcutText, shortcutSeparator, shortcut);
-    const autoStart = createCheckbox(t("Open automatically"));
+    shortcutLine.append(createToggleIcon("keyboard").slot, shortcutCopy, shortcut);
+    const autoStart = createSwitchRow(t("Open automatically"), "enlarge", {
+      labelId: "menu-auto-start-label",
+      description: t("Opens this channel already enlarged"),
+      descriptionId: "menu-auto-start-hint"
+    });
     autoStart.input.dataset.menu = "auto-start";
+    const autoStartRow = element("div", "menu-profile-auto-start");
+    autoStartRow.append(autoStart.label);
 
     const expandWindow = createSwitchRow(t("Use the entire window"), "fullVideo", {
       labelId: "menu-expand-label",
@@ -428,13 +453,12 @@
     shortcutHint.append(shortcutLabel, shortcutKey);
     shortcutHint.hidden = true;
 
-    const choiceText = element("p", "menu-empty-text", t("Choose a profile to enlarge the stream."));
-    const choiceSwitcher = createProfileSwitcher("choose", null, {
-      command: "start-profile",
-      describe: (profile) => shortcuts?.find(({ shortcutSlot }) => shortcutSlot === profile.shortcutSlot)
-        ?.shortcut ?? ""
-    });
-    const selectNewFrame = createButton("Select new frame", "crop", { kind: "secondary" });
+    const choiceHeader = element("div", "menu-choice-header");
+    const choiceTitle = element("h2", "", t("Enlarge with"));
+    const choiceCount = element("span", "menu-choice-count");
+    choiceHeader.append(choiceTitle, choiceCount);
+    const choiceSwitcher = createProfileSwitcher("choose");
+    const selectNewFrame = createButton("Select new frame", "crop", { kind: "tertiary" });
     selectNewFrame.dataset.menu = "select-new-frame";
 
     const feedback = element("div", "menu-feedback");
@@ -459,10 +483,10 @@
     };
     const links = { profiles: profilesLink, display: displayLink };
     views.home.append(homeSwitcher.element, stream, list, closeList);
-    views.profiles.append(profilesSwitcher.element, form, shortcutLine, autoStart.label);
+    views.profiles.append(profilesSwitcher.element, form, shortcutLine, autoStartRow, deleteRow);
     views.display.append(expandWindow.label, thumbnail.row);
     views.empty.append(emptyText, selectFrame, shortcutHint);
-    views["choose-profile"].append(choiceText, choiceSwitcher.element, selectNewFrame);
+    views["choose-profile"].append(choiceHeader, choiceSwitcher.element, selectNewFrame);
     for (const [key, node] of Object.entries(views)) {
       node.dataset.view = key;
       node.hidden = true;
@@ -478,6 +502,13 @@
     function getActiveProfile() {
       const { profiles } = state;
       return profiles.profiles.find(({ id }) => id === profiles.activeProfileId) ?? profiles.profiles[0];
+    }
+
+    function formatProfileCount(profiles) {
+      return t("{total} of {count}", {
+        total: profiles.profiles.length,
+        count: profiles.limit ?? core.MAX_PROFILES_PER_CHANNEL
+      });
     }
 
     function show(next, { focus = false } = {}) {
@@ -539,9 +570,9 @@
       homeSwitcher.element.hidden = !switchable;
       homeSwitcher.render(profiles, controlState);
       const active = getActiveProfile();
-      activeProfile.textContent = switchable ? "" : active.name;
+      activeProfile.textContent = active.name;
       activeProfile.title = activeProfile.textContent;
-      profilesLink.setAttribute("aria-label", `${t("Profiles")}: ${active.name}`);
+      profilesLink.setAttribute("aria-label", `${t("Profile settings")}: ${active.name}`);
 
       const { paused, muted } = playback;
       const percent = Math.round(playback.volume * 100);
@@ -596,7 +627,7 @@
       renderedProfileId = active.id;
       renderedName = active.name;
       profilesSwitcher.element.hidden = creating;
-      createProfile.hidden = profiles.profiles.length >= profiles.limit;
+      createProfile.hidden = creating || profiles.profiles.length >= (profiles.limit ?? core.MAX_PROFILES_PER_CHANNEL);
       profilesSwitcher.render(profiles, controlState);
       hint.hidden = !creating;
       setButtonContent(save, t(creating ? "Create" : "Save"), "check", { iconOnly: true });
@@ -604,16 +635,17 @@
       const removeHadFocus = document.activeElement === remove;
       const pending = controlState.busy && !remove.hidden;
       remove.hidden = creating || (profiles.profiles.length <= 1 && !undo && !pending);
+      deleteRow.hidden = remove.hidden;
       setUndo(remove, undo);
       setButtonContent(remove, undo?.action.label ?? t("Delete profile"), undo ? "undo" : "trash");
       cancel.hidden = !creating;
       shortcutLine.hidden = creating;
-      autoStart.label.hidden = creating;
+      autoStartRow.hidden = creating;
       autoStart.input.checked = profiles.autoStart === true;
       const number = active.shortcutSlot;
       const keys = shortcuts?.find(({ shortcutSlot }) => shortcutSlot === number)?.shortcut;
-      shortcutText.textContent = `${t("Shortcut {number}", { number })}: ${
-        shortcuts === null ? t("checking…") : keys || t("not assigned")}`;
+      shortcutText.textContent = t("Shortcut {number}", { number });
+      shortcutDetail.textContent = shortcuts === null ? t("checking…") : keys || t("Not assigned");
       shortcut.textContent = t(keys ? "Change" : "Set up");
       shortcut.setAttribute("aria-label", keys
         ? t("Change shortcut {number} ({shortcut}) in Chrome.", { number, shortcut: keys })
@@ -708,6 +740,7 @@
     }
 
     function renderChoice() {
+      choiceCount.textContent = formatProfileCount(state.profiles);
       choiceSwitcher.render(state.profiles, { busy: pending });
       selectNewFrame.hidden = state.canAddProfile !== true;
       selectNewFrame.title = t("Select new frame");
@@ -726,12 +759,6 @@
       container.dataset.view = current;
       back.hidden = current === "empty" || current === "choose-profile" || current === "home";
       mark.hidden = !back.hidden;
-      heading.textContent = current === "profiles" ? t("Profiles")
-        : current === "display" ? t("Display") : t("Reframe");
-      context.textContent = current === "profiles"
-        ? t("{total} of {count}", { total: state.profiles.profiles.length, count: state.profiles.limit })
-        : state.channel ?? "";
-      context.title = context.textContent;
       if (current === "empty" || current === "choose-profile") {
         notice.hidden = true;
         container.setAttribute("aria-busy", String(pending));
@@ -745,13 +772,18 @@
         renderProfiles(controlState);
         renderDisplay(controlState);
       }
+      heading.textContent = current === "profiles" ? (creating ? t("New profile") : getActiveProfile().name)
+        : current === "display" ? t("Display") : t("Reframe");
+      heading.title = current === "profiles" ? heading.textContent : "";
+      context.textContent = current === "profiles" ? formatProfileCount(state.profiles) : state.channel ?? "";
+      context.title = context.textContent;
       renderFeedback();
       onRender();
       if (feedbackHadFocus && (feedback.hidden || feedbackAction.hidden)) {
         const controls = current === "empty" ? [selectFrame]
-          : current === "choose-profile" ? [selectNewFrame]
+          : current === "choose-profile" ? [choiceSwitcher.element.querySelector("input:checked"), selectNewFrame]
           : current === "home" ? [profilesLink, closeView, playPause] : [back];
-        controls.find((control) => !control.disabled && !isBlocked(control))
+        controls.find((control) => control && !control.disabled && !isBlocked(control) && control.checkVisibility())
           ?.focus(focusOptions());
       }
     }
@@ -875,6 +907,11 @@
 
     return {
       setState(next) {
+        if (closeAfterStart && next.view === "crop") {
+          closeAfterStart = false;
+          onClose();
+          return;
+        }
         const choiceHadFocus = views["choose-profile"].contains(document.activeElement);
         state = next;
         if (next.view === "empty" || next.view === "choose-profile") {
@@ -897,9 +934,11 @@
       hide() {
         shown = false;
         choiceFocusLost = false;
+        closeAfterStart = false;
         back.hidden = true;
         mark.hidden = false;
         heading.textContent = t("Reframe");
+        heading.removeAttribute("title");
         context.textContent = "";
         context.removeAttribute("title");
       }

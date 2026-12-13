@@ -90,7 +90,8 @@ function setSiteRowText(element, site, action) {
 
 const menu = globalThis.StreamCropPopupMenu.create({
   container: menuContainer, heading, context, mark, t, ui, send: sendCommand,
-  onRender: () => signalEmbeddedSize("resize")
+  onRender: () => signalEmbeddedSize("resize"),
+  onClose: closePopup
 });
 
 const ERROR_STATES = {
@@ -161,7 +162,7 @@ function postToParent(message) {
 }
 
 function signalEmbeddedSize(type) {
-  if (!EMBEDDED || (type === "ready" && embeddedReadySent)) return;
+  if (!EMBEDDED || closing || (type === "ready" && embeddedReadySent)) return;
   if (type === "ready") embeddedReadySent = true;
   const rect = popup.getBoundingClientRect();
   const width = Math.ceil(rect.width);
@@ -361,6 +362,7 @@ async function setErrorState(kind, { returnFocusTo = null, descriptionText = nul
 }
 
 function showMenu(state) {
+  if (closing) return;
   const enteringMenu = popup.dataset.phase !== "menu";
   if (enteringMenu) {
     siteHint.open = false;
