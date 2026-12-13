@@ -325,8 +325,17 @@
 }
 
 .menu input:disabled,
-.menu-check:has(> input[data-unavailable]) > span {
+.menu-check:has(> input[data-unavailable]) > span,
+.menu-toggle:has(> input[data-unavailable]) :is(.menu-toggle-icon, .menu-toggle-copy) {
   opacity: var(--sc-opacity-disabled);
+}
+
+.menu-toggle:has(> input:is(:disabled, [aria-disabled="true"])) {
+  cursor: not-allowed;
+}
+
+.menu[aria-busy="true"] .menu-toggle:has(> input:is(:disabled, [aria-disabled="true"]):not([data-unavailable])) {
+  cursor: progress;
 }
 
 .menu .button[aria-disabled="true"] {
@@ -748,19 +757,165 @@
   padding-inline-start: calc(13px + var(--sc-space-3));
 }
 
+.menu-view[data-view="display"] {
+  gap: var(--sc-space-2);
+}
+
+.menu-toggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sc-space-3);
+  width: calc(100% + 2 * var(--sc-space-3));
+  min-height: calc(var(--sc-control-size) + 6px);
+  margin-inline: calc(-1 * var(--sc-space-3));
+  padding: var(--sc-space-2) var(--sc-space-3);
+  border-radius: var(--sc-radius-control);
+  color: var(--sc-text);
+  cursor: pointer;
+  transition: background-color var(--sc-motion-fast) var(--sc-ease);
+}
+
+.menu-toggle-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--sc-menu-icon);
+  background: var(--sc-menu-icon-surface);
+  transition: background-color var(--sc-motion-fast) var(--sc-ease),
+    color var(--sc-motion-fast) var(--sc-ease),
+    box-shadow var(--sc-motion-fast) var(--sc-ease);
+}
+
+.menu-toggle-icon > svg {
+  display: block;
+  width: var(--sc-icon-size);
+  height: var(--sc-icon-size);
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.menu-toggle:has(> .menu-switch:checked) .menu-toggle-icon {
+  color: var(--sc-frame);
+  background: color-mix(in oklab, var(--sc-frame) 18%, var(--sc-panel));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sc-frame) 32%, transparent);
+}
+
+.menu-toggle:has(.menu-toggle-description) {
+  align-items: start;
+}
+
+.menu-toggle:has(.menu-toggle-description) .menu-toggle-icon {
+  margin-block-start: 1px;
+}
+
+.menu-toggle:has(.menu-toggle-description) .menu-switch {
+  margin-block-start: 5px;
+}
+
+.menu-toggle-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.menu-toggle-label {
+  color: var(--sc-text);
+  font-weight: var(--sc-weight-medium);
+  line-height: var(--sc-line-tight);
+}
+
+.menu-toggle-description {
+  color: var(--sc-muted);
+}
+
+.menu input.menu-switch[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  display: inline-grid;
+  align-items: center;
+  width: calc(var(--sc-font-base) * 36 / 15);
+  height: calc(var(--sc-font-base) * 20 / 15);
+  padding: 2px;
+  border: 1px solid var(--sc-border);
+  border-radius: 999px;
+  background: var(--sc-inset-surface);
+  cursor: inherit;
+  transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.menu input.menu-switch[type="checkbox"]::before {
+  content: "";
+  width: calc(var(--sc-font-base) * 14 / 15);
+  height: calc(var(--sc-font-base) * 14 / 15);
+  border-radius: 50%;
+  background: var(--sc-muted);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 35%);
+  transform: translateX(0);
+  scale: 1;
+  transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 150ms var(--sc-ease),
+    scale 120ms var(--sc-ease);
+}
+
+.menu input.menu-switch[type="checkbox"]:checked {
+  border-color: var(--sc-frame);
+  background: var(--sc-frame);
+}
+
+.menu input.menu-switch[type="checkbox"]:checked::before {
+  background: var(--sc-primary-text);
+  transform: translateX(calc(var(--sc-font-base) * 16 / 15));
+}
+
+.menu-toggle:active:not(:has(> .menu-switch:is(:disabled, [aria-disabled="true"]))) .menu-switch::before {
+  scale: 0.92;
+}
+
 .menu-thumbnail {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0 var(--sc-space-2);
-  padding-block-start: var(--sc-space-4);
+  gap: var(--sc-space-2);
+  padding-block-start: var(--sc-space-2);
   border-block-start: 1px solid var(--sc-border-subtle);
 }
 
+.menu-thumbnail-panel {
+  display: grid;
+  gap: var(--sc-space-2);
+  transition: opacity var(--sc-motion-fast) var(--sc-ease),
+    translate var(--sc-motion-fast) var(--sc-ease);
+}
+
+@starting-style {
+  .menu-thumbnail-panel {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
 .menu-thumbnail-tools {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--sc-space-1);
+  padding: 3px;
+  border: 1px solid var(--sc-border-subtle);
+  border-radius: var(--sc-radius-control);
+  background: var(--sc-inset-surface);
+}
+
+.menu-thumbnail-tools > .button {
+  --sc-control-size: calc(var(--sc-font-base) * 32 / 15);
+  --sc-radius-control: var(--sc-radius-small);
+  width: 100%;
+  min-width: 0;
+  color: var(--sc-menu-icon);
 }
 
 [data-menu="reset-thumbnail-crop"] {
@@ -829,19 +984,17 @@
   }
 }
 
-.menu-thumbnail-summary,
-.menu-thumbnail > .menu-hint {
-  grid-column: 1 / -1;
-  padding-inline-start: calc(13px + var(--sc-space-3));
-}
-
 .menu-thumbnail-summary {
+  padding-inline: 2px;
+  color: var(--sc-text);
   font-size: var(--sc-font-caption);
+  font-weight: var(--sc-weight-medium);
   line-height: var(--sc-line-body);
 }
 
-.menu-thumbnail > .menu-hint {
-  margin-block-start: var(--sc-space-1);
+.menu-thumbnail-panel > .menu-hint {
+  margin-block-start: calc(-1 * var(--sc-space-1));
+  padding-inline: 2px;
 }
 
 .menu-empty-text {
@@ -924,6 +1077,17 @@
   display: none;
 }
 
+:root[data-stream-crop-embedded="true"] .popup:has(#popup-menu[data-view="display"]) .popup-header {
+  gap: var(--sc-space-3);
+  margin-block-end: var(--sc-space-2);
+  padding-block-end: var(--sc-space-2);
+}
+
+:root[data-stream-crop-embedded="true"] .popup:has(#popup-menu[data-view="display"]) .popup-header .button {
+  --sc-control-size: 28px;
+  margin-inline-start: 0;
+}
+
 :root[data-stream-crop-embedded="true"] .menu {
   --sc-control-size: var(--sc-embedded-row);
 }
@@ -943,6 +1107,10 @@
 :root[data-stream-crop-embedded="true"] :is(.button, .menu input):focus-visible,
 :root[data-stream-crop-embedded="true"] .menu-profile:has(> input:focus-visible) {
   outline-offset: calc(-1 * var(--sc-focus-width));
+}
+
+:root[data-stream-crop-embedded="true"] .menu input.menu-switch:focus-visible {
+  outline-offset: var(--sc-focus-offset);
 }
 
 :root[data-stream-crop-embedded="true"] .menu-list {
@@ -1002,7 +1170,15 @@
 }
 
 :root[data-stream-crop-embedded="true"] .menu-thumbnail {
-  padding-block-start: var(--sc-space-3);
+  padding-block-start: var(--sc-space-2);
+}
+
+:root[data-stream-crop-embedded="true"] .menu-toggle {
+  min-height: calc(var(--sc-embedded-row) + 4px);
+}
+
+:root[data-stream-crop-embedded="true"] .menu-thumbnail-tools > .button {
+  --sc-control-size: calc(var(--sc-embedded-row) - 4px);
 }
 
 :root[data-stream-crop-embedded="true"] .popup[data-phase="loading"] {
@@ -1071,6 +1247,18 @@
   .menu-name-field input:hover:not(:disabled) {
     background: var(--sc-hover-surface);
   }
+
+  .menu-toggle:hover:not(:has(> input:is(:disabled, [aria-disabled="true"]))) {
+    background: var(--sc-hover-surface);
+  }
+
+  .menu-toggle:hover:not(:has(> input:is(:disabled, [aria-disabled="true"]))) .menu-switch:not(:checked) {
+    border-color: var(--sc-muted);
+  }
+
+  .menu-toggle:hover:not(:has(> input:is(:disabled, [aria-disabled="true"]))) .menu-switch:not(:checked)::before {
+    background: var(--sc-text);
+  }
 }
 
 @media (pointer: coarse) {
@@ -1113,5 +1301,42 @@
 
   .button .menu-undo-ring-progress {
     stroke: Highlight;
+  }
+
+  .menu-toggle-icon {
+    border: 1px solid ButtonText;
+    color: ButtonText;
+    background: ButtonFace;
+  }
+
+  .menu-toggle:has(> .menu-switch:checked) .menu-toggle-icon {
+    border-color: Highlight;
+    color: HighlightText;
+    background: Highlight;
+    box-shadow: none;
+  }
+
+  .menu input.menu-switch[type="checkbox"] {
+    border-color: ButtonText;
+    background: ButtonFace;
+  }
+
+  .menu input.menu-switch[type="checkbox"]::before {
+    background: ButtonText;
+    box-shadow: none;
+  }
+
+  .menu input.menu-switch[type="checkbox"]:checked {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  .menu input.menu-switch[type="checkbox"]:checked::before {
+    background: HighlightText;
+  }
+
+  .menu-thumbnail-tools {
+    border-color: ButtonText;
+    background: Canvas;
   }
 }

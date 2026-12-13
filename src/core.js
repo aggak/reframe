@@ -8,7 +8,7 @@
   const PLAYER_MENU_CHANNEL = "reframe-player-menu";
   const PROFILE_STORE_VERSION = 3;
   const DEFAULT_PROFILE_ID = "default";
-  const THUMBNAIL_CORNERS = Object.freeze(["bottom-right", "bottom-left", "top-left", "top-right"]);
+  const THUMBNAIL_CORNERS = Object.freeze(["top-left", "top-right", "bottom-right", "bottom-left"]);
   const DEFAULT_THUMBNAIL_CORNER = THUMBNAIL_CORNERS[0];
   const THUMBNAIL_SIZES = Object.freeze(["small", "medium", "large"]);
   const DEFAULT_THUMBNAIL_SIZE = THUMBNAIL_SIZES[0];
@@ -326,17 +326,20 @@
       && (profile.secondaryThumbnail.enabled === true || !profile.thumbnail);
     const thumbnail = useSecondary ? profile.secondaryThumbnail : profile.thumbnail;
     const fallbackCorner = useSecondary ? "bottom-left" : DEFAULT_THUMBNAIL_CORNER;
+    const normalizedThumbnail = thumbnail && typeof thumbnail === "object" ? {
+      enabled: thumbnail.enabled === true,
+      crop: normalizeCrop(thumbnail.crop),
+      corner: normalizeThumbnailCorner(thumbnail.corner, fallbackCorner),
+      size: normalizeThumbnailSize(thumbnail.size)
+    } : null;
+    const legacyUntouchedThumbnail = Boolean(normalizedThumbnail) && !useSecondary
+      && !normalizedThumbnail.enabled && !normalizedThumbnail.crop
+      && normalizedThumbnail.corner === "bottom-right"
+      && normalizedThumbnail.size === DEFAULT_THUMBNAIL_SIZE;
     return {
       crop,
       viewMode: ["player", "fullscreen"].includes(profile.viewMode) ? profile.viewMode : "player",
-      ...(thumbnail && typeof thumbnail === "object" ? {
-        thumbnail: {
-          enabled: thumbnail.enabled === true,
-          crop: normalizeCrop(thumbnail.crop),
-          corner: normalizeThumbnailCorner(thumbnail.corner, fallbackCorner),
-          size: normalizeThumbnailSize(thumbnail.size)
-        }
-      } : {})
+      ...(normalizedThumbnail && !legacyUntouchedThumbnail ? { thumbnail: normalizedThumbnail } : {})
     };
   }
 

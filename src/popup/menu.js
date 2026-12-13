@@ -112,11 +112,60 @@
     }
 
 
+    function createToggleIcon(iconName, iconVariants = []) {
+      const slot = element("span", "menu-toggle-icon");
+      slot.dataset.streamCropIconSlot = "";
+      slot.setAttribute("aria-hidden", "true");
+      const icons = new Map();
+      for (const name of new Set([iconName, ...iconVariants])) {
+        const icon = globalThis.StreamCropUI.createIcon(name);
+        icon.dataset.streamCropIconActive = String(name === iconName);
+        icons.set(name, icon);
+        slot.append(icon);
+      }
+      if (icons.size > 1) slot.dataset.streamCropIconSwap = "";
+      return {
+        slot,
+        setIcon(nextName) {
+          for (const [name, icon] of icons) {
+            icon.dataset.streamCropIconActive = String(name === nextName);
+          }
+        }
+      };
+    }
+
+    function createSwitchRow(text, iconName, { description = "", descriptionId = "", labelId = "", iconVariants = [] } = {}) {
+      const label = element("label", "menu-toggle");
+      const icon = createToggleIcon(iconName, iconVariants);
+      const copy = element("span", "menu-toggle-copy");
+      const title = element("span", "menu-toggle-label", text);
+      if (labelId) title.id = labelId;
+      copy.append(title);
+      let hintNode = null;
+      if (description) {
+        hintNode = element("span", "menu-hint menu-toggle-description", description);
+        if (descriptionId) hintNode.id = descriptionId;
+        copy.append(hintNode);
+      }
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.className = "menu-switch";
+      input.setAttribute("role", "switch");
+      if (labelId) input.setAttribute("aria-labelledby", labelId);
+      if (descriptionId) input.setAttribute("aria-describedby", descriptionId);
+      label.append(icon.slot, copy, input);
+      return { label, input, icon, hint: hintNode };
+    }
+
     function createThumbnailRow() {
       const row = element("div", "menu-thumbnail");
-      const toggle = createCheckbox(t("Thumbnail"));
+      const defaultCornerIcon = THUMBNAIL_CORNER_ICONS[core.DEFAULT_THUMBNAIL_CORNER];
+      const toggle = createSwitchRow(t("Thumbnail"), defaultCornerIcon, {
+        iconVariants: Object.values(THUMBNAIL_CORNER_ICONS)
+      });
       toggle.input.dataset.menu = "thumbnail-toggle";
       toggle.input.setAttribute("aria-label", t("Show thumbnail"));
+      const panel = element("div", "menu-thumbnail-panel");
       const tools = element("div", "menu-thumbnail-tools");
       tools.setAttribute("role", "group");
       tools.setAttribute("aria-label", t("Thumbnail"));
@@ -127,7 +176,7 @@
         { ...iconAction, iconVariants: ["refresh", "undo"] });
       reset.dataset.menu = "reset-thumbnail-crop";
       reset.append(createUndoRing());
-      const position = createButton("Thumbnail", "cornerBottomRight",
+      const position = createButton("Thumbnail", defaultCornerIcon,
         { ...iconAction, iconVariants: Object.values(THUMBNAIL_CORNER_ICONS) });
       position.dataset.menu = "move-thumbnail";
       const size = createButton("Thumbnail", "thumbnailSize", iconAction);
@@ -137,8 +186,21 @@
       const hint = element("p", "menu-hint", t("You can hide the thumbnail without losing its settings."));
       hint.id = "menu-thumbnail-hint";
       tools.append(edit, reset, position, size);
-      row.append(toggle.label, tools, summary, hint);
-      const entry = { row, toggle: toggle.input, tools, edit, reset, position, size, summary, hint };
+      panel.append(tools, summary, hint);
+      row.append(toggle.label, panel);
+      const entry = {
+        row,
+        toggle: toggle.input,
+        icon: toggle.icon,
+        panel,
+        tools,
+        edit,
+        reset,
+        position,
+        size,
+        summary,
+        hint
+      };
       toggle.input.addEventListener("change", () => {
         void run(toggle.input.checked ? "show-thumbnail" : "hide-thumbnail");
       });
@@ -349,11 +411,12 @@
     const autoStart = createCheckbox(t("Open automatically"));
     autoStart.input.dataset.menu = "auto-start";
 
-    const expandWindow = createCheckbox(t("Use the entire window"));
+    const expandWindow = createSwitchRow(t("Use the entire window"), "fullVideo", {
+      labelId: "menu-expand-label",
+      description: t("The enlarged view fills the page, covering chat."),
+      descriptionId: "menu-expand-hint"
+    });
     expandWindow.input.dataset.menu = "expand-window";
-    const expandHint = element("p", "menu-hint", t("The enlarged view fills the page, covering chat."));
-    expandHint.id = "menu-expand-hint";
-    expandWindow.input.setAttribute("aria-describedby", expandHint.id);
     const thumbnail = createThumbnailRow();
 
     const emptyText = element("p", "menu-empty-text", t("Select an area of the stream to enlarge."));
@@ -397,7 +460,7 @@
     const links = { profiles: profilesLink, display: displayLink };
     views.home.append(homeSwitcher.element, stream, list, closeList);
     views.profiles.append(profilesSwitcher.element, form, shortcutLine, autoStart.label);
-    views.display.append(expandWindow.label, expandHint, thumbnail.row);
+    views.display.append(expandWindow.label, thumbnail.row);
     views.empty.append(emptyText, selectFrame, shortcutHint);
     views["choose-profile"].append(choiceText, choiceSwitcher.element, selectNewFrame);
     for (const [key, node] of Object.entries(views)) {
@@ -571,6 +634,8 @@
       const undo = state.feedback?.target === "thumbnail" ? state.feedback : null;
       const resetHadFocus = document.activeElement === thumbnail.reset;
       thumbnail.toggle.checked = item.enabled;
+      thumbnail.icon.setIcon(THUMBNAIL_CORNER_ICONS[item.corner] ?? THUMBNAIL_CORNER_ICONS[core.DEFAULT_THUMBNAIL_CORNER]);
+      thumbnail.panel.hidden = !item.enabled;
       for (const detail of [thumbnail.tools, thumbnail.summary, thumbnail.hint]) detail.hidden = !item.enabled;
       if (item.enabled) thumbnail.toggle.setAttribute("aria-describedby", "menu-thumbnail-summary menu-thumbnail-hint");
       else thumbnail.toggle.removeAttribute("aria-describedby");

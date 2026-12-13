@@ -30,14 +30,21 @@
       return profileStore.profiles.find(({ id }) => id === activeProfileId) ?? profileStore.profiles[0];
     }
 
+    function isDefaultDisabledThumbnail(thumbnail) {
+      return !thumbnail.enabled && !thumbnail.crop
+        && thumbnail.corner === core.DEFAULT_THUMBNAIL_CORNER
+        && thumbnail.size === core.DEFAULT_THUMBNAIL_SIZE;
+    }
+
     function snapshotCurrentProfile() {
       const activeProfile = getActiveProfile();
       if (!activeProfile) return;
       Object.assign(activeProfile, {
         crop: { ...crop },
-        viewMode: state.viewMode,
-        thumbnail: structuredClone(state.thumbnail)
+        viewMode: state.viewMode
       });
+      if (isDefaultDisabledThumbnail(state.thumbnail)) delete activeProfile.thumbnail;
+      else activeProfile.thumbnail = structuredClone(state.thumbnail);
       profileStore.activeProfileId = activeProfileId;
     }
 
