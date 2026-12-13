@@ -53,10 +53,6 @@ dialog#__stream_crop_root::backdrop {
   white-space: nowrap !important;
 }
 
-#__stream_crop_root button {
-  font: inherit !important;
-}
-
 #__stream_crop_root button:focus-visible {
   outline: var(--sc-focus-width) solid var(--sc-focus) !important;
   outline-offset: var(--sc-focus-offset) !important;
@@ -73,6 +69,7 @@ dialog#__stream_crop_root::backdrop {
 }
 
 #__stream_crop_root button {
+  font: inherit !important;
   display: inline-flex !important;
   min-width: 0;
   min-height: var(--sc-control-size);
@@ -738,10 +735,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   overflow-wrap: anywhere;
 }
 
-#__stream_crop_root [data-stream-crop-feedback][data-stream-crop-visible="false"] {
-  display: none !important;
-}
-
 #__stream_crop_root [data-stream-crop-feedback][data-stream-crop-visible="true"] {
   display: inline-grid !important;
   grid-template-columns: 0.667em minmax(0, 1fr) auto;
@@ -925,12 +918,6 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   z-index: 31 !important;
   max-width: min(28rem, calc(100% - 2 * var(--sc-space-6))) !important;
   transform: translateX(-50%) !important;
-}
-
-[data-stream-crop-page-toast][data-stream-crop-tone="success"] {
-  --sc-toast-icon-color: var(--sc-success);
-  --sc-toast-timer: var(--sc-success);
-  border-color: color-mix(in oklab, var(--sc-success) 55%, transparent) !important;
 }
 
 [data-stream-crop-page-toast][data-stream-crop-tone="error"] {
@@ -1296,9 +1283,7 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
     filter: none !important;
   }
 
-  #__stream_crop_root :is(
-    [data-stream-crop-feedback]
-  ) {
+  #__stream_crop_root [data-stream-crop-feedback] {
     border-color: CanvasText !important;
     color: CanvasText !important;
     background: Canvas !important;

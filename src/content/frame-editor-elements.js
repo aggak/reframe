@@ -99,7 +99,6 @@
     instructions.textContent = t("Drag on the video or press Enter to select an area.");
     instructions.setAttribute("aria-live", "polite");
     editorTitle.textContent = t(editingThumbnail ? "Crop thumbnail" : "Frame");
-    editingProfile.dataset.streamCropEditingProfile = "";
     editingProfile.textContent = activeProfile?.name ?? t("Default");
     editingProfile.title = t("Editing {name}", { name: editingProfile.textContent });
     resultPreview.dataset.streamCropResultPreview = "";
@@ -118,7 +117,6 @@
     setButtonContent(undoButton, t("Undo"), "undo", { iconOnly: true });
     undoButton.disabled = true;
     historyTools.append(undoButton, reselectSelectionButton);
-    keyboardHelp.dataset.streamCropEditorKeyboardHelp = "";
     keyboardHelp.dataset.streamCropVisuallyHidden = "";
     keyboardHelp.id = `${ROOT_ID}_selection_keyboard`;
     keyboardHelp.textContent = [
@@ -127,13 +125,11 @@
       t("Press Control or Command + Z to undo, or Control or Command + Shift + Z to redo. Press Control or Command + Enter to save, or Escape to cancel.")
     ].join(" ");
     selection.setAttribute("aria-describedby", `${instructions.id} ${keyboardHelp.id}`);
-    selectionGeometry.dataset.streamCropSelectionGeometry = "";
     selectionGeometry.dataset.streamCropVisuallyHidden = "";
     selectionGeometry.style.visibility = "hidden";
     editorMessage.dataset.streamCropEditorMessage = "";
     editorMessage.setAttribute("role", "status");
     editorMessage.setAttribute("aria-live", "polite");
-    previewButton.dataset.streamCropPreviewToggle = "";
     previewButton.setAttribute("aria-controls", toolbar.id);
     previewButton.setAttribute("aria-expanded", "false");
     previewButton.disabled = true;

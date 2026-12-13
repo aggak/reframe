@@ -9,7 +9,7 @@
     dismissCurrentMode
   } = globalThis.StreamCropSession;
   const { setButtonContent } = ui;
-  const { findMainVideo, createAutoReconnectMonitor, getVisibleVideoRect } = globalThis.StreamCropVideo;
+  const { findMainVideo, createAutoReconnectMonitor } = globalThis.StreamCropVideo;
   const {
     getExternalProfileChange, getProfileWriteEpoch, enqueueProfileWrite, writeProfileValue,
     beginProfileConflictRecovery
@@ -20,7 +20,7 @@
   function startSelection(video, profileContext = null) {
     const editingThumbnail = profileContext?.target === "thumbnail";
     const events = core.createEventScope();
-    let videoRect = getVisibleVideoRect(video);
+    let videoRect = null;
     const selectionProfileStore = normalizeProfileStore(profileContext?.profileStore);
     const cancelProfileStore = normalizeProfileStore(profileContext?.cancelProfileStore);
     const activeProfile = selectionProfileStore?.profiles.find(
@@ -219,7 +219,6 @@
         width,
         height
       }, { ready: true });
-      selection.tabIndex = 0;
     }
 
     function previewCrop(crop, { ready = true } = {}) {
@@ -263,7 +262,7 @@
       if (!profile) return;
       clearCurrentMode();
       startCrop(findMainVideo() || video, profile.crop, profile, selectionProfileKey, store,
-        { persistOnStart: false, focusTarget: "root", message, streamVisible });
+        { focusTarget: "root", message, streamVisible });
     }
 
     function setSaving(value) {
@@ -328,6 +327,8 @@
       const profileStoreToRestore = cancelProfileStore ?? selectionProfileStore;
       if (profileContext?.restoreOnCancel && profileStoreToRestore) {
         returnToCrop(profileStoreToRestore, "Changes discarded", profileContext.manualStreamOnCancel);
+      } else if (profileContext?.preserveAutoStartSuppression) {
+        clearCurrentMode();
       } else {
         dismissCurrentMode();
       }

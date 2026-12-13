@@ -51,7 +51,6 @@
     feedbackAction.dataset.streamCropFeedbackAction = "";
     feedbackAction.dataset.streamCropButton = "secondary";
     feedbackAction.hidden = true;
-    layoutResultStatus.dataset.streamCropLayoutResultStatus = "";
     layoutResultStatus.dataset.streamCropVisuallyHidden = "";
     layoutResultStatus.setAttribute("role", "status");
     layoutResultStatus.setAttribute("aria-live", "polite");

@@ -142,10 +142,6 @@
       closeConfirmation?.(true);
     }
 
-    function onCancelDeleteClick() {
-      cancelConfirmation();
-    }
-
     function onConfirmationKeyDown(event) {
       if (event.key !== "Escape" || !confirming) return;
       event.preventDefault();
@@ -206,7 +202,7 @@
     chrome.storage.onChanged.addListener(onStorageChanged);
     deleteAll.addEventListener("click", onDeleteAllClick);
     retry.addEventListener("click", onRetryClick);
-    cancelDelete.addEventListener("click", onCancelDeleteClick);
+    cancelDelete.addEventListener("click", cancelConfirmation);
     acceptDelete.addEventListener("click", onAcceptDeleteClick);
     confirmPanel.addEventListener("keydown", onConfirmationKeyDown);
     void refresh();

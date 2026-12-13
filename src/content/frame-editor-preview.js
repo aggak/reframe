@@ -63,18 +63,14 @@
       const height = Math.max(1, Math.round(videoRect.height * scale));
       if (previewCanvas.width !== width) previewCanvas.width = width;
       if (previewCanvas.height !== height) previewCanvas.height = height;
-      Object.assign(previewCanvas.style, {
+      const bounds = {
         left: `${videoRect.left}px`,
         top: `${videoRect.top}px`,
         width: `${videoRect.width}px`,
         height: `${videoRect.height}px`
-      });
-      Object.assign(selectionSurface.style, {
-        left: `${videoRect.left}px`,
-        top: `${videoRect.top}px`,
-        width: `${videoRect.width}px`,
-        height: `${videoRect.height}px`
-      });
+      };
+      Object.assign(previewCanvas.style, bounds);
+      Object.assign(selectionSurface.style, bounds);
     }
 
     function drawReferenceFrame() {

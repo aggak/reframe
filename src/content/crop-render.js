@@ -114,19 +114,17 @@
       const hostBox = box && playerHost?.getBoundingClientRect();
       const borderRadius = box && (getComputedStyle(video).borderRadius || "0");
 
-      root.style.inset = "auto";
-      root.style.left = "auto";
-      root.style.top = "auto";
-      root.style.right = "auto";
-      root.style.bottom = "auto";
-      root.style.resize = "none";
-      root.style.border = "0";
-      root.style.borderRadius = "0";
-      root.style.boxShadow = "none";
-      root.style.minWidth = "0";
-      root.style.minHeight = "0";
-      root.style.maxWidth = "none";
-      root.style.maxHeight = "none";
+      Object.assign(root.style, {
+        inset: "auto",
+        resize: "none",
+        border: "0",
+        borderRadius: "0",
+        boxShadow: "none",
+        minWidth: "0",
+        minHeight: "0",
+        maxWidth: "none",
+        maxHeight: "none"
+      });
 
       if (rootViewMode === "fullscreen") {
         Object.assign(root.style, {
@@ -138,23 +136,20 @@
         return;
       }
 
-      if (rootViewMode === "player") {
-        const scale = window.devicePixelRatio || 1;
-        const left = Math.floor(box.left * scale) / scale;
-        const top = Math.floor(box.top * scale) / scale;
-        const right = Math.ceil(box.right * scale) / scale;
-        const bottom = Math.ceil(box.bottom * scale) / scale;
-        Object.assign(root.style, {
-          left: `${hostBox ? left - hostBox.left + (playerHost?.scrollLeft ?? 0) : left}px`,
-          top: `${hostBox ? top - hostBox.top + (playerHost?.scrollTop ?? 0) : top}px`,
-          width: `${right - left}px`,
-          height: `${bottom - top}px`,
-          borderRadius
-        });
-        state.playerLayoutDirty = false;
-        lastPlayerLayoutCheck = performance.now();
-        return;
-      }
+      const scale = window.devicePixelRatio || 1;
+      const left = Math.floor(box.left * scale) / scale;
+      const top = Math.floor(box.top * scale) / scale;
+      const right = Math.ceil(box.right * scale) / scale;
+      const bottom = Math.ceil(box.bottom * scale) / scale;
+      Object.assign(root.style, {
+        left: `${hostBox ? left - hostBox.left + (playerHost?.scrollLeft ?? 0) : left}px`,
+        top: `${hostBox ? top - hostBox.top + (playerHost?.scrollTop ?? 0) : top}px`,
+        width: `${right - left}px`,
+        height: `${bottom - top}px`,
+        borderRadius
+      });
+      state.playerLayoutDirty = false;
+      lastPlayerLayoutCheck = performance.now();
     }
 
     function renderCanvasFrame(targetCanvas, targetContext, cssWidth, cssHeight, pixelRatio = 1) {

@@ -309,28 +309,6 @@
     });
   }
 
-  function getVisibleVideoRect(video) {
-    const box = video.getBoundingClientRect();
-    const aspect = video.videoWidth && video.videoHeight
-      ? video.videoWidth / video.videoHeight
-      : box.width / box.height;
-
-    let width = box.width;
-    let height = width / aspect;
-
-    if (height > box.height) {
-      height = box.height;
-      width = height * aspect;
-    }
-
-    return {
-      left: box.left + (box.width - width) / 2,
-      top: box.top + (box.height - height) / 2,
-      width,
-      height
-    };
-  }
-
   function drawCropFrame(targetCanvas, targetContext, video, crop) {
     if (!targetContext) return;
     const { width, height } = targetCanvas;
@@ -366,6 +344,6 @@
   globalThis.StreamCropVideo = Object.freeze({
     getChannelProfileKey, isCandidatePage, waitForProfileKey,
     findMainVideo, waitForMainVideo, createAutoReconnectMonitor,
-    getVisibleVideoRect, drawCropFrame, getVideoThumbnailLayout
+    drawCropFrame, getVideoThumbnailLayout
   });
 })();
