@@ -691,6 +691,7 @@
       setOffChannel: setSelectionOffChannel
     });
     setCurrentMode({
+      getProfileKey: () => selectionProfileKey,
       getMenuState: () => EDITOR_MENU_STATE,
       reveal() {
         queueToolbarPosition();

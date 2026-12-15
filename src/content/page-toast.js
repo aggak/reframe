@@ -145,7 +145,11 @@
       return controller;
     }
 
-    return { showPageToast };
+    function clearPageToast() {
+      activePageToastController?.remove();
+    }
+
+    return { showPageToast, clearPageToast };
   }
 
   globalThis.StreamCropPageToast = Object.freeze({ create });

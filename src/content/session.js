@@ -10,7 +10,7 @@
   const { findMainVideo, getChannelProfileKey } = globalThis.StreamCropVideo;
   const site = globalThis.StreamCropSites.getCurrentSite();
   const { settleProfileWrites } = globalThis.StreamCropProfileStorage;
-  const { showPageToast } = globalThis.StreamCropPageToast.create({
+  const { showPageToast, clearPageToast } = globalThis.StreamCropPageToast.create({
     t, resolvedUILanguage, setButtonContent: ui.setButtonContent
   });
   const getProfileKeyChannel = (profileKey) => {
@@ -35,6 +35,8 @@
   let startOperation = null;
   let autoStartSuppressedKey = null;
   let idleMenuState = CLOSED_MENU_STATE;
+  let sessionActive = true;
+  let sessionGeneration = 0;
   const menuLink = globalThis.StreamCropMenuLink.create({
     getState: getMenuState,
     runCommand: runMenuCommand,
@@ -55,6 +57,7 @@
   }
 
   function runMenuCommand(message) {
+    if (!sessionActive) return null;
     if (currentMode) return currentMode.runMenuCommand?.(message);
     if (startOperation) return null;
     const { command } = message;
@@ -80,6 +83,7 @@
   }
 
   async function selectNewFrame() {
+    const generation = sessionGeneration;
     const profileKey = getIdleMenuProfileKey();
     if (!profileKey || !findMainVideo()) return NOT_READY;
     const operation = beginStartOperation();
@@ -87,6 +91,7 @@
     try {
       await settleProfileWrites(profileKey);
       const result = await loadProfileStore(profileKey);
+      if (!sessionActive || generation !== sessionGeneration) return NOT_READY;
       if (!result.ok) {
         setIdleMenuState({ view: "error", reason: "storage" });
         return { ok: false, reason: "storage" };
@@ -107,6 +112,7 @@
   }
 
   async function startChosenProfile(profileId) {
+    const generation = sessionGeneration;
     const choice = idleMenuState.profiles;
     if (typeof profileId !== "string" || !choice.profiles.some(({ id }) => id === profileId)) {
       return { ok: false, reason: "unknown-profile" };
@@ -118,6 +124,7 @@
     autoStartSuppressedKey = null;
     try {
       const outcome = await startSavedMode(profileKey, { profileId, reportStorageError: false });
+      if (!sessionActive || generation !== sessionGeneration) return NOT_READY;
       if (outcome === "started" || currentMode) return DONE;
       if (outcome === "storage-error") {
         setIdleMenuState({ view: "error", reason: "storage" });
@@ -131,9 +138,10 @@
   }
 
   async function showProfileChoice(profileKey) {
+    const generation = sessionGeneration;
     await settleProfileWrites(profileKey);
     const result = await loadProfileStore(profileKey);
-    if (currentMode || profileKey !== getChannelProfileKey()) return;
+    if (!sessionActive || generation !== sessionGeneration || currentMode || profileKey !== getChannelProfileKey()) return;
     const channel = getProfileKeyChannel(profileKey);
     if (!result.ok) {
       setIdleMenuState({ view: "error", reason: "storage" });
@@ -156,6 +164,10 @@
   }
 
   function setIdleMenuState(state) {
+    if (!sessionActive) {
+      idleMenuState = CLOSED_MENU_STATE;
+      return;
+    }
     idleMenuState = state.view === "closed" ? CLOSED_MENU_STATE : Object.freeze({ ...state });
     publishMenuState();
   }
@@ -169,11 +181,12 @@
 
   function setCurrentMode({
     teardown, reveal, getMenuState: getModeMenuState, runMenuCommand: runModeMenuCommand = null,
-    syncMenuPresence = null, activateProfileShortcut = null, isAwaitingCrop = null, applyCrop = null
+    syncMenuPresence = null, activateProfileShortcut = null, isAwaitingCrop = null, applyCrop = null,
+    getProfileKey = null
   }) {
     currentMode = Object.freeze({
       teardown, reveal, getMenuState: getModeMenuState, runMenuCommand: runModeMenuCommand,
-      syncMenuPresence, activateProfileShortcut, isAwaitingCrop, applyCrop
+      syncMenuPresence, activateProfileShortcut, isAwaitingCrop, applyCrop, getProfileKey
     });
     idleMenuState = CLOSED_MENU_STATE;
     publishMenuState();
@@ -233,8 +246,10 @@
       streamVisible = false, awaitingCrop = false, shouldAbort = null
     } = {}
   ) {
+    const generation = sessionGeneration;
     await settleProfileWrites(profileKey);
     const result = await loadProfileStore(profileKey);
+    if (!sessionActive || generation !== sessionGeneration) return "stale";
     if (!result.ok) {
       if (reportStorageError) {
         showPageToast(t("Reload the page"), {
@@ -273,6 +288,7 @@
       await currentMode?.activateProfileShortcut?.(chosenProfile.shortcutSlot, {
         persistActiveSelection: activeProfileChanged
       });
+      if (!sessionActive || generation !== sessionGeneration) return "stale";
     }
     return "started";
   }
@@ -288,6 +304,7 @@
   }
 
   function startModeFromProfileStore(video, profileKey, profileStore, modeOptions = {}) {
+    if (!sessionActive) return false;
     const profile = profileStore?.profiles.find(({ id }) => id === profileStore.activeProfileId);
     return Boolean(profile)
       && startCrop(video, profile.crop, profile, profileKey, profileStore, modeOptions);
@@ -302,8 +319,37 @@
   }
 
   function dismissCurrentMode() {
-    autoStartSuppressedKey = getChannelProfileKey();
+    const profileKey = getChannelProfileKey() ?? currentMode?.getProfileKey?.() ?? null;
+    if (profileKey) autoStartSuppressedKey = profileKey;
     clearCurrentMode();
+  }
+
+  function activateSession() {
+    sessionGeneration += 1;
+    sessionActive = true;
+    menuLink.enable();
+  }
+
+  function deactivateSession() {
+    sessionGeneration += 1;
+    sessionActive = false;
+    autoStartSuppressedKey = null;
+    if (startOperation) {
+      const operation = startOperation;
+      startOperation = null;
+      operation.finish();
+    }
+    clearCurrentMode();
+    clearPageToast();
+    menuLink.disable();
+  }
+
+  function isSessionActive() {
+    return sessionActive;
+  }
+
+  function getSessionGeneration() {
+    return sessionGeneration;
   }
 
   async function loadProfileStore(profileKey) {
@@ -327,6 +373,10 @@
     showProfileChoice,
     startModeFromProfileStore, getMenuState, setIdleMenuState, invalidateStaleEmptyMenu,
     publishMenuState,
+    activateSession,
+    deactivateSession,
+    isSessionActive,
+    getSessionGeneration,
     closeMenu: menuLink.close,
     isMenuOpen: () => menuLink.open,
     getMenuDisconnectCount: () => menuLink.disconnectCount

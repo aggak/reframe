@@ -135,7 +135,10 @@
     }
 
     void start();
-    return { markSeen: () => finish(true) };
+    return {
+      markSeen: () => finish(true),
+      destroy: () => finish(false)
+    };
   }
 
   globalThis.StreamCropPlayerTip = Object.freeze({ create });

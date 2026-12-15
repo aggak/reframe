@@ -359,8 +359,15 @@
       else open();
     }
 
+    function destroy() {
+      close({ restoreFocus: false });
+      removeFading();
+      releaseControls();
+    }
+
     return {
       close,
+      destroy,
       toggle,
       isOpen: () => Boolean(panel),
       syncButtonState

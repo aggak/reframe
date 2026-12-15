@@ -99,6 +99,7 @@
     } = globalThis.StreamCropCropRender.create({ state, elements, video, crop, renderThumbnail });
     const {
       getSerializableProfileStore, persistProfile, scheduleProfileSave,
+      waitForProfileSwitch,
       cancelScheduledProfileSave, switchProfile, applyProfileShortcut, updateThumbnail,
       getProfileState, createManagedProfile, renameManagedProfile, deleteManagedProfile,
       setManagedAutoStart, onExtensionStorageChanged, destroy: destroyProfiles
@@ -191,6 +192,8 @@
     }
 
     async function reconnectCrop(nextVideo, nextProfileKey, { profileChanged }) {
+      await waitForProfileSwitch().catch(() => {});
+      if (!state.active) return;
       const viewingState = {
         streamVisible: state.streamVisible,
         awaitingCrop: state.awaitingCrop,
@@ -500,6 +503,7 @@
     });
     setCurrentMode({
       activateProfileShortcut: applyProfileShortcut,
+      getProfileKey: () => savedProfileKey,
       getMenuState,
       runMenuCommand,
       isAwaitingCrop: () => state.awaitingCrop,

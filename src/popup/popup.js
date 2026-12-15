@@ -248,7 +248,7 @@ function renderSiteOffer({ allowedSites, dismissed }) {
   const focused = document.activeElement;
   const focusedLink = openSites.contains(focused);
   const focusedHint = siteHint.contains(focused);
-  const missingSites = siteLinks.filter((_, index) => allowedSites[index] === false).map(({ site }) => site);
+  const missingSites = siteLinks.filter((_, index) => allowedSites[index] !== true).map(({ site }) => site);
   const multipleLinks = allowedSites.filter((allowed) => allowed === true).length > 1;
   openSites.classList.toggle("site-list", multipleLinks);
   siteLinks.forEach(({ site, link }, index) => {
@@ -320,7 +320,7 @@ async function resolveErrorKind(tab) {
   const url = tab?.pendingUrl || tab?.url;
   const site = matchSite(url);
   if (!site) return { kind: "outside-site" };
-  if (access.optionalSites.includes(site) && await access.hasAccess(site) === false) {
+  if (access.optionalSites.includes(site) && await access.hasAccess(site) !== true) {
     return { kind: "site-access-required", accessSite: site };
   }
   if (!isCandidatePage(site, url)) return { kind: "outside-channel" };

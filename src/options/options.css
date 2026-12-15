@@ -115,6 +115,10 @@
   margin-block-start: var(--sc-space-2);
 }
 
+#site-settings-retry {
+  margin-block-start: var(--sc-space-3);
+}
+
 @media (hover: hover) {
   .site-settings .button.site-row:hover:not([aria-disabled="true"]) {
     background: var(--sc-raised);

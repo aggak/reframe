@@ -776,9 +776,9 @@
       const inline = Boolean(current) && (Boolean(current.target) || current === getDeletionUndo()
         || (current.tone === "success" && !current.action));
       if (inline) {
-        if (announcedFeedbackId !== current.id) {
+        if (shown && announcedFeedbackId !== current.id) {
           announcedFeedbackId = current.id;
-          if (shown) liveStatus.textContent = current.message;
+          liveStatus.textContent = current.message;
         }
       } else if (announcedFeedbackId) {
         announcedFeedbackId = 0;
@@ -1054,6 +1054,7 @@
         }
         if (choiceHadFocus || choiceFocusLost) restoreChoiceFocus();
         shown = true;
+        renderFeedback();
       },
       hide() {
         shown = false;

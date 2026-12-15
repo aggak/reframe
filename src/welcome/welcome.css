@@ -85,6 +85,14 @@
   flex: 0 0 auto;
 }
 
+#site-access-feedback:empty {
+  display: none;
+}
+
+#site-access-retry {
+  justify-self: start;
+}
+
 .pin-copy {
   display: flex;
   align-items: flex-start;
