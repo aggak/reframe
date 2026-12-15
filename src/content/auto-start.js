@@ -14,11 +14,14 @@
     let checkTimer;
     let followUpTimer;
     let checkInProgress = false;
+    let recheckPending = false;
+    let destroyed = false;
     let scopeRetries = SCOPE_RETRIES;
 
     async function checkAutoStart() {
       checkTimer = undefined;
-      if (getCurrentMode() || isStarting() || checkInProgress) return;
+      if (destroyed || getCurrentMode() || isStarting()) return;
+      if (checkInProgress) return;
       let operation = null;
 
       const profileKey = getChannelProfileKey();
@@ -38,10 +41,11 @@
       checkInProgress = true;
       try {
         const result = await loadProfileStore(profileKey);
-        if (!result.ok) return;
+        if (destroyed || !result.ok) return;
         const profileStore = result.store;
         if (
-          getCurrentMode()
+          destroyed
+          || getCurrentMode()
           || isStarting()
           || !video.isConnected
           || profileKey !== getChannelProfileKey()
@@ -58,11 +62,19 @@
       } finally {
         if (operation) endStartOperation(operation);
         checkInProgress = false;
+        if (recheckPending) {
+          recheckPending = false;
+          if (!destroyed && !getCurrentMode() && !isStarting()) scheduleCheck();
+        }
       }
     }
 
     function scheduleCheck(delay = 120, withFollowUp = true) {
-      if (getCurrentMode() || isStarting() || checkInProgress) return;
+      if (checkInProgress) {
+        recheckPending = true;
+        return;
+      }
+      if (destroyed || getCurrentMode() || isStarting()) return;
       clearTimeout(checkTimer);
       checkTimer = setTimeout(checkAutoStart, delay);
       if (withFollowUp) {
@@ -72,13 +84,14 @@
     }
 
     function onNavigationChange() {
+      if (destroyed) return;
       scopeRetries = SCOPE_RETRIES;
       invalidateStaleEmptyMenu();
       scheduleCheck();
     }
 
     function onMediaReady(event) {
-      if (event.target instanceof HTMLVideoElement) scheduleCheck();
+      if (!destroyed && event.target instanceof HTMLVideoElement) scheduleCheck();
     }
 
     const navigationApi = globalThis.navigation;
@@ -88,6 +101,20 @@
     document.addEventListener("loadedmetadata", onMediaReady, true);
     document.addEventListener("playing", onMediaReady, true);
     scheduleCheck(0, false);
+
+    return function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      clearTimeout(checkTimer);
+      clearTimeout(followUpTimer);
+      checkTimer = undefined;
+      followUpTimer = undefined;
+      navigationApi?.removeEventListener("navigatesuccess", onNavigationChange);
+      window.removeEventListener("popstate", onNavigationChange);
+      window.removeEventListener("hashchange", onNavigationChange);
+      document.removeEventListener("loadedmetadata", onMediaReady, true);
+      document.removeEventListener("playing", onMediaReady, true);
+    };
   }
 
   globalThis.StreamCropAutoStart = Object.freeze({ create: createAutoStartMonitor });

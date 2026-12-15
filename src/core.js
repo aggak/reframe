@@ -207,6 +207,7 @@
     "Enlarge the part of a stream or video you want to follow.": "Amplie a parte da transmissão ou do vídeo que você quer acompanhar.",
     "Where it works": "Onde funciona",
     "Checking access…": "Verificando o acesso…",
+    "Could not check access": "Não foi possível verificar o acesso",
     "Ready to use": "Pronto para usar",
     "Needs your permission": "Precisa da sua permissão",
     "Keep Reframe at hand": "Deixe o Reframe à mão",

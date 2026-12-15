@@ -5,6 +5,13 @@ const language = core.resolveUILanguage(
 );
 const t = core.createTranslator(language);
 const list = document.querySelector("#sites");
+const siteFeedback = document.querySelector("#site-access-feedback");
+const siteRetry = document.querySelector("#site-access-retry");
+siteRetry.textContent = t("Try again");
+siteRetry.addEventListener("click", () => {
+  siteFeedback.textContent = "";
+  void refresh();
+});
 
 document.documentElement.lang = language;
 document.title = t("Welcome to Reframe");
@@ -51,13 +58,15 @@ const rows = globalThis.StreamCropSites.sites.map((site) => {
   return { site, item, state, stateText, button };
 });
 
-function setRow(row, allowed) {
-  row.item.dataset.state = allowed === null ? "checking" : allowed ? "allowed" : "missing";
-  row.stateText.textContent = allowed === null
-    ? t("Checking access…")
-    : allowed
-      ? t("Ready to use")
-      : t("Needs your permission");
+function setRow(row, allowed, failed = false) {
+  row.item.dataset.state = failed ? "error" : allowed === null ? "checking" : allowed ? "allowed" : "missing";
+  row.stateText.textContent = failed
+    ? t("Could not check access")
+    : allowed === null
+      ? t("Checking access…")
+      : allowed
+        ? t("Ready to use")
+        : t("Needs your permission");
   if (!row.button) return;
   const hadFocus = document.activeElement === row.button;
   row.button.hidden = allowed !== false;
@@ -69,7 +78,15 @@ async function refresh() {
   const version = refreshVersion;
   const results = await Promise.all(rows.map((row) => access.hasAccess(row.site)));
   if (version !== refreshVersion) return;
-  rows.forEach((row, index) => setRow(row, results[index]));
+  const retryHadFocus = document.activeElement === siteRetry;
+  siteRetry.hidden = !results.includes(null);
+  if (rows.every((row, index) => !row.site.optionalOrigins || results[index] === true)) siteFeedback.textContent = "";
+  rows.forEach((row, index) => setRow(row, results[index], results[index] === null && Boolean(row.site.optionalOrigins)));
+  if (retryHadFocus && siteRetry.hidden) {
+    const target = rows.find((row) => row.button && !row.button.hidden)?.button
+      ?? rows.find((row) => !row.state.hidden)?.state;
+    target?.focus({ preventScroll: true });
+  }
 }
 
 async function allowSite(site, button) {
@@ -77,9 +94,13 @@ async function allowSite(site, button) {
   button.dataset.pending = "true";
   button.setAttribute("aria-busy", "true");
   button.setAttribute("aria-disabled", "true");
+  siteFeedback.textContent = "";
   try {
-    await access.request(site);
+    const granted = await access.request(site);
     await refresh();
+    siteFeedback.textContent = granted
+      ? ""
+      : t("Without access to {site}, Reframe cannot enlarge its videos.", { site: site.brand });
   } finally {
     delete button.dataset.pending;
     button.removeAttribute("aria-busy");

@@ -25,6 +25,7 @@
     let persistenceEnabled = true;
     let profileSaveTimer;
     let profileSavePending = false;
+    let pendingProfileSwitch = null;
 
     function getActiveProfile() {
       return profileStore.profiles.find(({ id }) => id === activeProfileId) ?? profileStore.profiles[0];
@@ -140,6 +141,16 @@
     }
 
     async function switchProfile(profileId) {
+      const run = performProfileSwitch(profileId);
+      pendingProfileSwitch = run;
+      try {
+        return await run;
+      } finally {
+        if (pendingProfileSwitch === run) pendingProfileSwitch = null;
+      }
+    }
+
+    async function performProfileSwitch(profileId) {
       const nextProfile = getProfileById(profileId);
       if (!nextProfile || nextProfile.id === activeProfileId) return false;
 
@@ -400,6 +411,7 @@
 
     return {
       getSerializableProfileStore, persistProfile, scheduleProfileSave,
+      waitForProfileSwitch: () => pendingProfileSwitch ?? Promise.resolve(),
       cancelScheduledProfileSave, switchProfile, applyProfileShortcut, updateThumbnail,
       getProfileState, createManagedProfile, renameManagedProfile, deleteManagedProfile,
       setManagedAutoStart, onExtensionStorageChanged, destroy

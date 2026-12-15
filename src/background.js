@@ -13,6 +13,7 @@ const SITE_SCRIPT_ID_PREFIX = "reframe-site-";
 const OPTIONAL_SITES = sites.filter((site) => site.optionalOrigins);
 const injections = new Map();
 let siteScriptsSync = Promise.resolve();
+let siteAccessQueue = Promise.resolve();
 let siteAccessOpening = Promise.resolve();
 const PENDING_SITE_ACCESS_KEY = "pendingSiteAccess";
 const SITE_ACCESS_WAIT_MS = 5 * 60 * 1000;
@@ -162,10 +163,38 @@ async function onSiteAccessAdded() {
   await openAfterSiteAccess();
 }
 
-chrome.permissions.onAdded.addListener(onSiteAccessAdded);
+async function notifyRevokedSiteTabs(siteIds) {
+  if (!siteIds.length) return;
+  const tabs = await chrome.tabs.query({});
+  await Promise.all(tabs.map((tab) => (
+    Number.isInteger(tab.id)
+      ? chrome.tabs.sendMessage(tab.id, { type: "site-access-revoked", siteIds }).catch(() => {})
+      : Promise.resolve()
+  )));
+}
+
+async function onSiteAccessRemoved() {
+  await queueSiteScriptsSync();
+  const revokedSiteIds = [];
+  for (const site of OPTIONAL_SITES) {
+    if (!await hasSiteAccess(site)) revokedSiteIds.push(site.id);
+  }
+  await notifyRevokedSiteTabs(revokedSiteIds);
+}
+
+function queueSiteAccessChange(task) {
+  siteAccessQueue = siteAccessQueue
+    .then(task)
+    .catch((error) => console.error("Extension: could not update site access.", error));
+  return siteAccessQueue;
+}
+
+chrome.permissions.onAdded.addListener(() => {
+  void queueSiteAccessChange(onSiteAccessAdded);
+});
 
 chrome.permissions.onRemoved.addListener(() => {
-  void queueSiteScriptsSync();
+  void queueSiteAccessChange(onSiteAccessRemoved);
 });
 
 void queueSiteScriptsSync();

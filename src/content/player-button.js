@@ -149,8 +149,9 @@
 
   function create() {
     const config = site.playerButton;
-    if (!config || created) return;
+    if (!config || created) return () => {};
     created = true;
+    let destroyed = false;
     let element = null;
     let nextSlot = null;
     let timer;
@@ -163,6 +164,7 @@
     });
 
     function activate() {
+      if (destroyed) return;
       tip?.markSeen();
       playerMenu?.toggle();
     }
@@ -177,6 +179,7 @@
     function sync() {
       clearTimeout(timer);
       timer = undefined;
+      if (destroyed) return;
       if (!isCandidatePage()) {
         remove();
         return;
@@ -203,11 +206,12 @@
     }
 
     function scheduleSync() {
-      if (timer !== undefined) return;
+      if (destroyed || timer !== undefined) return;
       timer = setTimeout(sync, SYNC_DELAY_MS);
     }
 
     function onNavigation() {
+      if (destroyed) return;
       if (location.href !== lastUrl) {
         lastUrl = location.href;
         playerMenu?.close();
@@ -216,18 +220,35 @@
     }
 
     function onMutations() {
-      if (!isCandidatePage()) return;
+      if (destroyed || !isCandidatePage()) return;
       if (location.href !== lastUrl) onNavigation();
       if (element?.isConnected && element.nextElementSibling === nextSlot) return;
       if (site.id === "kick") sync();
       else scheduleSync();
     }
 
-    new MutationObserver(onMutations).observe(document.documentElement, { childList: true, subtree: true });
+    const observer = new MutationObserver(onMutations);
+    observer.observe(document.documentElement, { childList: true, subtree: true });
     globalThis.navigation?.addEventListener?.("navigatesuccess", onNavigation);
     window.addEventListener("popstate", onNavigation);
     window.addEventListener("hashchange", onNavigation);
     sync();
+
+    return function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      created = false;
+      clearTimeout(timer);
+      timer = undefined;
+      observer.disconnect();
+      globalThis.navigation?.removeEventListener?.("navigatesuccess", onNavigation);
+      window.removeEventListener("popstate", onNavigation);
+      window.removeEventListener("hashchange", onNavigation);
+      tip?.destroy?.();
+      playerMenu?.destroy?.();
+      remove();
+      document.getElementById(BUTTON_ID)?.remove();
+    };
   }
 
   globalThis.StreamCropPlayerButton = Object.freeze({ create });

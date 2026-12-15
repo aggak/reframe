@@ -12,14 +12,41 @@
     t, getChannelProfileKey, getProfileKeyChannel, showPageToast, getCurrentMode, clearCurrentMode,
     setAutoStartSuppressedKey, beginStartOperation, endStartOperation, whenStartOperationEnds,
     startSavedMode, showProfileChoice, getMenuState, setIdleMenuState, isMenuOpen,
-    getMenuDisconnectCount
+    getMenuDisconnectCount, activateSession, deactivateSession, isSessionActive, getSessionGeneration
   } = globalThis.StreamCropSession;
   const {
     findMainVideo, waitForMainVideo, waitForProfileKey, isCandidatePage
   } = globalThis.StreamCropVideo;
+  const { matchSite } = globalThis.StreamCropSites;
+  let tornDown = false;
+  let stopAutoStart = null;
+  let stopPlayerButton = null;
 
-  chrome.runtime.onMessage.addListener((message, sender) => {
+  activateSession();
+
+  function teardownExtension() {
+    if (tornDown) return;
+    tornDown = true;
+    chrome.runtime.onMessage.removeListener(onRuntimeMessage);
+    window.removeEventListener("keydown", onWindowKeyDown, true);
+    stopAutoStart?.();
+    stopAutoStart = null;
+    stopPlayerButton?.();
+    stopPlayerButton = null;
+    deactivateSession();
+    globalThis.__streamCropLoaded = false;
+  }
+
+  function onRuntimeMessage(message, sender) {
     if (sender.id !== chrome.runtime.id) return undefined;
+    if (isRuntimeMessage(message, "site-access-revoked")) {
+      const currentSiteId = matchSite(location.href)?.id;
+      if (currentSiteId && Array.isArray(message.siteIds) && message.siteIds.includes(currentSiteId)) {
+        teardownExtension();
+      }
+      return undefined;
+    }
+    if (tornDown || !isSessionActive()) return undefined;
     if (isRuntimeMessage(message, "open-crop")) {
       setAutoStartSuppressedKey(null);
       void openFromMenu();
@@ -43,13 +70,16 @@
       void activateProfileShortcut(message.shortcutSlot);
     }
     return undefined;
-  });
+  }
 
-  window.addEventListener("keydown", (event) => {
+  function onWindowKeyDown(event) {
     if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || event.code !== "KeyR") return;
     event.preventDefault();
     void chrome.runtime.sendMessage({ type: "test-open-crop" });
-  }, true);
+  }
+
+  chrome.runtime.onMessage.addListener(onRuntimeMessage);
+  window.addEventListener("keydown", onWindowKeyDown, true);
 
   function handleActiveMode(startMode, awaitingCrop) {
     const mode = getCurrentMode();
@@ -67,9 +97,11 @@
   }
 
   async function openFromMenu({ startMode = true, awaitingCrop = false } = {}) {
+    const generationAtStart = getSessionGeneration();
     const disconnectCountAtStart = getMenuDisconnectCount();
-    const menuClosedSinceStart = () => awaitingCrop && !isMenuOpen()
-      && getMenuDisconnectCount() > disconnectCountAtStart;
+    const menuClosedSinceStart = () => tornDown || !isSessionActive() || getSessionGeneration() !== generationAtStart || (
+      awaitingCrop && !isMenuOpen() && getMenuDisconnectCount() > disconnectCountAtStart
+    );
     if (handleActiveMode(startMode, awaitingCrop)) return;
     let operation = beginStartOperation();
     if (!operation) {
@@ -99,7 +131,7 @@
       if (!findMainVideo()) {
         setIdleMenuState({ view: "starting", waitingForVideo: true });
         if (!await waitForMainVideo(profileKey)) {
-          setIdleMenuState(menuClosedSinceStart()
+          setIdleMenuState(menuClosedSinceStart() || profileKey !== getChannelProfileKey()
             ? { view: "closed" }
             : { view: "error", reason: "no-video" });
           return;
@@ -133,6 +165,7 @@
   }
 
   async function activateProfileShortcut(shortcutSlot) {
+    const generationAtStart = getSessionGeneration();
     const mode = getCurrentMode();
     if (mode?.activateProfileShortcut) {
       await mode.activateProfileShortcut(shortcutSlot);
@@ -150,6 +183,10 @@
       if (!profileKey && isCandidatePage()) {
         waitingToast = showPageToast(t("Loading video…"), { duration: 0 });
         profileKey = await waitForProfileKey();
+        if (tornDown || !isSessionActive() || getSessionGeneration() !== generationAtStart) {
+          waitingToast.remove();
+          return;
+        }
         if (!profileKey) waitingToast.remove();
       }
       if (!profileKey) {
@@ -160,7 +197,7 @@
       if (!findMainVideo()) {
         waitingToast ??= showPageToast(t("Loading video…"), { duration: 0 });
         const video = await waitForMainVideo(profileKey);
-        if (profileKey !== getChannelProfileKey()) {
+        if (tornDown || !isSessionActive() || getSessionGeneration() !== generationAtStart || profileKey !== getChannelProfileKey()) {
           waitingToast.remove();
           return;
         }
@@ -180,6 +217,6 @@
     }
   }
 
-  globalThis.StreamCropAutoStart.create();
-  globalThis.StreamCropPlayerButton.create();
+  stopAutoStart = globalThis.StreamCropAutoStart.create();
+  stopPlayerButton = globalThis.StreamCropPlayerButton.create();
 })();
