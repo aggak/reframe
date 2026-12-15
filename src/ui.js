@@ -81,7 +81,25 @@
     eye: [["path", { d: "M2 10s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6Z" }],
       ["circle", { cx: "10", cy: "10", r: "2.5" }]],
     undo: [["path", { d: "M7 7H3V3M3 7a8 8 0 1 1 2 8" }]],
-    redo: [["path", { d: "M17 7h4V3m0 4a8 8 0 1 0-2 8" }]]
+    redo: [["path", { d: "M17 7h4V3m0 4a8 8 0 1 0-2 8" }]],
+    twitchLogo: [
+      ["path", {
+        d: "M4 3.2h12v7.8l-3.4 3.4H10L7.4 17v-2.6H4ZM7.2 6.4h1.7v4.4H7.2ZM11.1 6.4h1.7v4.4h-1.7Z",
+        fill: "currentColor", stroke: "none", "fill-rule": "evenodd"
+      }]
+    ],
+    youtubeLogo: [
+      ["path", {
+        d: "M5.8 4.6h8.4a2.2 2.2 0 0 1 2.2 2.2v6.4a2.2 2.2 0 0 1-2.2 2.2H5.8a2.2 2.2 0 0 1-2.2-2.2V6.8a2.2 2.2 0 0 1 2.2-2.2ZM8.8 7.9l4.6 2.1-4.6 2.1Z",
+        fill: "currentColor", stroke: "none", "fill-rule": "evenodd"
+      }]
+    ],
+    kickLogo: [
+      ["path", {
+        d: "M4.4 3.6h4v3.2H10V5.2h1.6V3.6h4v4H14v1.6h-1.6v1.6H14v1.6h1.6v4h-4v-1.6H10v-1.6H8.4v3.2h-4Z",
+        fill: "currentColor", stroke: "none"
+      }]
+    ]
   });
 
   function createIcon(name) {

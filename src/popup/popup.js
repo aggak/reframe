@@ -1,14 +1,12 @@
 const core = globalThis.StreamCropCore;
 const language = core.resolveUILanguage(
-  chrome.i18n?.getUILanguage?.() ?? navigator.language
+  globalThis.chrome?.i18n?.getUILanguage?.() ?? navigator.language
 );
 const t = core.createTranslator(language);
 const ui = globalThis.StreamCropUI.create({ t });
 
 const MIN_RETRY_LOADING_MS = 300;
 const DISCONNECTED = Object.freeze({ ok: false, reason: "disconnected" });
-const { SITE_HINT_DISMISSED_KEY } = core;
-const PENDING_SITE_ACCESS_KEY = "pendingSiteAccess";
 const FOCUSABLE = "button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
 const EMBEDDED = new URLSearchParams(location.search).get("embedded") === "1";
 const PARENT_ORIGIN = location.ancestorOrigins?.[0] ?? null;
@@ -21,23 +19,18 @@ const statusPanel = document.querySelector(".status");
 const title = document.querySelector("#popup-title");
 const description = document.querySelector("#popup-description");
 const openActions = document.querySelector("#popup-actions");
-const openSites = document.querySelector("#open-sites");
 const reloadPage = document.querySelector("#reload-page");
 const retryOpen = document.querySelector("#retry-open");
-const siteAccess = document.querySelector("#site-access");
 const menuContainer = document.querySelector("#popup-menu");
-const siteHint = document.querySelector("#site-hint");
-const siteHintText = document.querySelector("#site-hint-text");
-const siteHintToggle = siteHint.querySelector("summary");
-const dismissSiteHint = document.querySelector("#dismiss-site-hint");
-const siteHintFeedback = document.querySelector("#site-hint-feedback");
+const barMenu = document.querySelector("#bar-menu");
+const barMenuList = document.querySelector("#bar-menu-list");
+const barMessage = document.querySelector("#bar-message");
 const access = globalThis.StreamCropSiteAccess;
 
 let targetTabId = null;
 let port = null;
 let commandSequence = 0;
 let closing = false;
-let viewVersion = 0;
 let embeddedMenuFocused = false;
 let embeddedReadySent = false;
 const pendingCommands = new Map();
@@ -46,47 +39,8 @@ document.documentElement.lang = language;
 if (EMBEDDED) document.documentElement.dataset.streamCropEmbedded = "true";
 document.title = t("Reframe");
 heading.textContent = t("Reframe");
-dismissSiteHint.textContent = t("Don't show again");
-document.querySelector("#site-hint-note").textContent = t("You can still allow sites in the extension settings.");
-
-const siteLinks = globalThis.StreamCropSites.sites.map((site) => {
-  const link = document.createElement("a");
-  link.className = "button site-row";
-  link.dataset.site = site.id;
-  link.href = site.homeUrl;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  link.ariaLabel = site.id === "twitch" ? t("Open Twitch") : t("Open {site}", { site: site.brand });
-  setSiteRowText(link, site, t("Open"));
-  openSites.append(link);
-  return { site, link };
-});
 reloadPage.textContent = t("Reload page");
 retryOpen.textContent = t("Try again");
-
-const siteAccessRows = access.optionalSites.map((site) => {
-  const row = document.createElement("li");
-  const button = access.createButton(site, { t, className: "button site-row", onClick: requestSiteAccess });
-  button.ariaLabel = button.textContent;
-  setSiteRowText(button, site, t("Allow"));
-  row.append(button);
-  siteAccess.append(row);
-  const primaryButton = access.createButton(site, { t, className: "button primary", onClick: requestSiteAccess });
-  primaryButton.hidden = true;
-  openActions.append(primaryButton);
-  return { site, row, button, primaryButton };
-});
-let siteOfferVersion = 0;
-let requestingSiteAccess = false;
-
-function setSiteRowText(element, site, action) {
-  const name = document.createElement("span");
-  name.textContent = site.brand;
-  const verb = document.createElement("span");
-  verb.className = "site-row-action";
-  verb.textContent = action;
-  element.replaceChildren(name, verb);
-}
 
 const menu = globalThis.StreamCropPopupMenu.create({
   container: menuContainer, heading, context, mark, t, ui, send: sendCommand,
@@ -94,16 +48,130 @@ const menu = globalThis.StreamCropPopupMenu.create({
   onClose: closePopup
 });
 
+const BAR_SITE_LOGOS = Object.freeze({
+  twitch: "twitchLogo",
+  youtube: "youtubeLogo",
+  kick: "kickLogo"
+});
+const barSwitchRows = [];
+
+function createBarSiteLogo(site) {
+  const identity = document.createElement("span");
+  identity.className = "bar-site-identity";
+  const logo = document.createElement("span");
+  logo.className = "bar-site-logo";
+  logo.setAttribute("aria-hidden", "true");
+  logo.append(globalThis.StreamCropUI.createIcon(BAR_SITE_LOGOS[site.id] ?? "crop"));
+  const name = document.createElement("span");
+  name.className = "bar-site-name";
+  name.textContent = site.brand;
+  name.setAttribute("translate", "no");
+  identity.append(logo, name);
+  return identity;
+}
+
+async function refreshBarSites() {
+  let checkFailed = false;
+  await Promise.all(barSwitchRows.map(async ({ site, row }) => {
+    const granted = await access.hasAccess(site);
+    if (granted === null) {
+      row.disabled = true;
+      checkFailed = true;
+    } else {
+      row.disabled = false;
+      row.setAttribute("aria-checked", String(granted === true));
+    }
+  }));
+  if (checkFailed) {
+    barMessage.textContent = t("Could not check access");
+  } else if (barMessage.textContent === t("Could not check access")) {
+    barMessage.textContent = "";
+  }
+}
+
+async function toggleBarSite(site, row) {
+  if (row.disabled || row.getAttribute("aria-busy") === "true") return;
+  const active = row.getAttribute("aria-checked") === "true";
+  row.setAttribute("aria-busy", "true");
+  try {
+    if (!active) {
+      const granted = await access.request(site);
+      row.setAttribute("aria-checked", String(granted === true));
+      barMessage.textContent = granted
+        ? ""
+        : t("Without access to {site}, Reframe cannot enlarge its videos.", { site: site.brand });
+    } else {
+      await access.remove(site);
+      barMessage.textContent = "";
+      const granted = await access.hasAccess(site);
+      if (granted === null) {
+        row.disabled = true;
+        barMessage.textContent = t("Could not check access");
+      } else {
+        row.setAttribute("aria-checked", String(granted === true));
+      }
+    }
+  } finally {
+    row.removeAttribute("aria-busy");
+  }
+}
+
+function buildBarMenu() {
+  if (EMBEDDED) return;
+  for (const site of globalThis.StreamCropSites.sites) {
+    const optional = Boolean(site.optionalOrigins);
+    const row = document.createElement(optional ? "button" : "div");
+    row.className = "bar-site-row";
+    row.dataset.site = site.id;
+    row.append(createBarSiteLogo(site));
+    if (optional) {
+      row.type = "button";
+      row.setAttribute("role", "switch");
+      row.setAttribute("aria-checked", "false");
+      row.setAttribute("aria-label", t("Reframe on {site}", { site: site.brand }));
+      const track = document.createElement("span");
+      track.className = "bar-switch";
+      track.setAttribute("aria-hidden", "true");
+      row.append(track);
+      row.addEventListener("click", () => { void toggleBarSite(site, row); });
+      barSwitchRows.push({ site, row });
+    } else {
+      row.dataset.active = "true";
+      const check = document.createElement("span");
+      check.className = "bar-site-check";
+      check.setAttribute("aria-hidden", "true");
+      check.append(globalThis.StreamCropUI.createIcon("check"));
+      const ready = document.createElement("span");
+      ready.className = "visually-hidden";
+      ready.textContent = t("Ready to use");
+      row.append(check, ready);
+    }
+    barMenuList.append(row);
+  }
+}
+
+function showBarMenu() {
+  popup.dataset.phase = "bar";
+  popup.setAttribute("aria-busy", "false");
+  statusPanel.hidden = true;
+  openActions.hidden = true;
+  menuContainer.hidden = true;
+  barMenu.hidden = false;
+  if (globalThis.chrome?.permissions) void refreshBarSites();
+}
+
+buildBarMenu();
+
 const ERROR_STATES = {
   "outside-site": {
     title: t("Open a stream or video"),
     description: "",
-    actions: [openSites]
+    actions: []
   },
   "access-denied": {
     title: t("Access not allowed"),
     description: "",
-    actions: [openSites]
+    actions: []
   },
   "outside-channel": {
     title: t("Open a channel or video"),
@@ -185,123 +253,12 @@ function setActionsDisabled(disabled) {
   retryOpen.disabled = disabled;
 }
 
-function rememberSiteAccessTab(site) {
-  if (targetTabId === null) return Promise.resolve();
-  return chrome.storage.session.set({
-    [PENDING_SITE_ACCESS_KEY]: { tabId: targetTabId, siteId: site.id, requestedAt: Date.now() }
-  }).catch(() => {});
-}
-
-async function requestSiteAccess(site, button) {
-  if (requestingSiteAccess || dismissSiteHint.hasAttribute("aria-busy")) return;
-  const inMenu = popup.dataset.phase === "menu";
-  requestingSiteAccess = true;
-  button.setAttribute("aria-busy", "true");
-  siteHintFeedback.textContent = "";
-  for (const entry of siteAccessRows) entry.button.setAttribute("aria-disabled", "true");
-  dismissSiteHint.setAttribute("aria-disabled", "true");
-  try {
-    const request = access.request(site);
-    if (!inMenu) void rememberSiteAccessTab(site);
-    const granted = await request;
-    const refusal = t("Without access to {site}, Reframe cannot enlarge its videos.", { site: site.brand });
-    if (inMenu) {
-      siteHintFeedback.textContent = granted ? "" : refusal;
-      await refreshSiteOffer();
-    } else if (granted) {
-      await openExtension({ isRetry: true, returnFocusTo: button, afterSiteAccess: true });
-    } else {
-      await chrome.storage.session.remove(PENDING_SITE_ACCESS_KEY).catch(() => {});
-      await setErrorState("access-denied", {
-        returnFocusTo: button,
-        descriptionText: refusal,
-        accessSite: siteAccessRows.some((entry) => entry.primaryButton === button) ? site : null
-      });
-    }
-  } finally {
-    requestingSiteAccess = false;
-    button.removeAttribute("aria-busy");
-    for (const entry of siteAccessRows) entry.button.removeAttribute("aria-disabled");
-    dismissSiteHint.removeAttribute("aria-disabled");
-  }
-}
-
-async function getSiteOffer() {
-  const [allowedSites, preferences] = await Promise.all([
-    Promise.all(siteLinks.map(({ site }) => access.hasAccess(site))),
-    chrome.storage.local.get(SITE_HINT_DISMISSED_KEY).catch(() => ({}))
-  ]);
-  return { allowedSites, dismissed: preferences[SITE_HINT_DISMISSED_KEY] === true };
-}
-
 function firstMenuControl() {
   return [...menuContainer.querySelectorAll(FOCUSABLE)]
     .find((element) => !element.disabled && element.checkVisibility());
 }
 
-function siteFocusFallback() {
-  return popup.dataset.phase === "menu" ? firstMenuControl()
-    : openSites.querySelector("a:not([hidden])") ?? statusPanel;
-}
-
-function renderSiteOffer({ allowedSites, dismissed }) {
-  const focused = document.activeElement;
-  const focusedLink = openSites.contains(focused);
-  const focusedHint = siteHint.contains(focused);
-  const missingSites = siteLinks.filter((_, index) => allowedSites[index] !== true).map(({ site }) => site);
-  const multipleLinks = allowedSites.filter((allowed) => allowed === true).length > 1;
-  openSites.classList.toggle("site-list", multipleLinks);
-  siteLinks.forEach(({ site, link }, index) => {
-    link.hidden = allowedSites[index] !== true;
-    const primary = !link.hidden && !multipleLinks;
-    if (link.classList.contains("primary") === primary) return;
-    link.classList.toggle("primary", primary);
-    link.classList.toggle("site-row", !primary);
-    if (primary) link.textContent = link.ariaLabel;
-    else setSiteRowText(link, site, t("Open"));
-  });
-  for (const { site, row } of siteAccessRows) row.hidden = !missingSites.includes(site);
-  siteHintText.textContent = t("Allow more sites ({count})", { count: missingSites.length });
-  siteHint.hidden = dismissed || missingSites.length === 0;
-  if (siteHint.hidden) siteHint.open = false;
-
-  if (focusedHint && (siteHint.hidden || !focused.checkVisibility())) {
-    const next = !siteHint.hidden && siteHint.open
-      ? siteAccessRows.find(({ row }) => !row.hidden)?.button
-      : null;
-    (next ?? siteFocusFallback())?.focus({ preventScroll: true });
-  } else if (focusedLink && focused.hidden) {
-    siteFocusFallback()?.focus({ preventScroll: true });
-  }
-}
-
-async function refreshSiteOffer() {
-  const inMenu = popup.dataset.phase === "menu";
-  if (inMenu ? EMBEDDED : popup.dataset.phase !== "error" || openSites.hidden) return;
-  const version = ++siteOfferVersion;
-  const view = viewVersion;
-  const offer = await getSiteOffer();
-  if (version === siteOfferVersion && view === viewVersion) renderSiteOffer(offer);
-}
-
-async function dismissOffer() {
-  if (requestingSiteAccess || dismissSiteHint.hasAttribute("aria-busy")) return;
-  dismissSiteHint.setAttribute("aria-busy", "true");
-  dismissSiteHint.setAttribute("aria-disabled", "true");
-  try {
-    await chrome.storage.local.set({ [SITE_HINT_DISMISSED_KEY]: true });
-    if (!siteHint.hidden) await refreshSiteOffer();
-  } catch {
-    siteHintFeedback.textContent = t("Could not save your preference.");
-  } finally {
-    dismissSiteHint.removeAttribute("aria-busy");
-    dismissSiteHint.removeAttribute("aria-disabled");
-  }
-}
-
 function showStatus(state, titleText, descriptionText) {
-  viewVersion += 1;
-  siteHint.hidden = true;
   popup.dataset.phase = state;
   popup.setAttribute("aria-busy", String(state === "loading"));
   menuContainer.hidden = true;
@@ -321,14 +278,14 @@ async function resolveErrorKind(tab) {
   const site = matchSite(url);
   if (!site) return { kind: "outside-site" };
   if (access.optionalSites.includes(site) && await access.hasAccess(site) !== true) {
-    return { kind: "site-access-required", accessSite: site };
+    return { kind: "access-denied" };
   }
   if (!isCandidatePage(site, url)) return { kind: "outside-channel" };
   return { kind: "channel-unavailable" };
 }
 
 function setLoadingState({ waitingForVideo = false, immediate = false } = {}) {
-  const actionsHadFocus = [openActions, siteHint].some((element) => element.contains(document.activeElement));
+  const actionsHadFocus = openActions.contains(document.activeElement);
   statusPanel.dataset.immediate = String(immediate || !openActions.hidden);
   openActions.hidden = true;
   showStatus(
@@ -339,40 +296,22 @@ function setLoadingState({ waitingForVideo = false, immediate = false } = {}) {
   if (actionsHadFocus) statusPanel.focus({ preventScroll: true });
 }
 
-async function setErrorState(kind, { returnFocusTo = null, descriptionText = null, accessSite = null } = {}) {
-  const primaryButton = siteAccessRows.find(({ site }) => site === accessSite)?.primaryButton;
-  const copy = primaryButton ? {
-    title: kind === "access-denied"
-      ? t("Access not allowed")
-      : t("This site is not allowed yet"),
-    description: t("Chrome will ask for your permission only once."),
-    actions: [primaryButton]
-  } : ERROR_STATES[kind] ?? ERROR_STATES["channel-unavailable"];
-  const offersAccess = copy.actions.includes(openSites);
-  const version = viewVersion;
-  const offer = offersAccess ? await getSiteOffer() : null;
-  if (version !== viewVersion) return;
-  for (const action of [openSites, reloadPage, retryOpen, ...siteAccessRows.map((entry) => entry.primaryButton)]) {
+async function setErrorState(kind, { returnFocusTo = null, descriptionText = null } = {}) {
+  const copy = ERROR_STATES[kind] ?? ERROR_STATES["channel-unavailable"];
+  for (const action of [reloadPage, retryOpen]) {
     action.hidden = !copy.actions.includes(action);
   }
   openActions.hidden = copy.actions.length === 0;
   showStatus("error", copy.title, descriptionText ?? copy.description);
-  if (offer) renderSiteOffer(offer);
   signalEmbeddedSize("ready");
   const focusTarget = returnFocusTo?.checkVisibility() && !returnFocusTo.disabled
     ? returnFocusTo
-    : returnFocusTo && !siteHint.hidden ? siteHintToggle : statusPanel;
+    : statusPanel;
   focusTarget.focus({ preventScroll: true });
 }
 
 function showMenu(state) {
   if (closing) return;
-  const enteringMenu = popup.dataset.phase !== "menu";
-  if (enteringMenu) {
-    siteHint.open = false;
-    siteHintFeedback.textContent = "";
-    viewVersion += 1;
-  }
   popup.dataset.phase = "menu";
   popup.setAttribute("aria-busy", "false");
   statusPanel.hidden = true;
@@ -381,7 +320,6 @@ function showMenu(state) {
   menu.setState(state);
   signalEmbeddedSize("ready");
   focusEmbeddedMenu();
-  if (enteringMenu) void refreshSiteOffer();
 }
 
 function focusEmbeddedMenu() {
@@ -436,7 +374,7 @@ async function getTargetTab() {
   return tab ?? null;
 }
 
-async function openExtension({ isRetry = false, returnFocusTo = null, afterSiteAccess = false } = {}) {
+async function openExtension({ isRetry = false, returnFocusTo = null } = {}) {
   const minDelay = isRetry
     ? new Promise((resolve) => setTimeout(resolve, MIN_RETRY_LOADING_MS))
     : Promise.resolve();
@@ -448,9 +386,8 @@ async function openExtension({ isRetry = false, returnFocusTo = null, afterSiteA
     targetTabId = Number.isInteger(tab?.id) ? tab.id : null;
     if (targetTabId !== null) {
       const response = await chrome.runtime.sendMessage({
-        type: EMBEDDED ? "open-menu-in-tab" : "open-toolbar-menu-in-tab",
-        tabId: targetTabId,
-        afterSiteAccess
+        type: "open-menu-in-tab",
+        tabId: targetTabId
       });
       if (response?.ok === true) {
         await minDelay;
@@ -460,8 +397,8 @@ async function openExtension({ isRetry = false, returnFocusTo = null, afterSiteA
     }
   } catch {}
   await minDelay;
-  const { kind, accessSite } = await resolveErrorKind(tab);
-  await setErrorState(kind, { returnFocusTo, accessSite });
+  const { kind } = await resolveErrorKind(tab);
+  await setErrorState(kind, { returnFocusTo });
 }
 
 async function reloadActiveTab() {
@@ -478,15 +415,11 @@ async function reloadActiveTab() {
   void openExtension({ isRetry: true, returnFocusTo: reloadPage });
 }
 
-access.onChange(() => {
-  void refreshSiteOffer();
-});
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && SITE_HINT_DISMISSED_KEY in changes) void refreshSiteOffer();
-});
-dismissSiteHint.addEventListener("click", () => {
-  void dismissOffer();
-});
+if (!EMBEDDED && globalThis.chrome) {
+  try {
+    access.onChange(() => { void refreshBarSites(); });
+  } catch {}
+}
 
 reloadPage.addEventListener("click", () => {
   void reloadActiveTab();
@@ -514,4 +447,8 @@ if (EMBEDDED) {
   signalEmbeddedSize("resize");
 }
 
-void openExtension();
+if (EMBEDDED) {
+  void openExtension();
+} else {
+  showBarMenu();
+}
