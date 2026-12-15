@@ -52,10 +52,6 @@
       void openFromMenu();
       return undefined;
     }
-    if (isRuntimeMessage(message, "open-toolbar-menu")) {
-      void openFromMenu({ startMode: true, awaitingCrop: true });
-      return undefined;
-    }
     if (isRuntimeMessage(message, "open-menu")) {
       void openFromMenu({ startMode: false });
       return undefined;

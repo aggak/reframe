@@ -14,31 +14,16 @@ const OPTIONAL_SITES = sites.filter((site) => site.optionalOrigins);
 const injections = new Map();
 let siteScriptsSync = Promise.resolve();
 let siteAccessQueue = Promise.resolve();
-let siteAccessOpening = Promise.resolve();
-const PENDING_SITE_ACCESS_KEY = "pendingSiteAccess";
-const SITE_ACCESS_WAIT_MS = 5 * 60 * 1000;
-const WELCOME_URL = chrome.runtime.getURL("src/welcome/welcome.html");
 const POPUP_PATH = new URL(chrome.runtime.getURL("src/popup/popup.html")).pathname;
 const RETIRED_STORAGE_KEYS = new Set([
   "__stream_crop_view_hint_seen",
-  "__stream_crop_onboarding_complete"
+  "__stream_crop_onboarding_complete",
+  "siteHintDismissed"
 ]);
 const PROFILE_SHORTCUT_COMMANDS = Object.freeze({
   "activate-profile-1": 1,
   "activate-profile-2": 2,
   "activate-profile-3": 3
-});
-
-function openWelcomeOnInstall({ reason } = {}) {
-  if (reason !== chrome.runtime.OnInstalledReason.INSTALL) return Promise.resolve(false);
-  return chrome.tabs.create({ url: WELCOME_URL }).then(() => true, (error) => {
-    console.error("Extension: could not open the welcome page.", error);
-    return false;
-  });
-}
-
-chrome.runtime.onInstalled.addListener((details) => {
-  void openWelcomeOnInstall(details);
 });
 
 chrome.runtime.onInstalled.addListener(async () => {
@@ -160,7 +145,6 @@ async function onSiteAccessAdded() {
   for (const site of OPTIONAL_SITES) {
     if (await hasSiteAccess(site)) await injectIntoOpenTabs(site);
   }
-  await openAfterSiteAccess();
 }
 
 async function notifyRevokedSiteTabs(siteIds) {
@@ -232,39 +216,6 @@ function openMenuInTab(tabId) {
   return sendCropMessageToTab(tabId, { type: "open-menu" });
 }
 
-function openToolbarMenuInTab(tabId) {
-  return sendCropMessageToTab(tabId, { type: "open-toolbar-menu" });
-}
-
-async function openAfterSiteAccessNow(requestedTabId) {
-  const { [PENDING_SITE_ACCESS_KEY]: pending } = await chrome.storage.session.get(PENDING_SITE_ACCESS_KEY);
-  if (requestedTabId !== null) {
-    if (pending?.tabId === requestedTabId) {
-      await chrome.storage.session.remove(PENDING_SITE_ACCESS_KEY);
-      if (pending.opened && pending.result?.ok === true) return pending.result;
-    }
-    return openToolbarMenuInTab(requestedTabId);
-  }
-  if (!pending || pending.opened || !(Date.now() - pending.requestedAt <= SITE_ACCESS_WAIT_MS)) return null;
-  const site = OPTIONAL_SITES.find(({ id }) => id === pending.siteId);
-  if (!site || !await hasSiteAccess(site)) return null;
-  let result = { ok: false, reason: "unsupported-page" };
-  try {
-    const tab = await chrome.tabs.get(pending.tabId);
-    if (matchSite(tab.url) === site) result = await openToolbarMenuInTab(pending.tabId);
-  } catch {}
-  await chrome.storage.session.set({ [PENDING_SITE_ACCESS_KEY]: { ...pending, opened: true, result } });
-  return result;
-}
-
-function openAfterSiteAccess(requestedTabId = null) {
-  const opening = siteAccessOpening.then(() => openAfterSiteAccessNow(requestedTabId));
-  siteAccessOpening = opening.catch((error) => {
-    console.error("Extension: could not open after site access was allowed.", error);
-  });
-  return opening;
-}
-
 function isPopupSender(sender) {
   if (sender.id !== chrome.runtime.id || typeof sender.url !== "string") return false;
   try {
@@ -280,10 +231,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return undefined;
   }
 
-  if (
-    isRuntimeMessage(message, "open-menu-in-tab")
-    || isRuntimeMessage(message, "open-toolbar-menu-in-tab")
-  ) {
+  if (isRuntimeMessage(message, "open-menu-in-tab")) {
     const validPopupRequest = isPopupSender(sender)
       && Number.isInteger(message.tabId)
       && message.tabId >= 0;
@@ -294,11 +242,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     (async () => {
       try {
-        sendResponse(await (
-          message.type === "open-menu-in-tab" ? openMenuInTab(message.tabId)
-            : message.afterSiteAccess === true ? openAfterSiteAccess(message.tabId)
-              : openToolbarMenuInTab(message.tabId)
-        ));
+        sendResponse(await openMenuInTab(message.tabId));
       } catch (error) {
         console.error("Extension: could not handle the popup request.", error);
         sendResponse({ ok: false, reason: "unavailable" });

@@ -147,6 +147,7 @@
     "Site access": "Acesso aos sites",
     "Allow": "Liberar",
     "Allow {site}": "Liberar {site}",
+    "Reframe on {site}": "Reframe em {site}",
     "This site is not allowed yet": "Este site ainda não foi liberado",
     "Chrome will ask for your permission only once.": "O Chrome vai pedir sua permissão uma única vez.",
     "Access not allowed": "Acesso não liberado",
