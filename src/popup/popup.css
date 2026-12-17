@@ -1450,8 +1450,12 @@ button.bar-site-row {
   cursor: pointer;
 }
 
-button.bar-site-row:disabled {
-  cursor: not-allowed;
+button.bar-site-row:is(:disabled, [aria-busy]) {
+  cursor: default;
+  opacity: 1;
+}
+
+button.bar-site-row:is(:disabled, [aria-busy])[aria-checked="false"] {
   opacity: var(--sc-opacity-disabled);
 }
 
@@ -1491,22 +1495,6 @@ button.bar-site-row:focus-visible {
   white-space: nowrap;
 }
 
-.bar-site-check {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
-  color: var(--sc-success);
-}
-
-.bar-site-check svg {
-  display: block;
-  width: 14px;
-  height: 14px;
-  stroke-width: 2.4;
-}
-
 .bar-switch {
   position: relative;
   flex: 0 0 auto;
@@ -1532,14 +1520,22 @@ button.bar-site-row:focus-visible {
     background-color var(--sc-motion-fast) var(--sc-ease);
 }
 
-.bar-site-row[aria-checked="true"] .bar-switch {
-  border-color: var(--sc-frame);
-  background: var(--sc-frame);
+.bar-site-status {
+  cursor: default;
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border: 1px solid var(--sc-border-subtle);
+  border-radius: var(--sc-radius-control);
+  color: var(--sc-muted);
+  background: var(--sc-inset-surface);
+  font-size: var(--sc-font-caption);
+  font-weight: 600;
+  line-height: 1.2;
 }
 
-.bar-site-row[aria-checked="true"] .bar-switch::after {
-  background: var(--sc-bg);
-  transform: translateX(13px);
+.bar-switch[hidden],
+.bar-site-status[hidden] {
+  display: none;
 }
 
 .bar-message {
@@ -1557,19 +1553,15 @@ button.bar-site-row:focus-visible {
 }
 
 @media (hover: hover) {
-  button.bar-site-row[aria-checked="false"]:hover {
+  button.bar-site-row:enabled:not([aria-busy]):hover {
     color: var(--sc-text);
   }
 
-  button.bar-site-row[aria-checked="true"]:hover {
-    background: var(--sc-raised-hover);
-  }
-
-  button.bar-site-row[aria-checked="false"]:hover .bar-switch {
+  button.bar-site-row:enabled:not([aria-busy]):hover .bar-switch {
     border-color: color-mix(in oklab, var(--sc-muted) 70%, transparent);
   }
 
-  button.bar-site-row[aria-checked="false"]:hover .bar-switch::after {
+  button.bar-site-row:enabled:not([aria-busy]):hover .bar-switch::after {
     background: var(--sc-text);
   }
 }
@@ -1586,8 +1578,7 @@ button.bar-site-row:focus-visible {
     border-color: Highlight;
   }
 
-  .bar-site-logo,
-  .bar-site-check {
+  .bar-site-logo {
     color: ButtonText;
   }
 
@@ -1602,13 +1593,10 @@ button.bar-site-row:focus-visible {
     box-shadow: none;
   }
 
-  .bar-site-row[aria-checked="true"] .bar-switch {
-    border-color: Highlight;
-    background: Highlight;
-  }
-
-  .bar-site-row[aria-checked="true"] .bar-switch::after {
-    background: HighlightText;
+  .bar-site-status {
+    border-color: GrayText;
+    color: CanvasText;
+    background: Canvas;
   }
 
   .bar-message {
