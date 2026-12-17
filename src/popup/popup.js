@@ -54,6 +54,7 @@ const BAR_SITE_LOGOS = Object.freeze({
   kick: "kickLogo"
 });
 const barSwitchRows = [];
+let pendingBarRow = null;
 
 function createBarSiteLogo(site) {
   const identity = document.createElement("span");
@@ -70,17 +71,30 @@ function createBarSiteLogo(site) {
   return identity;
 }
 
+function updateBarSite(row, granted) {
+  const focused = document.activeElement === row;
+  row.disabled = granted !== false;
+  if (granted !== null) {
+    row.setAttribute("aria-checked", String(granted));
+    row.querySelector(".bar-switch").hidden = granted;
+    row.querySelector(".bar-site-status").hidden = !granted;
+  }
+  if (focused && row.disabled) {
+    const target = barMenuList.querySelector("button:enabled") ?? heading;
+    target.focus({ preventScroll: true });
+  }
+}
+
 async function refreshBarSites() {
   let checkFailed = false;
-  await Promise.all(barSwitchRows.map(async ({ site, row }) => {
+  await Promise.all(barSwitchRows.map(async (entry) => {
+    const { site, row } = entry;
+    if (row === pendingBarRow) return;
+    const version = ++entry.version;
     const granted = await access.hasAccess(site);
-    if (granted === null) {
-      row.disabled = true;
-      checkFailed = true;
-    } else {
-      row.disabled = false;
-      row.setAttribute("aria-checked", String(granted === true));
-    }
+    if (version !== entry.version) return;
+    updateBarSite(row, granted);
+    if (granted === null) checkFailed = true;
   }));
   if (checkFailed) {
     barMessage.textContent = t("Could not check access");
@@ -89,31 +103,21 @@ async function refreshBarSites() {
   }
 }
 
-async function toggleBarSite(site, row) {
-  if (row.disabled || row.getAttribute("aria-busy") === "true") return;
-  const active = row.getAttribute("aria-checked") === "true";
+async function requestBarSite(entry) {
+  const { site, row } = entry;
+  if (row.disabled || pendingBarRow) return;
+  entry.version++;
+  pendingBarRow = row;
+  row.setAttribute("aria-disabled", "true");
   row.setAttribute("aria-busy", "true");
-  try {
-    if (!active) {
-      const granted = await access.request(site);
-      row.setAttribute("aria-checked", String(granted === true));
-      barMessage.textContent = granted
-        ? ""
-        : t("Without access to {site}, Reframe cannot enlarge its videos.", { site: site.brand });
-    } else {
-      await access.remove(site);
-      barMessage.textContent = "";
-      const granted = await access.hasAccess(site);
-      if (granted === null) {
-        row.disabled = true;
-        barMessage.textContent = t("Could not check access");
-      } else {
-        row.setAttribute("aria-checked", String(granted === true));
-      }
-    }
-  } finally {
-    row.removeAttribute("aria-busy");
-  }
+  const granted = await access.request(site);
+  pendingBarRow = null;
+  row.removeAttribute("aria-disabled");
+  row.removeAttribute("aria-busy");
+  updateBarSite(row, granted);
+  barMessage.textContent = granted
+    ? ""
+    : t("Without access to {site}, Reframe cannot enlarge its videos.", { site: site.brand });
 }
 
 function buildBarMenu() {
@@ -124,33 +128,33 @@ function buildBarMenu() {
     row.className = "bar-site-row";
     row.dataset.site = site.id;
     row.append(createBarSiteLogo(site));
+    const status = document.createElement("span");
+    status.className = "bar-site-status";
+    status.textContent = t("Enabled");
     if (optional) {
       row.type = "button";
+      row.disabled = true;
       row.setAttribute("role", "switch");
       row.setAttribute("aria-checked", "false");
       row.setAttribute("aria-label", t("Reframe on {site}", { site: site.brand }));
       const track = document.createElement("span");
       track.className = "bar-switch";
       track.setAttribute("aria-hidden", "true");
-      row.append(track);
-      row.addEventListener("click", () => { void toggleBarSite(site, row); });
-      barSwitchRows.push({ site, row });
+      status.hidden = true;
+      row.append(track, status);
+      const entry = { site, row, version: 0 };
+      row.addEventListener("click", () => { void requestBarSite(entry); });
+      barSwitchRows.push(entry);
     } else {
       row.dataset.active = "true";
-      const check = document.createElement("span");
-      check.className = "bar-site-check";
-      check.setAttribute("aria-hidden", "true");
-      check.append(globalThis.StreamCropUI.createIcon("check"));
-      const ready = document.createElement("span");
-      ready.className = "visually-hidden";
-      ready.textContent = t("Ready to use");
-      row.append(check, ready);
+      row.append(status);
     }
     barMenuList.append(row);
   }
 }
 
 function showBarMenu() {
+  heading.tabIndex = -1;
   popup.dataset.phase = "bar";
   popup.setAttribute("aria-busy", "false");
   statusPanel.hidden = true;

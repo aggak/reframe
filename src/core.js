@@ -146,6 +146,7 @@
     "Could not save your preference.": "Não foi possível salvar sua preferência.",
     "Site access": "Acesso aos sites",
     "Allow": "Liberar",
+    "Enabled": "Ativado",
     "Allow {site}": "Liberar {site}",
     "Reframe on {site}": "Reframe em {site}",
     "This site is not allowed yet": "Este site ainda não foi liberado",
