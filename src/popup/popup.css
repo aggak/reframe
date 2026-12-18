@@ -1446,13 +1446,8 @@
   background: var(--sc-raised);
 }
 
-button.bar-site-row {
+button.bar-site-row:enabled:not([aria-busy]) {
   cursor: pointer;
-}
-
-button.bar-site-row:is(:disabled, [aria-busy]) {
-  cursor: default;
-  opacity: 1;
 }
 
 button.bar-site-row:is(:disabled, [aria-busy])[aria-checked="false"] {
@@ -1521,7 +1516,6 @@ button.bar-site-row:focus-visible {
 }
 
 .bar-site-status {
-  cursor: default;
   flex: 0 0 auto;
   padding: 4px 10px;
   border: 1px solid var(--sc-border-subtle);
