@@ -71,51 +71,106 @@ function createBarSiteLogo(site) {
   return identity;
 }
 
-function updateBarSite(row, granted) {
+function enabledBarButtonAfter(row) {
+  let candidate = row.nextElementSibling;
+  while (candidate && !candidate.matches("button:enabled")) candidate = candidate.nextElementSibling;
+  return candidate;
+}
+
+function focusAnotherBarSite(row) {
+  (enabledBarButtonAfter(row) ?? heading).focus({ preventScroll: true });
+}
+
+function showBarSiteBlocked(entry) {
+  let row = entry.row;
+  if (row.tagName !== "BUTTON") {
+    const button = document.createElement("button");
+    button.className = "bar-site-row";
+    button.type = "button";
+    button.dataset.site = entry.site.id;
+    button.append(...row.childNodes);
+    row.replaceWith(button);
+    button.addEventListener("click", () => { void requestBarSite(entry); });
+    entry.row = button;
+    row = button;
+  }
+  row.disabled = false;
+  row.setAttribute("role", "switch");
+  row.setAttribute("aria-checked", "false");
+  row.setAttribute("aria-label", t("Reframe on {site}", { site: entry.site.brand }));
+  delete row.dataset.active;
+  row.querySelector(".bar-switch").hidden = false;
+  row.querySelector(".bar-site-status").hidden = true;
+}
+
+function showBarSiteGranted(entry) {
+  const current = entry.row;
+  const focused = document.activeElement === current;
+  let info = current;
+  if (current.tagName === "BUTTON") {
+    info = document.createElement("div");
+    info.className = "bar-site-row";
+    info.dataset.site = entry.site.id;
+    info.append(...current.childNodes);
+    current.replaceWith(info);
+    entry.row = info;
+  }
+  info.dataset.active = "true";
+  info.querySelector(".bar-switch").hidden = true;
+  info.querySelector(".bar-site-status").hidden = false;
+  if (focused) focusAnotherBarSite(info);
+}
+
+function updateBarSite(entry, granted) {
+  if (granted === false) {
+    showBarSiteBlocked(entry);
+    return;
+  }
+  if (granted === true) {
+    showBarSiteGranted(entry);
+    return;
+  }
+  const row = entry.row;
   const focused = document.activeElement === row;
-  row.disabled = granted !== false;
-  if (granted !== null) {
-    row.setAttribute("aria-checked", String(granted));
-    row.querySelector(".bar-switch").hidden = granted;
-    row.querySelector(".bar-site-status").hidden = !granted;
-  }
-  if (focused && row.disabled) {
-    const target = barMenuList.querySelector("button:enabled") ?? heading;
-    target.focus({ preventScroll: true });
-  }
+  if (row.tagName === "BUTTON") row.disabled = true;
+  if (focused && row.matches(":disabled")) focusAnotherBarSite(row);
+}
+
+function barCheckUnresolved() {
+  return barSwitchRows.some((entry) => entry.access === null);
 }
 
 async function refreshBarSites() {
-  let checkFailed = false;
   await Promise.all(barSwitchRows.map(async (entry) => {
-    const { site, row } = entry;
-    if (row === pendingBarRow) return;
+    if (entry.row === pendingBarRow) return;
     const version = ++entry.version;
-    const granted = await access.hasAccess(site);
+    const granted = await access.hasAccess(entry.site);
     if (version !== entry.version) return;
-    updateBarSite(row, granted);
-    if (granted === null) checkFailed = true;
+    entry.access = granted;
+    updateBarSite(entry, granted);
   }));
-  if (checkFailed) {
-    barMessage.textContent = t("Could not check access");
-  } else if (barMessage.textContent === t("Could not check access")) {
-    barMessage.textContent = "";
-  }
+  if (barCheckUnresolved()) barMessage.textContent = t("Could not check access");
+  else if (barMessage.textContent === t("Could not check access")) barMessage.textContent = "";
 }
 
 async function requestBarSite(entry) {
-  const { site, row } = entry;
-  if (row.disabled || pendingBarRow) return;
+  const { site } = entry;
+  const row = entry.row;
+  if (row.tagName !== "BUTTON" || row.disabled || pendingBarRow) return;
   entry.version++;
   pendingBarRow = row;
   row.setAttribute("aria-disabled", "true");
   row.setAttribute("aria-busy", "true");
   const granted = await access.request(site);
   pendingBarRow = null;
-  row.removeAttribute("aria-disabled");
-  row.removeAttribute("aria-busy");
-  updateBarSite(row, granted);
-  barMessage.textContent = granted
+  if (entry.row === row) {
+    row.removeAttribute("aria-disabled");
+    row.removeAttribute("aria-busy");
+  }
+  entry.access = granted === true;
+  updateBarSite(entry, granted === true);
+  if (barCheckUnresolved()) return;
+  barMessage.textContent = granted === true
     ? ""
     : t("Without access to {site}, Reframe cannot enlarge its videos.", { site: site.brand });
 }

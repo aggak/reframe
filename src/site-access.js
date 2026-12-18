@@ -32,16 +32,6 @@
     return Promise.resolve(pending).then((granted) => granted === true, () => false);
   }
 
-  function remove(site) {
-    let pending;
-    try {
-      pending = chrome.permissions.remove({ origins: [...site.optionalOrigins] });
-    } catch {
-      return Promise.resolve(false);
-    }
-    return Promise.resolve(pending).then((removed) => removed === true, () => false);
-  }
-
   function createButton(site, { t, className = "button secondary", onClick }) {
     const button = document.createElement("button");
     button.className = className;
@@ -62,7 +52,6 @@
     hasAccess,
     getMissingSites,
     request,
-    remove,
     createButton,
     onChange
   });
