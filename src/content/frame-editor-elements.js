@@ -25,7 +25,7 @@
     const cancelSelectionButton = createButton("Cancel", "close", { iconOnly: true });
     const reselectSelectionButton = createButton("Redraw", "crop", { kind: "tertiary", iconOnly: true });
     const saveSelectionButton = createButton("Save", "check", { kind: "primary" });
-    const previewButton = createButton("Preview frame", "eye", { iconOnly: true });
+    const previewButton = createButton("Preview crop", "eye", { iconOnly: true });
     const instructions = document.createElement("p");
     const editorTitle = document.createElement("h2");
     const editingProfile = document.createElement("p");
@@ -51,7 +51,7 @@
     editorFooter.dataset.streamCropEditorFooter = "";
     root.lang = resolvedUILanguage;
     root.setAttribute("closedby", "none");
-    root.setAttribute("aria-label", t(editingThumbnail ? "Crop thumbnail" : "Edit frame"));
+    root.setAttribute("aria-label", t(editingThumbnail ? "Crop thumbnail" : "Edit crop"));
     root.setAttribute("aria-keyshortcuts", "Control+Z Meta+Z Control+Shift+Z Meta+Shift+Z Control+Enter Meta+Enter Escape");
     previewCanvas.dataset.streamCropSelectionPreview = "";
     previewCanvas.setAttribute("aria-hidden", "true");
@@ -77,7 +77,7 @@
     selection.setAttribute("role", "group");
     selection.setAttribute(
       "aria-label",
-      t("Area selected")
+      t("Selected crop")
     );
     selection.setAttribute(
       "aria-keyshortcuts",
@@ -98,7 +98,7 @@
     selection.append(...selectionResizeHandles);
     instructions.textContent = t("Drag on the video or press Enter to select an area.");
     instructions.setAttribute("aria-live", "polite");
-    editorTitle.textContent = t(editingThumbnail ? "Crop thumbnail" : "Frame");
+    editorTitle.textContent = t(editingThumbnail ? "Crop thumbnail" : "Crop");
     editingProfile.textContent = activeProfile?.name ?? t("Default");
     editingProfile.title = t("Editing {name}", { name: editingProfile.textContent });
     resultPreview.dataset.streamCropResultPreview = "";
@@ -121,8 +121,8 @@
     keyboardHelp.id = `${ROOT_ID}_selection_keyboard`;
     keyboardHelp.textContent = [
       t("Draw outside the crop or use Redraw to start over."),
-      t("Arrows move 1 px. Shift + arrows resize. Control or Command moves 10 px."),
-      t("Press Control or Command + Z to undo, or Control or Command + Shift + Z to redo. Press Control or Command + Enter to save, or Escape to cancel.")
+      t("Arrows move 1 px and, with Shift, resize. With Control or Command, the step is 10 px."),
+      t("Control or Command + Z undoes and, with Shift, redoes. Control or Command + Enter saves and Escape cancels.")
     ].join(" ");
     selection.setAttribute("aria-describedby", `${instructions.id} ${keyboardHelp.id}`);
     selectionGeometry.dataset.streamCropVisuallyHidden = "";

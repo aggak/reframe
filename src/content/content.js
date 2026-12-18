@@ -168,7 +168,7 @@
       return;
     }
     if (mode) {
-      showPageToast(t("Finish before switching"));
+      showPageToast(t("Finish the current action before switching profiles"));
       return;
     }
     const operation = beginStartOperation();
@@ -199,7 +199,7 @@
         }
         if (!video) {
           waitingToast.update(
-            t("Play the video first"),
+            t("Start the video first"),
             "error"
           );
           return;

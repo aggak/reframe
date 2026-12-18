@@ -252,7 +252,7 @@
     if (!sessionActive || generation !== sessionGeneration) return "stale";
     if (!result.ok) {
       if (reportStorageError) {
-        showPageToast(t("Reload the page"), {
+        showPageToast(t("Could not load your profiles. Reload the page."), {
           tone: "error"
         });
       }

@@ -84,10 +84,10 @@
       historyTools.inert = previewing;
       historyTools.setAttribute("aria-hidden", String(previewing));
       previewButton.setAttribute("aria-expanded", String(previewing));
-      setButtonContent(previewButton, t(previewing ? "Adjust crop" : "Preview frame"), previewing ? "crop" : "eye", { iconOnly: true });
+      setButtonContent(previewButton, t(previewing ? "Adjust crop" : "Preview crop"), previewing ? "crop" : "eye", { iconOnly: true });
       editorTitle.textContent = t(editingThumbnail
         ? (previewing ? "Thumbnail preview" : "Crop thumbnail")
-        : (previewing ? "Frame preview" : "Frame"));
+        : (previewing ? "Crop preview" : "Crop"));
       setSelectionReady(Boolean(currentBox));
       onViewportChange();
       if (focus) (previewing ? previewButton : currentBox ? selection : selectionSurface).focus({ preventScroll: true });
@@ -166,7 +166,7 @@
       syncEditorControls();
       const nextInstructions = t(
         previewing
-          ? (editingThumbnail ? "Preview the crop at the thumbnail’s display size." : "Check the frame before saving.")
+          ? (editingThumbnail ? "Preview the crop at the thumbnail’s display size." : "Check the crop before saving.")
           : ready
           ? "Drag the crop to move it or an edge to resize it."
           : pointerInteraction?.type === "draw"
@@ -252,7 +252,7 @@
     drawSelectionPreview();
     previewCrop(profileContext?.draft ? profileContext.draft.crop : profileContext?.initialCrop);
     if (profileContext?.saveFailed) {
-      editorMessage.textContent = t("Could not save the frame.");
+      editorMessage.textContent = t("Could not save the crop.");
       editorMessage.dataset.streamCropTone = "error";
     }
     setPreviewMode(Boolean(profileContext?.previewing));
@@ -302,13 +302,13 @@
           clearCurrentMode();
           await restartSavedMode(getChannelProfileKey());
         } else {
-          returnToCrop(store, editingThumbnail ? "Thumbnail saved" : "Frame saved");
+          returnToCrop(store, editingThumbnail ? "Thumbnail saved" : "Crop saved");
         }
       } catch {
         if (!root.isConnected) return;
         setSaving(false);
         editorMessage.textContent = t(editingThumbnail
-          ? "Could not save the thumbnail." : "Could not save the frame.");
+          ? "Could not save the thumbnail." : "Could not save the crop.");
         editorMessage.dataset.streamCropTone = "error";
         saveSelectionButton.focus({ preventScroll: true });
       }
@@ -652,7 +652,7 @@
       if (!profileChange) return;
       void beginProfileConflictRecovery(selectionProfileKey, profileChange.newValue);
       setAutoStartSuppressedKey(selectionProfileKey);
-      showPageToast(t("Profiles changed, reopen Reframe"), {
+      showPageToast(t("Your profiles changed. Reopen Reframe."), {
         duration: 4800
       });
       clearCurrentMode();

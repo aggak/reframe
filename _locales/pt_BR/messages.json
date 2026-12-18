@@ -4,19 +4,19 @@
     "description": "Product name used in menus and compact browser surfaces."
   },
   "extensionDescription": {
-    "message": "Amplie uma região da transmissão da Twitch com recortes salvos e uma miniatura."
+    "message": "Amplie uma área da transmissão da Twitch com recortes salvos e uma miniatura."
   },
   "openExtension": {
-    "message": "Abrir Reframe"
+    "message": "Abrir o Reframe"
   },
   "activateProfile1": {
-    "message": "Usar o perfil associado ao atalho 1"
+    "message": "Usar o perfil do atalho 1"
   },
   "activateProfile2": {
-    "message": "Usar o perfil associado ao atalho 2"
+    "message": "Usar o perfil do atalho 2"
   },
   "activateProfile3": {
-    "message": "Usar o perfil associado ao atalho 3"
+    "message": "Usar o perfil do atalho 3"
   },
   "extensionStoreName": {
     "message": "Reframe for Twitch",

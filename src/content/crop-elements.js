@@ -39,7 +39,7 @@
     root.dataset.streamCropStreamVisible = "false";
     controls.dataset.streamCropControls = "";
     canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", t("Enlarged region of the video"));
+    canvas.setAttribute("aria-label", t("Enlarged crop of the video"));
     canvas.tabIndex = -1;
     feedbackToast.dataset.streamCropFeedback = "";
     feedbackToast.dataset.streamCropVisible = "false";

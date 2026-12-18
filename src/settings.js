@@ -172,7 +172,7 @@
         operation = "";
         renderSavedData(core.getOwnedStorageKeys(storedData).length
           ? undefined
-          : t("Extension data deleted"));
+          : t("Data deleted"));
       } catch {
         ready = false;
         operation = "";
