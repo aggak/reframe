@@ -73,7 +73,7 @@ async function refreshSiteAccess() {
   for (const [index, { site, status, statusText, button }] of siteRows.entries()) {
     const allowed = results[index];
     const focused = document.activeElement === button;
-    statusText.textContent = allowed === null ? t("Could not check access") : t("Ready to use");
+    statusText.textContent = allowed === null ? t("Could not check access") : t("Enabled");
     status.setAttribute("aria-label", `${site.brand}: ${statusText.textContent}`);
     status.hidden = allowed === false;
     button.hidden = allowed !== false;

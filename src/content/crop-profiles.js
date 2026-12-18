@@ -175,7 +175,7 @@
       if (!state.active) return false;
       if (state.profileActionInProgress || state.cropSuspended
         || savedProfileKey !== getChannelProfileKey()) {
-        showPageToast(t("Finish before switching"));
+        showPageToast(t("Finish the current action before switching profiles"));
         return false;
       }
 
@@ -397,7 +397,7 @@
       if (state.active) {
         showPageToast(t(currentProfileChange.newValue === undefined
           ? "Data deleted"
-          : "Profiles changed, reopen Reframe"), {
+          : "Your profiles changed. Reopen Reframe."), {
           duration: 4800
         });
         clearCurrentMode();

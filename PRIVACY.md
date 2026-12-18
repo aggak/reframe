@@ -2,7 +2,7 @@
 
 Last updated: December 9, 2026
 
-Reframe enlarges a region you select in a stream or video on Twitch, YouTube or Kick.
+Reframe enlarges an area you select in a stream or video on Twitch, YouTube or Kick.
 
 ## Saved profiles and preferences
 
@@ -12,8 +12,8 @@ the active profile and per-channel automatic start.
 The channel identifier from the open page keeps profiles separate by channel and by site.
 
 Saved data is not synchronized to other devices and stays until you remove it or uninstall
-Reframe. Delete an individual profile in **Profiles**, or use **Delete all data** on the
-options page to remove all profiles and preferences.
+Reframe. Delete an individual profile in **Profile settings**, or use **Delete all data** on the
+settings page to remove all profiles and preferences.
 
 ## Video processing
 

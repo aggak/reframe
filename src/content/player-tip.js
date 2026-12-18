@@ -42,7 +42,7 @@
       element.lang = resolvedUILanguage;
       element.setAttribute("role", "status");
       message.dataset.streamCropPlayerTipMessage = "";
-      message.textContent = t("Open Reframe here to enlarge part of the video");
+      message.textContent = t("Open Reframe here to enlarge an area of the video");
       close.type = "button";
       close.dataset.streamCropPlayerTipClose = "";
       ui.setButtonContent(close, t("Dismiss"), "close", { iconOnly: true });

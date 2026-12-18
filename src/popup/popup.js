@@ -249,7 +249,7 @@ const ERROR_STATES = {
   },
   "storage": {
     title: t("Could not load your profiles"),
-    description: t("Reload the page to try loading your saved profiles again."),
+    description: t("Reload the page and try again."),
     actions: [reloadPage, retryOpen]
   }
 };

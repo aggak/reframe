@@ -4,19 +4,19 @@
     "description": "Product name used in menus and compact browser surfaces."
   },
   "extensionDescription": {
-    "message": "Enlarge any part of a Twitch stream with saved crops and a thumbnail."
+    "message": "Enlarge any area of a Twitch stream with saved crops and a thumbnail."
   },
   "openExtension": {
     "message": "Open Reframe"
   },
   "activateProfile1": {
-    "message": "Switch to the profile assigned to shortcut 1"
+    "message": "Switch to the profile on shortcut 1"
   },
   "activateProfile2": {
-    "message": "Switch to the profile assigned to shortcut 2"
+    "message": "Switch to the profile on shortcut 2"
   },
   "activateProfile3": {
-    "message": "Switch to the profile assigned to shortcut 3"
+    "message": "Switch to the profile on shortcut 3"
   },
   "extensionStoreName": {
     "message": "Reframe for Twitch",

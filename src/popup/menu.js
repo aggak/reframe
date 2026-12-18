@@ -416,7 +416,7 @@
     const list = element("div", "menu-list");
     const returnToCrop = createButton("Return to crop", "enlarge", { kind: "tertiary" });
     returnToCrop.dataset.menu = "return-to-crop";
-    const editFrame = createButton("Change area", "crop", { kind: "tertiary" });
+    const editFrame = createButton("Change crop", "crop", { kind: "tertiary" });
     editFrame.dataset.menu = "edit-frame";
     const profilesLink = createButton("Profile settings", "profiles", { kind: "tertiary" });
     profilesLink.dataset.menu = "profiles-link";
@@ -500,7 +500,7 @@
     const thumbnail = createThumbnailRow();
 
     const emptyText = element("p", "menu-empty-text", t("Select an area of the stream to enlarge."));
-    const selectFrame = createButton("Select frame", "crop", { kind: "primary" });
+    const selectFrame = createButton("Choose crop", "crop", { kind: "primary" });
     selectFrame.dataset.menu = "select-frame";
     const shortcutHint = element("p", "menu-shortcut");
     const shortcutLabel = element("span");
@@ -513,7 +513,7 @@
     const choiceCount = element("span", "menu-choice-count");
     choiceHeader.append(choiceTitle, choiceCount);
     const choiceSwitcher = createProfileSwitcher("choose");
-    const selectNewFrame = createButton("Select new frame", "crop", { kind: "tertiary" });
+    const selectNewFrame = createButton("Choose new crop", "crop", { kind: "tertiary" });
     selectNewFrame.dataset.menu = "select-new-frame";
 
     const feedback = element("div", "menu-feedback");
@@ -608,7 +608,7 @@
       if (!result || result.ok || !state || state.view !== "crop") return;
       const { reason } = result;
       if (reason === "storage" && state.feedback?.tone === "error") return;
-      setMessage(reason === "duplicate-name" ? t("That profile name is already in use.")
+      setMessage(reason === "duplicate-name" ? t("That name is already in use.")
         : reason === "empty-name" ? t("Enter a profile name.")
           : t("Could not update the profiles."), true);
     }
@@ -694,7 +694,7 @@
       save.classList.toggle("primary", creating);
       save.classList.toggle("tertiary", !creating);
       save.dataset.streamCropButton = creating ? "primary" : "tertiary";
-      setButtonContent(save, t(creating ? "Choose area" : "Save"), creating ? "crop" : "check", {
+      setButtonContent(save, t(creating ? "Choose crop" : "Save"), creating ? "crop" : "check", {
         iconOnly: !creating
       });
       const undo = getDeletionUndo();
@@ -806,7 +806,7 @@
       if (actionShortcut === undefined) return;
       const keys = actionShortcut ?? DEFAULT_ACTION_SHORTCUT;
       shortcutLabel.textContent = actionShortcut === null ? t("Default menu shortcut:")
-        : keys ? t("Open menu:") : t("Menu shortcut: Not assigned");
+        : keys ? t("Menu shortcut:") : t("Menu shortcut: Not assigned");
       shortcutKey.textContent = keys;
       shortcutKey.hidden = !keys;
       shortcutHint.hidden = false;
@@ -816,7 +816,7 @@
       choiceCount.textContent = formatProfileCount(state.profiles);
       choiceSwitcher.render(state.profiles, { busy: pending });
       selectNewFrame.hidden = state.canAddProfile !== true;
-      selectNewFrame.title = t("Select new frame");
+      selectNewFrame.title = t("Choose new crop");
       setControlState(selectNewFrame, { busy: pending });
     }
 
@@ -965,7 +965,7 @@
       ));
       if (!name || duplicate) {
         nameInput.setAttribute("aria-invalid", "true");
-        setMessage(t(duplicate ? "That profile name is already in use." : "Enter a profile name."), true);
+        setMessage(t(duplicate ? "That name is already in use." : "Enter a profile name."), true);
         nameInput.focus(embedded ? focusOptions() : undefined);
         return;
       }
