@@ -920,6 +920,19 @@ dialog#__stream_crop_root[data-stream-crop-frame-editor] {
   transform: translateX(-50%) !important;
 }
 
+dialog#__stream_crop_root[data-stream-crop-frame-editor] > [data-stream-crop-page-toast] {
+  position: fixed !important;
+  top: max(14px, env(safe-area-inset-top)) !important;
+  z-index: 2147483647 !important;
+  max-width: min(28rem, calc(100dvw - 32px)) !important;
+}
+
+@media (max-width: 351px), (max-width: 447px) and (pointer: coarse) {
+  dialog#__stream_crop_root[data-stream-crop-frame-editor] > [data-stream-crop-page-toast] {
+    top: calc(3.733 * var(--sc-font-base) + var(--sc-space-2) + env(safe-area-inset-top, 0px)) !important;
+  }
+}
+
 [data-stream-crop-page-toast][data-stream-crop-tone="error"] {
   --sc-toast-icon-color: var(--sc-danger);
   --sc-toast-timer: var(--sc-danger);

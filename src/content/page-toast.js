@@ -14,9 +14,15 @@
     const { createIcon, getOverlayHost } = globalThis.StreamCropUI;
     let activePageToastController = null;
 
-    function getEnlargedView() {
+    function getToastHost() {
       const root = document.getElementById(core.ROOT_ID);
-      return root?.matches("[data-stream-crop-stream-visible]:not([hidden])") ? root : null;
+      if (!root || root.hidden) return getOverlayHost();
+      if (root.matches("[data-stream-crop-stream-visible]")) return root;
+      if (root instanceof HTMLDialogElement && root.open
+        && root.matches("[data-stream-crop-frame-editor]")) {
+        return root;
+      }
+      return getOverlayHost();
     }
 
     function createMarkIcon() {
@@ -68,12 +74,16 @@
       closeButton.dataset.streamCropPageToastClose = "";
       setButtonContent(closeButton, t("Dismiss"), "close", { iconOnly: true });
       toast.append(iconElement, messageElement, announcementElement, closeButton, timerElement);
-      const view = getEnlargedView();
-      (view ?? getOverlayHost()).appendChild(toast);
+      const host = getToastHost();
+      host.appendChild(toast);
       let dismissTimer = null;
       let timerDeadline = 0;
       let removed = false;
       let controller = null;
+      let placingEditorToast = false;
+      const editorToastObserver = typeof ResizeObserver === "function"
+        ? new ResizeObserver(() => placeEditorToast())
+        : null;
       function startTimer(delay) {
         if (!delay || delay <= 0 || tone === "error") {
           timerElement.hidden = true;
@@ -88,25 +98,87 @@
         timerElement.style.animation = "";
       }
 
-      const viewObserver = new MutationObserver(() => {
-        if (view.isConnected && !view.hidden) {
-          viewObserver.observe(view.parentNode, { childList: true });
+      function boxesOverlap(a, b) {
+        return !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
+      }
+
+      function toastRestBox() {
+        const width = toast.offsetWidth;
+        const height = toast.offsetHeight;
+        const top = Number.parseFloat(getComputedStyle(toast).top) || 0;
+        const left = (document.documentElement.clientWidth - width) / 2;
+        return { left, right: left + width, top, bottom: top + height, width, height };
+      }
+
+      function placeEditorToast() {
+        if (removed || placingEditorToast) return;
+        placingEditorToast = true;
+        try {
+          toast.style.removeProperty("top");
+          const host = toast.parentElement;
+          if (!(host instanceof HTMLDialogElement)
+            || !host.matches("[data-stream-crop-frame-editor]")) {
+            return;
+          }
+          const header = host.querySelector("[data-stream-crop-editor-header]");
+          if (!header) return;
+          const toastBox = toastRestBox();
+          if (!toastBox.width || !toastBox.height) return;
+          const overlapsHeader = [...header.querySelectorAll("button")].some((button) => {
+            if (!button.checkVisibility({ visibilityProperty: true })) return false;
+            return boxesOverlap(toastBox, button.getBoundingClientRect());
+          });
+          if (!overlapsHeader) return;
+          const gap = Number.parseFloat(getComputedStyle(toast).paddingTop) || 0;
+          const nextTop = header.getBoundingClientRect().bottom + gap;
+          toast.style.setProperty("top", `${nextTop}px`, "important");
+        } finally {
+          placingEditorToast = false;
+        }
+      }
+
+      function watchHost(currentHost) {
+        if (currentHost.id === core.ROOT_ID) {
+          hostObserver.observe(currentHost, { attributes: true, attributeFilter: ["hidden", "open"] });
+          if (currentHost.parentNode) {
+            hostObserver.observe(currentHost.parentNode, { childList: true });
+          }
+        }
+        placeEditorToast();
+      }
+
+      const hostObserver = new MutationObserver(() => {
+        if (removed) return;
+        const nextHost = getToastHost();
+        if (nextHost === toast.parentElement) {
+          if (nextHost.id === core.ROOT_ID && nextHost.parentNode) {
+            hostObserver.observe(nextHost.parentNode, { childList: true });
+          }
           return;
         }
-        viewObserver.disconnect();
-        getOverlayHost().appendChild(toast);
+        hostObserver.disconnect();
+        nextHost.appendChild(toast);
         if (timerDeadline > 0) startTimer(Math.max(0, timerDeadline - Date.now()));
+        watchHost(nextHost);
+        if (editorToastObserver) {
+          editorToastObserver.disconnect();
+          editorToastObserver.observe(toast);
+          if (nextHost instanceof HTMLDialogElement
+            && nextHost.matches("[data-stream-crop-frame-editor]")) {
+            editorToastObserver.observe(nextHost);
+            const header = nextHost.querySelector("[data-stream-crop-editor-header]");
+            if (header) editorToastObserver.observe(header);
+          }
+        }
       });
-      if (view) {
-        viewObserver.observe(view, { attributes: true, attributeFilter: ["hidden"] });
-        viewObserver.observe(view.parentNode, { childList: true });
-      }
+      watchHost(host);
 
       function remove() {
         if (removed) return;
         removed = true;
         clearTimeout(dismissTimer);
-        viewObserver.disconnect();
+        hostObserver.disconnect();
+        editorToastObserver?.disconnect();
         events.clear();
         toast.remove();
         if (activePageToastController === controller) activePageToastController = null;
@@ -131,11 +203,23 @@
           messageElement.removeAttribute("aria-hidden");
           announcementElement.textContent = "";
           updateTone(nextTone);
+          placeEditorToast();
         },
         remove
       };
       activePageToastController = controller;
       updateTone(tone);
+      events.listen(toast, "pointerdown", (event) => event.stopPropagation());
+      events.listen(window, "resize", placeEditorToast);
+      if (editorToastObserver) {
+        editorToastObserver.observe(toast);
+        if (host instanceof HTMLDialogElement && host.matches("[data-stream-crop-frame-editor]")) {
+          editorToastObserver.observe(host);
+          const header = host.querySelector("[data-stream-crop-editor-header]");
+          if (header) editorToastObserver.observe(header);
+        }
+      }
+      placeEditorToast();
       events.listen(closeButton, "click", remove);
       const initialDuration = duration ?? (tone === "error" ? 0 : 3200);
       if (initialDuration > 0) {
